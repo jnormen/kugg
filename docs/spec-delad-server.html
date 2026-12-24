@@ -116,7 +116,7 @@ li[id] { scroll-margin-top:78px }
 <li>Let the owner choose what to build after that. The candidates are the <a href="#marshal-plan">onboarding guide (2.3)</a>, the remaining step and agent fields, a new harness type, the <a href="#oppna-designfragor">engine cleanup and older tests</a>.</li>
 </ol>
 <p>Details, checks that need real jobs and parked work are under <a href="#open-20261222">Open work and decisions</a> and in the <a href="#marshal-plan">Marshal plan</a>.</p>
-<p><strong>For a later discussion · 24 December.</strong> The <a href="#greptile">Greptile comparison and five experiments</a> follow P4–P6. Start with the <a href="#beslut-greptile">open questions</a>. The owner asked to save the analysis. The work order is unchanged. No integration, product changes or paid trials have been approved.</p>
+<p><strong>For a later discussion · 24 December.</strong> The <a href="#greptile">Greptile comparison and five experiments</a> follow P4–P6. Start with the <a href="#beslut-greptile">open questions</a>. Point 4 includes <a href="#greptile-kodgraf">CodeGraph and SpannerCG</a> and a <a href="#greptile-kodgraf-prov">comparison with ordinary code search</a>. The owner asked to save the analysis. The work order is unchanged. No integration, product changes or paid trials have been approved.</p>
 <p><strong>Releases.</strong> A push to main that passes the <a href="../.github/workflows/build.yml">release workflow</a> publishes the CLI and the server image. The workflow retries only the affected image when GHCR answers <code>unknown blob</code>. See <a href="incidents.md#ghcr-uploads-stopped-three-releases-on-unknown-blob">incident history</a>.</p>
 <p><strong>Continue on main.</strong> The plan and the expanded local tests are part of <code>main</code>. In a clean checkout of <code>main</code> tracking <code>origin/main</code>, run</p>
 <pre>git pull --rebase</pre>
@@ -883,10 +883,75 @@ li[id] { scroll-margin-top:78px }
 <p><strong>Invändning.</strong> Bytet påverkar både modell och harness. Uppgift, språk och version kan förklara skillnaden. Pröva även omvänd författare och jämför inom samma harness där det går innan vi överväger nya standardval.</p>
 
 <h4 id="greptile-kunskap">4 · Hitta relevanta erfarenheter vid nästa ändring</h4>
+<p class="jump"><a href="#greptile-kodgraf">CodeGraph och SpannerCG</a><a href="#greptile-kodgraf-risker">Revisioner och åtkomst</a><a href="#greptile-kodgraf-prov">Jämförelse A/B/C</a><a href="#greptile-kodgraf-fragor">Öppna frågor</a></p>
 <p>Greptiles <a href="https://www.greptile.com/knowledge-base">kunskapsbas</a> beskriver moduler, flöden, beroenden och riskområden från incidenter, rättningar och återställningar. Den uppdateras över tid och är åtkomlig via MCP. <a href="https://www.greptile.com/docs/code-review/cross-repo-context">Grupper av repon</a> ger läsåtkomst till relaterad kod vid granskning.</p>
 <p>Pröva först sökning vid behov i godkända källor inom jobbets åtkomst. Knyt erfarenheten till repo, berört kontrakt, källa, revision och motprov. Spec pekar ut berörda konsumenter. Build återanvänder lösningar och tester. Review kontrollerar följdeffekter mot aktuell kod. Optimizer söker återkommande orsaker. Det kompletterar de åtta principerna i <a href="../src/Kugg.Core/Boards/Guidelines/ai-native-code/SKILL.md">AI-native code</a> som redan tilldelas Spec, Build och kodgranskaren.</p>
 <p><strong>Fall att pröva.</strong> Vid en <a href="incidents.md#the-code-health-review-covered-only-the-first-repository">ändring i två repon granskade Code Health bara det första</a>. Följ Git, publicering, Code Health och Review decision. Kontrollera att underlaget gäller båda aktuella revisionerna. Prova också ett friskt jobb med ett repo. Mät om agenten hittar rätt beroenden och verifierar dem.</p>
 <p><strong>Invändning.</strong> Gammal kunskap kan vilseleda. Kontrollera källan mot aktuell kod, begränsa åtkomst per arbetsyta och jämför med vanlig sökning innan vi överväger en egen kodgraf. Undvik att lägga all historik i varje prompt.</p>
+
+<div id="greptile-kodgraf">
+<h5>4.1 · När hjälper en kodgraf? CodeGraph och SpannerCG</h5>
+<p><strong>Förslag att diskutera.</strong> Pröva först befintliga verktyg med öppen källkod. Börja med CodeGraph för Kugg Local. Undersök SpannerCG för team som delar många repon och för en framtida Enterprise-installation. Behåll vanlig kodsökning som utgångspunkt. Stödet kan vara valfritt via MCP utan krav på Google Spanner, en egen grafmotor eller nya obligatoriska moment i Build och Review.</p>
+<p>En kodgraf kopplar ihop filer, klasser, funktioner, referenser och anrop. När en metod ändras kan agenten fråga vilka som anropar den, vilka kontrakt de använder och vilka filer som kan påverkas. Den kan också följa ett anrop från en knapp i gränssnittet till databasen och undersöka vilka andra tjänster som behöver kontrolleras.</p>
+<p><strong>Tre källor svarar på olika frågor.</strong> Kodgrafen visar hur koden hänger ihop vid en viss revision. Kunskapsbasen beskriver varför en lösning valdes och vad tidigare incidenter lärde oss. Tavlans Memory bevarar ägarens beslut, regler och preferenser. En agent kan behöva alla tre för att förstå en ändring.</p>
+<div class="scroll"><table>
+<thead><tr><th>Egenskap</th><th><a href="https://github.com/colbymchenry/codegraph">CodeGraph</a></th><th><a href="https://github.com/cloudspannerecosystem/spannercg">SpannerCG</a></th></tr></thead>
+<tbody>
+<tr><td>Ursprung och licens</td><td>Lokalt projekt med MIT-licens.</td><td>Bygger på CodeGraph. Projektets kod har MIT-licens. Databasens villkor bedöms separat.</td></tr>
+<tr><td>Lagring och drift</td><td>Lokal SQLite. Ingen molntjänst behövs.</td><td>Google Cloud Spanner för delad drift. Spanner Omni i Docker för lokala försök utan molnprojekt.</td></tr>
+<tr><td>Uppdatering</td><td>Bevakar filändringar och uppdaterar indexet lokalt.</td><td>Ett team publicerar ett index per repo och synkar ändringar explicit, exempelvis från CI efter merge.</td></tr>
+<tr><td>Åtkomst via MCP</td><td>Agenten frågar det lokala indexet. Begränsat stöd för en gemensam organisationsgraf.</td><td>Flera agenter kan fråga samma publicerade grafer, även för repon som saknas lokalt.</td></tr>
+<tr><td>Referenser</td><td>Undersök stöd för kompilatorverifierade referenser via SCIP i den valda versionen.</td><td>Stöd för SCIP från byggverktyg, bland annat för C#, JavaScript, TypeScript och Python. Utan ett sådant index kan namnmatchning ge osäkra träffar.</td></tr>
+</tbody></table></div>
+<p>SpannerCG:s lokala exempel använder fyra virtuella processorer och rekommenderar då 16 GB minne. Räkna in Docker, lagring och drift när vi bedömer nyttan. Se <a href="https://github.com/cloudspannerecosystem/spannercg/blob/main/repo-management.md">indexering och synkronisering</a> och <a href="https://github.com/cloudspannerecosystem/spannercg/blob/main/using-spannercg.md">agentens frågor, källkod och anropskedjor</a>.</p>
+</div>
+<div id="greptile-kodgraf-steg">
+<h5>4.2 · Vem kan använda grafen?</h5>
+<p>En arbetsyta kan ha separata repon för backend, frontend och gemensamma bibliotek. Medlemmar som har rätt verktyg och åtkomst kan fråga grafen via MCP. Det konkretiserar särskilt <em>Machine-Readable Architecture</em>, <em>Explicit Dependencies</em> och <em>Context Isolation</em> i AI-native code.</p>
+<div class="scroll"><table>
+<thead><tr><th>Arbete</th><th>Fråga att pröva på ett verkligt fall</th></tr></thead>
+<tbody>
+<tr><td>Intake</td><td>Vilka tillåtna repon berörs av uppdraget?</td></tr>
+<tr><td>Spec</td><td>Vilka kontrakt, beroenden och följdeffekter behöver kraven omfatta?</td></tr>
+<tr><td>Build</td><td>Var finns den befintliga implementationen och vad kan återanvändas?</td></tr>
+<tr><td>Test</td><td>Vilka tester och konsumenter berörs av ändringen?</td></tr>
+<tr><td>Review</td><td>Vilka anropare utanför diffen kan få ett annat beteende?</td></tr>
+<tr><td>Code Health</td><td>Vilka kopplingar kan bryta mot projektets arkitektur?</td></tr>
+<tr><td>Optimizer</td><td>Var går agenten genom onödiga mellanled eller läser mycket orelaterad kod?</td></tr>
+</tbody></table></div>
+</div>
+<div id="greptile-kodgraf-risker">
+<h5>4.3 · Vilken kod ser agenten?</h5>
+<p>SpannerCG visar senast indexerade revision. Ett jobb i Kugg arbetar i en egen Git-arbetskopia. Om två jobb utgår från A på main och skapar B respektive C kan en gemensam graf över A missa nya anrop i båda jobben. Om B publiceras över A kan det andra jobbet i stället få svar från fel ändring.</p>
+<ul>
+<li><strong>Rätt revision.</strong> Jämför indexets repo och commit med jobbets faktiska arbetskopia för varje repo. Lägg till en lokal ändring som ännu inte är incheckad. Prova vad respektive verktyg ser före och efter synkronisering. Kontrollera fynd mot aktuell kod och tester.</li>
+<li><strong>Samtidiga jobb.</strong> Låt B och C ändra samma symbol på olika sätt. Kontrollera att inget jobb ser det andras opublicerade ändringar. Pröva hur många index som behövs och vad isoleringen kostar.</li>
+<li><strong>Behörighet.</strong> Begränsa frågor till jobbets tillåtna repon. Prova en nekad källa enligt <a href="#repoetablering-prov">flerrepoprovet</a>. Även listor, sökförslag och felmeddelanden måste skydda namn och kod i dolda repon.</li>
+<li><strong>Ofullständiga svar.</strong> Prova en inaktuell, saknad eller otillgänglig graf. Agenten ska kunna fortsätta med ordinarie sökverktyg och ange vad som återstår att verifiera. En tom träfflista räcker aldrig som bevis för att anropare saknas.</li>
+<li><strong>Mellan tjänster.</strong> Att kunna söka i flera repon visar inte om verktyget kan härleda en hel kedja över REST, Kafka eller dynamisk konfiguration. Kontrollera varje sådan koppling mot kända producenter, konsumenter och kontrakt. Stödet för automatisk härledning är öppet.</li>
+</ul>
+</div>
+<div id="greptile-kodgraf-prov">
+<h5>4.4 · Jämför samma uppdrag med och utan graf</h5>
+<p>Återanvänd <a href="#beslut-intercode">frågan om beroenden mellan repon</a> och <a href="#greptile-prov">metoden för Datasets och Experiments</a>. Låt en API-ändring påverka en känd konsument i ett annat repo. Lägg till en oberoende konsument med ett liknande namn som ska lämnas ifred. Fastställ facit före försöket. Ta också med det friska fallet med ett repo och fallen med gamla eller samtidiga revisioner.</p>
+<ol type="A">
+<li><strong>Dagens Kugg.</strong> Ordinarie kodsökning, tillgänglig tjänstekatalog och Memory.</li>
+<li><strong>Lokal CodeGraph.</strong> Samma underlag och verktyg som i A med tillgång till det lokala indexet via MCP.</li>
+<li><strong>SpannerCG.</strong> Samma underlag och verktyg som i A med tillgång till publicerade grafer via MCP. Ange om försöket använder Omni eller en delad instans och vilken SCIP-täckning varje repo har.</li>
+</ol>
+<p>Håll uppdrag, modell, harness, skills, startrevisioner, åtkomst till källkod och verifieringskrav lika. Variera ordningen och upprepa. Registrera vilka verktyg agenten faktiskt använde. Redovisa första indexeringen och återanvändning över flera jobb var för sig.</p>
+<ul>
+<li><strong>Träffsäkerhet.</strong> Räkna missade och felaktigt utpekade beroenden mot facit. Följ upptäckta och missade regressioner.</li>
+<li><strong>Arbetsinsats.</strong> Mät verktygsanrop, tokenförbrukning och tid till korrekt implementation.</li>
+<li><strong>Drift och ekonomi.</strong> Mät tid för indexering och synkronisering, CPU, minne och lagring. Räkna in underhåll, drift, agentkörningar och omtag i total kostnad per verifierad leverans. Redovisa hur delade kostnader fördelas och vilka priser som saknas.</li>
+</ul>
+<p><strong>Starkaste invändningen.</strong> Dagens agenter kan redan söka effektivt. Vinsten kan försvinna när vi räknar in indexering, underhåll och kontroll av inaktuella svar. Behåll ordinarie sökning om försöket saknar tydlig nytta. Avvakta resultat innan vi diskuterar en standardinstallation eller krav i Build och Review.</p>
+</div>
+<div id="greptile-kodgraf-fragor">
+<h5>4.5 · Nästa samtal om kodgrafer</h5>
+<p>Vilket uppdrag skulle ge <a href="#greptile-kodgraf-steg">varje berörd medlem</a> en rimlig chans att visa värdet? Räcker lokal sökning för Kugg Local? När motiverar flera repon och team ett delat index? Hur säkrar vi rätt revision och åtkomst? Vilken förbättring i upptäckta fel, tid eller kostnad skulle väga upp driften?</p>
+<p class="quiet">24 december 2026 · Underlaget bygger på dokumentation. Inga verktyg installerades och inga prestandaprov kördes. Val av teknik, omfattning, budget och eventuellt införande är öppna. <a href="#greptile-kunskap">Till punkt 4</a> · <a href="#beslut-greptile">Alla diskussionsfrågor</a></p>
+</div>
 
 <h4 id="greptile-floden">5 · Återanvänd verifierade användarflöden</h4>
 <p><a href="https://www.greptile.com/blog/trex-code-execution">TREX</a> väljer berörda flöden och kör applikationen isolerat. Team kan beskriva <a href="https://www.greptile.com/docs/trex/custom-flows">egna scenarier</a> med kontroller och se <a href="https://www.greptile.com/docs/trex/results">resultat och inspelning per steg</a>. Skilj godkänt, underkänt, ofullständigt och blockerat. En utebliven körning styrker inget beteende.</p>
@@ -1219,7 +1284,7 @@ li[id] { scroll-margin-top:78px }
 <li><a href="#greptile-prov">Vilka fel måste vi hitta och vilka friska ändringar måste få gå vidare?</a> Vilka egna fall och offentliga exempel ska ingå, vem granskar facit och vilka fall håller vi undan? Vad får ett prov kosta?</li>
 <li><a href="#greptile-fynd">Vilka fynd skapade värde?</a> Hur avgör vi om ett omtag var befogat, vilken skill som förebyggde ett fel och vilka återkommande invändningar som motiverar ett förbättringsförslag?</li>
 <li><a href="#greptile-modeller">Vilka modellkombinationer vill vi jämföra?</a> Hur många upprepningar och vilken förbättring vid bibehållen kvalitet skulle motivera en ändring av en mall?</li>
-<li><a href="#greptile-kunskap">Vad ska fabriken minnas?</a> Vilka källor får användas över flera repon, hur upptäcker vi inaktuell kunskap och när skulle en kodgraf löna sig?</li>
+<li><a href="#greptile-kunskap">Vad ska fabriken minnas?</a> Vilka källor får användas över flera repon, hur upptäcker vi inaktuell kunskap och när skulle en kodgraf löna sig? Se <a href="#greptile-kodgraf-fragor">frågorna om CodeGraph och SpannerCG</a>.</li>
 <li><a href="#greptile-floden">Vilka användarflöden behöver återanvändas?</a> Räcker befintliga tester och sparade resultat, eller behövs en inspelning för att bedöma ett visst utfall?</li>
 </ol>
 <h4 id="beslut-teknik">Teknikfrågor inför delad drift · 15 december</h4>
@@ -1254,7 +1319,7 @@ li[id] { scroll-margin-top:78px }
 <ol>
 <li><strong>Vad kostar en accepterad leverans?</strong> Ska vi följa ett initiativ från beställning till verifierad drift och särredovisa modellkostnad, verifiering och mänskliga granskningsminuter? Prova med ett avvisat delkort, ett omtag och ett försök utan pris. Ange hur stor del som kan prissättas. Ska en <a href="#beslut-larm">delad budget</a> även omfatta fristående agenter och SkillOpt, och vem får godkänna en fortsättning?</li>
 <li><strong>Fynd utanför uppdraget.</strong> Ska en medlem under ett vanligt kort få föreslå ett separat ärende via <a href="#b4">B4</a>? Prova två kort som hittar samma saknade test. Behåll båda källorna, visa ett förslag i inkorgen och låt ägaren avgöra om det ska bli ett jobb. Ändra inte originaluppdraget.</li>
-<li><strong>Beroenden mellan repon.</strong> Räcker tjänstekatalog, kodsökning och Memory för att hitta anropare vid en API-ändring? Jämför samma uppgift med och utan en versionsbunden beroendegraf i <a href="#repoetablering-prov">flerrepoprovet</a>. Räkna missade och felaktigt utpekade anropare, tid och tokenåtgång. Prova även med en inaktuell graf.</li>
+<li><strong>Beroenden mellan repon.</strong> Räcker tjänstekatalog, kodsökning och Memory för att hitta anropare vid en API-ändring? Jämför samma uppgift med och utan en versionsbunden beroendegraf i <a href="#repoetablering-prov">flerrepoprovet</a>. Räkna missade och felaktigt utpekade anropare, tid och tokenåtgång. Prova även med en inaktuell graf. Se <a href="#greptile-kodgraf-prov">jämförelsen med CodeGraph och SpannerCG under punkt 4</a>.</li>
 </ol>
 <p class="quiet">Handboken visar nu hur man <a href="handbook/optimize-flows.html">bedömer ett förslag från Optimize</a> och <a href="handbook/evaluate-jobs.html">tolkar Eval</a>. Alla 23 riktade WebKit-prov för handboken, fristående agenter och Eval gick igenom med testdata. Prova en verklig förbättring på ett känt fel och ett tidigare grönt fall innan vi bedömer effekten.</p>
 <h4>Övriga öppna frågor</h4>
