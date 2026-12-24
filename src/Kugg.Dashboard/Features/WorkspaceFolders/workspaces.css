@@ -47,7 +47,7 @@
 .wp-map.narrow .wp-node strong {-webkit-line-clamp:1}
 .wp-pause {position:absolute;right:6px;top:6px;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:7px;background:none;color:var(--muted);cursor:pointer}
 .wp-pause:hover {background:var(--card);color:var(--text)}
-.wp-pause svg {width:15px;height:15px}
+.wp-pause svg {width:16px;height:16px}
 .wp-columns {display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:26px}
 .wp-columns ul {margin:0;padding-left:17px;color:var(--muted);font-size:.8125rem;line-height:1.5}
 .wp-columns li {margin-bottom:9px}

@@ -12,8 +12,8 @@ svg.i {width:16px;height:16px;vertical-align:-3px;fill:none;stroke:currentColor;
 .rail-actions svg.i {margin-right:4px}
 .dashboard-link {margin-left:auto;color:var(--muted)}
 #flow-map {display:grid; grid-template-columns: clamp(170px,15vw,242px) minmax(0,1fr) auto; height:calc(100dvh - 58px); min-height:280px; color:var(--ink)}
-#flow-map button, #flow-map select {color:inherit; background:var(--card); border:1px solid var(--line); border-radius:7px; padding:7px 10px; font:500 13px/1.4 "Inter","Segoe UI",sans-serif}
-#flow-map button:hover, #flow-map select:hover {background:var(--card-hover);border-color:var(--line-strong)}
+#flow-map button {color:inherit; background:var(--card); border:1px solid var(--line); border-radius:7px; padding:7px 10px; font:500 13px/1.4 "Inter","Segoe UI",sans-serif}
+#flow-map button:hover {background:var(--card-hover);border-color:var(--line-strong)}
 .map-rail,#inspector {background:var(--panel);min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
 .map-rail {border-right:1px solid var(--line);display:flex;flex-direction:column;padding:22px 14px 12px;gap:8px;z-index:3}
 .map-rail label,.rail-heading,.inspector-head>span {color:var(--muted);font:600 10px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.12em}
@@ -127,7 +127,7 @@ html[data-guide=docs] .guide-header {position:sticky;top:0}
 
 #flow-source {display:grid;gap:6px;color:var(--muted);font-size:12px}
 #flow-source[hidden] {display:none}
-#flow-job,#flow-details>select {width:100%;min-width:0;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:7px;font:inherit}
+#flow-job,#flow-details>select {width:100%}
 #flow-details>select {margin-top:12px}
 #flow-map #flow-test {color:var(--accent);border-color:#355b52}
 #flow-details>button {display:block;margin:7px 0}

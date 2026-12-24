@@ -437,7 +437,7 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         await CheckAsync("[...doc.querySelectorAll('.lane h2')].map(el => el.textContent)", new object?[] { "The pond", "The river" }, "custom process owns every lane");
         await CheckAsync("[...doc.querySelectorAll('.c-path .visit')].map(el => el.title)", new object?[] { "Go downstream — running" }, "only the active custom column appears");
         await CheckAsync("[...doc.querySelectorAll('.c-path .visit')].map(el => el.textContent)", new object?[] { "🛶" }, "a step with different member icons uses its own column icon");
-        await CheckAsync("[...doc.querySelectorAll('.c-crew .member')].map(el => [el.textContent, el.title])", new object?[] { new object?[] { "🔭", "watcher — running" }, new object?[] { "🧭", "pilot — not started" } }, "custom agent icons in the step the card is in");
+        await CheckAsync("[...doc.querySelectorAll('.c-crew .member')].map(el => [el.textContent, el.title])", new object?[] { new object?[] { "🔭watcher", "watcher — running" }, new object?[] { "🧭pilot", "pilot — not started" } }, "custom agent icons and names in the step the card is in");
         await DefineAsync("""
         const river = {...pond, id:'river', workspaceId:'river',
           columns:[{name:'The delta', icon:'🌊', steps:['drift'], states:[]}],

@@ -415,7 +415,7 @@ function visitMembers(visit, job, live) {
   })
 }
 
-const pathMark = (kind, symbol, tone, title) => `<span class="${kind} ${tone}" title="${esc(title)}">${configuredIcon(symbol)}</span>`
+const pathMark = (kind, symbol, tone, title, name = '') => `<span class="${kind} ${tone}${name && ' named'}" title="${esc(title)}">${configuredIcon(symbol)}${esc(name)}</span>`
 // The board shows this column once. Reports keep every visit, including earlier rounds.
 function columnProgress(job, repo, live, column) {
   if (!column?.steps.length || column.compact) return ''
@@ -455,7 +455,7 @@ function crewHtml(visit) {
   if (!visit?.current || visit.members.length < 2) return ''
   const label = visit.name + ': ' + visit.members.map(m => `${m.id} ${TONE_WORDS[m.tone]}`).join(', ')
   return `<div class="c-crew" role="img" aria-label="${esc(label)}"><small>Members</small>${
-    visit.members.map(m => pathMark('member', m.icon, m.tone, `${m.id} — ${TONE_WORDS[m.tone]}`)).join('')}</div>`
+    visit.members.map(m => pathMark('member', m.icon, m.tone, `${m.id} — ${TONE_WORDS[m.tone]}`, m.id)).join('')}</div>`
 }
 
 // What happens now on a card: its running members and their last action, or the start of its question.

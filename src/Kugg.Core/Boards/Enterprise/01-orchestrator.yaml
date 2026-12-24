@@ -27,7 +27,7 @@ id: rejected
 spec:
   name: Rejected
   description: Duplicates and requests outside the agreed scope
-  icon: done
+  icon: stopped
   color: var(--stop)
   background: "#000000"
   emptyText: No rejected cards

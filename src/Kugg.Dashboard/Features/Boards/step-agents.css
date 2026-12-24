@@ -24,9 +24,9 @@
   .mark .i{width:20px;height:20px;stroke-width:1.8}
   .line{border-top:1px solid var(--line);margin-top:19px;padding-top:16px}
   .grid{display:grid;grid-template-columns:1fr 1.15fr;gap:12px;margin:9px 0}
-  input,select,.field{display:flex;width:100%;border-radius:7px;min-width:0;font:inherit;color:var(--text);font-size:14px;border:1px solid var(--line-strong);background:var(--card);padding:7px 10px;height:39px;margin-top:5px}
+  input,select,.field{width:100%;margin-top:5px}
+  .field{display:flex;box-sizing:border-box;height:var(--field-h);border:1px solid var(--line-strong);border-radius:8px;background:var(--sunken);padding:0 10px}
   label{display:block;min-width:0}
-  select{cursor:pointer;padding-right:6px}
   .addskill{margin-top:8px}
   .skillrow{border-bottom:1px solid var(--line);min-height:42px}
   .square{width:34px;color:var(--muted)}

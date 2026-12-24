@@ -27,7 +27,7 @@
 #health-grid button[aria-pressed=true] {box-shadow:inset 3px 0 var(--accent);background:color-mix(in srgb,var(--panel),var(--accent) 5%)}
 #health-grid button:hover {background:var(--card)}
 #health-grid button:focus-visible {outline-offset:-3px}
-#health-grid button svg {justify-self:end;width:15px;color:var(--muted)}
+#health-grid button svg {justify-self:end;width:16px;color:var(--muted)}
 #health-grid button[aria-pressed=true] svg {color:var(--accent)}
 #health-detail {grid-column:2;grid-row:1 / -1;position:relative;padding:21px 22px 18px}
 .hc-signal {margin-bottom:14px}
