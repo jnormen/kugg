@@ -116,6 +116,7 @@ li[id] { scroll-margin-top:78px }
 <li>Let the owner choose what to build after that. The candidates are the <a href="#marshal-plan">onboarding guide (2.3)</a>, the remaining step and agent fields, a new harness type, the <a href="#oppna-designfragor">engine cleanup and older tests</a>.</li>
 </ol>
 <p>Details, checks that need real jobs and parked work are under <a href="#open-20261222">Open work and decisions</a> and in the <a href="#marshal-plan">Marshal plan</a>.</p>
+<p><strong>For a later discussion · 24 December.</strong> The <a href="#greptile">Greptile comparison and five experiments</a> follow P4–P6. Start with the <a href="#beslut-greptile">open questions</a>. The owner asked to save the analysis. The work order is unchanged. No integration, product changes or paid trials have been approved.</p>
 <p><strong>Releases.</strong> A push to main that passes the <a href="../.github/workflows/build.yml">release workflow</a> publishes the CLI and the server image. The workflow retries only the affected image when GHCR answers <code>unknown blob</code>. See <a href="incidents.md#ghcr-uploads-stopped-three-releases-on-unknown-blob">incident history</a>.</p>
 <p><strong>Continue on main.</strong> The plan and the expanded local tests are part of <code>main</code>. In a clean checkout of <code>main</code> tracking <code>origin/main</code>, run</p>
 <pre>git pull --rebase</pre>
@@ -526,7 +527,7 @@ li[id] { scroll-margin-top:78px }
 <li><div><a href="#lokal-kontext">P3 · Oberoende granskning</a><small>Genomförd</small></div><div><p>Visa vad varje medlem får vid start. Kontrollera i ordinarie arbete vilka uppgifter granskaren verifierar själv och vilka som kommer från andras rapporter.</p></div></li>
 <li><div><a href="#lokal-analys">P4 · Tillförlitliga mått</a><small>Genomförd</small></div><div><p>Visa källa och täckning. Prova kända filoperationer, skript, fel och tystnad. En saknad mätning ska aldrig stoppa leverans eller räknas som noll.</p></div></li>
 <li><div><a href="#lokal-jamforelse">P5 · Jämför förändringar</a><small>Genomförd</small></div><div><p>Upprepa samma uppdrag före och efter en ändring i skill, flöde eller skript. Jämför korrekt leverans först, sedan tid och kostnad.</p></div></li>
-<li><div><a href="#lokal-utfall">P6 · Följ fel efter merge</a><small>Genomförd</small></div><div><p>Koppla bekräftade regressioner, återöppnade ärenden och återställningar till rätt ändring. Låt ett verkligt fel bli ett nytt kontrollfall.</p></div></li>
+<li><div><a href="#lokal-utfall">P6 · Följ fel efter merge</a><small>Genomförd</small></div><div><p>Koppla bekräftade regressioner, återöppnade ärenden och återställningar till rätt ändring. Låt ett verkligt fel bli ett nytt kontrollfall. <a href="#greptile">Öppen fortsättning · lärdomar från Greptile</a></p></div></li>
 <li><div><a href="#fjarragenter">P7 · Fjärragenter</a><small>Pausad</small></div><div><p>Återanvänd samma prov med container och Foundry när lokal leverans fungerar och anslutning är beslutad. Redovisa skillnader i åtkomst och mätdata per adapter.</p></div></li>
 </ol>
 
@@ -803,6 +804,101 @@ li[id] { scroll-margin-top:78px }
 <p><strong>Resultat.</strong> Evaluate job → Whole job → Delivery follow-up kopplar bekräftade händelser till levererad revision och till PR när den finns. Uppföljningen är manuell. Perioden är 14 dygn från jobbets slut. För tidig friskförklaring och ändrad revision avvisas. En bekräftad miss kräver belägg och ett kopierbart motprov. Insights → Evaluations räknar varje identifierad revision en gång. Nya önskemål räknas inte som fel.</p>
 <p>Följ upp efter samma tidsperiod per leverans. Länka PR och levererad revision till återöppning, korrigerande PR, incident eller revert. Bekräfta samband och skilj nya önskemål från missade fel. Visa oavslutad uppföljning som okänd. Behåll en snabbare variant först när den fångar kontrollfelen och utfallet håller. Skapa ett nytt motprov för bekräftade missar.</p>
 
+<h3 id="greptile">Hur vet vi att Review blir bättre? · Greptile, 24 december 2026 <span class="tag warn">Diskussionsunderlag</span></h3>
+<p class="jump"><a href="#greptile-nulage">Nuläge</a><a href="#greptile-prioritering">Fem spår</a><a href="#greptile-prov">Prov och mätetal</a><a href="#beslut-greptile">Diskussionsfrågor</a></p>
+<p><strong>Frågan att återkomma till.</strong> Kan vi fånga fler verkliga fel före leverans utan att skicka tillbaka fungerande kod, öka omarbetet eller försvaga kontrollerna? Följ hela vägen från krav till utfall efter leverans. Det ger oss möjlighet att se både vilken granskare som hittade felet och vilken tidigare kontroll som kunde ha förebyggt det.</p>
+<p>Fortsättning på <a href="#lokal-analys">P4 · mätning</a>, <a href="#lokal-jamforelse">P5 · jämförelser</a>, <a href="#lokal-utfall">P6 · uppföljning</a> och <a href="#evaluations">Evaluations</a>. Förslagen nedan är öppna. Inget beslut om integration med Greptile, inköp, ändrade mallar eller körningar. <a href="#beslut-greptile">Fortsätt diskussionen här</a>.</p>
+
+<h4 id="greptile-nulage">Vad finns redan?</h4>
+<div class="scroll"><table>
+<thead><tr><th>Område</th><th>Greptile</th><th>Kugg vid genomgången</th></tr></thead>
+<tbody>
+<tr><td>Oberoende granskning</td><td><a href="https://www.greptile.com/agent">Parallella agenter</a>, <a href="https://www.greptile.com/independence">separat granskare</a> och <a href="https://www.greptile.com/docs/code-review/auto-approve-prs">riskstyrt godkännande</a>.</td><td>Installerade Dark Factory har fem specialister för kod, säkerhet, tester, observerbarhet och Code Health. <a href="../src/Kugg.Core/Boards/Skills/review/delivery/SKILL.md">Review decision</a> verifierar själv. Ägarens riskbeslut och krav på PR-granskning är skilda.</td></tr>
+<tr><td>Kontext utanför diffen</td><td>Kodgraf, kunskapsbas och grupper av relaterade repon.</td><td>Skills följer anropare och kontrakt. Jobb kan omfatta flera repon. Memory, repots instruktioner, Code Health och historik ger delar av underlaget. Relevant incidenthistorik behöver bli lättare att hitta.</td></tr>
+<tr><td>Körbar verifiering</td><td>TREX i beta kör berörda flöden isolerat och visar inspelade steg.</td><td><a href="../src/Kugg.Core/Boards/Skills/workflow/build/SKILL.md">Build</a> och <a href="../src/Kugg.Core/Boards/Skills/workflow/acceptance/SKILL.md">Acceptance</a> kräver bevis genom rätt gränssnitt när det är relevant. Återanvändning av scenarier mellan jobb är en öppen fråga.</td></tr>
+<tr><td>Återkoppling och modeller</td><td>Lär av kommentarer och reaktioner. Kombinerar modeller med olika styrkor.</td><td>Val av harness och modell per steg eller medlem, bedömningar av jobb och besök, Retrospective och SkillOpt. Begränsad strukturerad återkoppling per fynd.</td></tr>
+<tr><td>Utvärdering och leverans</td><td>Öppet jämförelseunderlag för PR-granskning. Uppföljning efter leverans är bara delvis beskriven i de granskade källorna.</td><td>Konfigurerbart flöde från krav till leverans, egna prov med kända fel och friska kontroller samt manuell uppföljning i 14 dygn.</td></tr>
+</tbody></table></div>
+<p>Jämförelsen gäller dokumenterade förmågor. Vi har ingen jämförbar mätning av vilken produkt som hittar flest fel. Vid avläsningen hade den lokala demotavlan Dark Factory två avslutade jobb. Pris saknades för 16 av 36 agentkörningar. Det räcker varken för en trend eller för att påstå en besparing. Inga betalda prov gjordes i denna genomgång.</p>
+
+<h4 id="greptile-prioritering">Fem spår att diskutera i föreslagen ordning</h4>
+<p><strong>Så hänger de ihop.</strong> Spec använder tidigare erfarenheter för att identifiera risker. Build genomför och provar ändringen. Review granskar den parallellt och Review decision verifierar resultatet självständigt. Efter leverans kan bekräftade missar och friska jämförelsefall ge Optimizer underlag för experiment. Ägaren tar ställning till prövade förslag om ändringar av skills och tavlor.</p>
+<p>Nytta och arbetsinsats är uppskattningar. Behåll de fem granskarna, oberoende Acceptance, Code Health för hela repot och befintliga krav under försöken. Tavlans YAML, skills och instruktioner styr arbetet. Låt egna tavlor behålla sina val.</p>
+<ol class="roadmap">
+<li><div><a href="#greptile-prov">1 · Datasets och Experiments</a><small>Mycket hög nytta · medelstor insats</small></div><div><p>Skilj verkliga förbättringar från fler kommentarer. Mät både missade fel och felaktiga stopp.</p></div></li>
+<li><div><a href="#greptile-fynd">2 · Följ varje fynd</a><small>Mycket hög nytta · medelstor insats</small></div><div><p>Ta reda på vilka fynd som leder till rättningar och vilka som skapar onödiga varv.</p></div></li>
+<li><div><a href="#greptile-modeller">3 · Modellval i Review</a><small>Hög nytta · liten insats för första provet</small></div><div><p>Pröva om en annan modell än byggarens upptäcker fler allvarliga fel.</p></div></li>
+<li><div><a href="#greptile-kunskap">4 · Sökbar erfarenhet</a><small>Mycket hög nytta · medelstor till stor insats</small></div><div><p>Hitta relevanta kontrakt, beroenden, incidenter och tidigare rättningar när en ändring berör dem.</p></div></li>
+<li><div><a href="#greptile-floden">5 · Återanvändbara acceptansflöden</a><small>Hög nytta · medelstor insats</small></div><div><p>Bevisa genom användarens arbetsflöde att en ändring fungerar och att viktiga undantag fortfarande gäller.</p></div></li>
+</ol>
+
+<h4 id="greptile-prov">1 · Bygg ett facit för både fel och fungerande ändringar</h4>
+<p>Greptile presenterade <a href="https://www.greptile.com/blog/greptile-v6">v6 den 23 december 2026</a>. I <a href="https://validationbench.com/">Validation Bench v0.1</a> ingår 168 verkliga PR:er från 36 öppna repon med 1 046 verifierade fel. Av dem klassades 3 som kritiska och 224 som allvarliga. Greptile rapporterade följande resultat vid lanseringen.</p>
+<div class="scroll"><table>
+<thead><tr><th>Variant</th><th>Andel hittade kritiska och allvarliga fel</th><th>Pris per granskning</th></tr></thead>
+<tbody>
+<tr><td>Base</td><td>69,8 %</td><td>1 USD</td></tr>
+<tr><td>Plus</td><td>cirka 76 %</td><td>3 USD</td></tr>
+<tr><td>Apex</td><td>83,3 %</td><td>10 USD</td></tr>
+</tbody></table></div>
+<p>Apex fick även 81,5 % bedömd precision. Här räknas kommentarer om riktiga fel av alla allvarlighetsgrader. Greptile har byggt provet och deltar själv. Underlaget kommer från senare rättningar, återställningar och flera granskare. Fel som enbart Greptile hittade uteslöts. Modeller deltog i verifiering och bedömning. Alla PR:er innehåller minst ett känt allvarligt eller kritiskt fel. Därför kan provet inte visa hur ofta en granskare stoppar en frisk ändring. Resultaten säger heller inget säkert om precision i vår drift.</p>
+<p><strong>Första jämförelsen.</strong> Utgå från <a href="../tools/Kugg.Evaluation/README.md">Kugg.Evaluation</a>, <a href="skill-evaluation.md">blindbedömning av skills</a> och <a href="#bedomarprov">tidigare försök</a>. Komplettera egna anonymiserade fall med lämpliga exempel ur <a href="https://github.com/greptileai/validation-bench">öppna data, bedömare och körverktyg</a>. Återskapa den ursprungliga diffen med sparade revisioner enligt <a href="https://www.greptile.com/docs/code-review/evaluate-with-cli">metoden för historiska PR:er</a>. Håll senare rättningar och facit utanför granskarens underlag.</p>
+<ol>
+<li>Välj bekräftade incidenter, återställningar, planterade fel och likvärdiga friska ändringar. Ange i förväg vilka fel ändringen inför eller förvärrar, deras konsekvens, förväntat beslut och vilket bevis som krävs. Ett riktigt beslut av fel anledning ska upptäckas.</li>
+<li>Lås uppdrag, revisioner, miljö, verktyg, behörigheter och facit. Spara versioner av tavla, skills, harness och modell. Ändra en sak i taget, variera ordningen och upprepa. Skilj nya svar från återbedömningar och skriptade prov från verklig drift.</li>
+<li>Bedöm utan att avslöja varianten. Kontrollera nya oväntade fynd mot koden innan de klassas. Räkna samma grundfel en gång även när flera rapporter beskriver olika följder. Redovisa avbrott, saknade bevis, täckning och spridning.</li>
+</ol>
+<p><strong>Invändning.</strong> En optimering kan anpassa sig till facit. Håll en separat uppsättning tidigare osedda fall utanför optimeringen och jämför med verkliga utfall efter leverans innan vi drar slutsatser.</p>
+<div class="scroll"><table>
+<thead><tr><th>Mått att följa</th><th>Hur vi kan bedöma resultatet</th></tr></thead>
+<tbody>
+<tr><td>Recall</td><td>Andel kända fel som upptäcks, uppdelat efter allvarlighetsgrad.</td></tr>
+<tr><td>Precision</td><td>Andel bedömda fynd som är verkliga fel. Visa antalet oavgjorda fynd separat.</td></tr>
+<tr><td>Felaktiga godkännanden</td><td>Andel ändringar med blockerande fel som godkänns.</td></tr>
+<tr><td>Felaktiga avslag</td><td>Andel friska ändringar med fullständiga bevis som felaktigt skickas tillbaka. Skilj saknade förutsättningar från fel i koden.</td></tr>
+<tr><td>Unika fynd</td><td>Vilka bekräftade fel hittade bara en specialist? Visa överlapp och i vilket varv varje fel upptäcktes.</td></tr>
+<tr><td>Fel efter leverans</td><td>Bekräftade missar per uppföljd revision inom 14 dygn. Visa även täckningen. Nya krav är egna ärenden och utebliven uppföljning förblir okänd.</td></tr>
+<tr><td>Omarbete</td><td>Antal varv, orsak, aktiv tid, token och kostnad. Skilj rättelser av riktiga fel från onödiga omtag.</td></tr>
+<tr><td>Kostnad per verifierad leverans</td><td>Räkna kostnaden för hela det jämförbara urvalet, även misslyckade jobb, delat med verifierade leveranser. Lämna kvoten okänd vid prisluckor eller noll leveranser. Följ även tid, token och andel rätt direkt.</td></tr>
+</tbody></table></div>
+<p>Det sista måttet finns redan i <a href="workspace.md#quality-measurements">Kuggs mätunderlag</a> och <a href="../src/Kugg.Core/Boards/Enterprise/Agents/optimization-review/AGENT.md">instruktionerna för optimering</a>. Verifierad leverans beskriver utfallet av tavlans kontroller. Uppföljningen behövs för att upptäcka fel som passerade dem.</p>
+
+<h4 id="greptile-fynd">2 · Vad hände med varje invändning?</h4>
+<p>Greptile beskriver hur instruktioner och en enkel gräns för allvarlighetsgrad gav otillräcklig effekt. De jämförde sedan nya kommentarer med liknande tidigare kommentarer som teamet hade reagerat på. Se <a href="https://www.greptile.com/blog/make-llms-shut-up">deras försök att minska brus</a> och <a href="https://www.greptile.com/docs/code-review/training-the-learning-system">återkoppling från teamet</a>. En <a href="https://arxiv.org/abs/2604.24450">fristående observationsstudie</a> fann ett samband mellan fler botkommentarer, lägre genomsnittlig relevans och längre handläggning. Orsaken är osäker.</p>
+<p><a href="../src/Kugg.Dashboard/Features/Insights/QualityMetrics.cs">Kuggs kvalitetsmått</a> räknar beslut per besök. Prova att följa enskilda fynd från specialistens rapport till beslut, eventuell rättning och levererad revision. Spara hänvisningar till samtliga granskare. Skilj sex utfall åt.</p>
+<ul>
+<li><strong>Bekräftat fel.</strong> Vilket motprov visade felet och vilken rättning löste det?</li>
+<li><strong>Felaktig invändning.</strong> Vilket bevis visade att beteendet redan var korrekt?</li>
+<li><strong>Redan hanterat.</strong> Saknades aktuell revision eller relevant sammanhang?</li>
+<li><strong>Dubblett.</strong> Vilka rapporter gäller samma grundfel?</li>
+<li><strong>Accepterad risk.</strong> Vem gjorde avvägningen och för vilken revision?</li>
+<li><strong>Missat fel.</strong> Vilken kontroll kunde ha upptäckt felet före leverans?</li>
+</ul>
+<p>Undersök exempelvis varför en ändring på tolv rader <a href="#nasta-session">gick tillbaka tre gånger</a>. Fanns alla fel vid första granskningen eller tillkom några vid rättning? Använd jämförbara lyckade jobb, <a href="../src/Kugg.Core/Boards/Skills/workflow/retrospective/SKILL.md">Retrospective</a> och Evaluate job för att formulera ett prövbart förslag till SkillOpt. Följ upp effekten på separata fall före ägarens beslut.</p>
+<p><strong>Invändning.</strong> Även den som avvisar ett fynd kan ha fel. Kräv belägg, håll oklara utfall öppna och låt aldrig en reaktion automatiskt försvaga säkerhetsregler, obligatoriska kontroller eller ändra en skill.</p>
+
+<h4 id="greptile-modeller">3 · Hittar en annan modell byggarens misstag?</h4>
+<p>I <a href="https://www.greptile.com/blog/model-inversion">Greptiles försök med modellbyte</a> ingick 500 PR:er tillskrivna Claude Code och 500 tillskrivna Codex. Båda verktygen granskade varje PR tre gånger. I deras urval hittade respektive modell en större andel allvarliga fel i den andras kod. Modellerna tenderade också att missa feltyper som de själva ofta skapade. Greptile använde metadata för att avgöra vem som skrev koden och en språkmodell för att jämföra fynd med facit.</p>
+<p><strong>Första provet.</strong> Använd samma frysta ändringar från Codex i båda varianterna. Låt Spec, Build, Test Review, Security Review och Review decision ha samma Codex-konfiguration. Behåll också Observerbarhet och Code Health oförändrade. Kör enbart Code Review med Codex i A och Claude Code i B. Ange exakta modeller och harness på tavlan. Jämför unika allvarliga fynd, felaktiga stopp, slutbeslut, tid och pris.</p>
+<p><strong>Invändning.</strong> Bytet påverkar både modell och harness. Uppgift, språk och version kan förklara skillnaden. Pröva även omvänd författare och jämför inom samma harness där det går innan vi överväger nya standardval.</p>
+
+<h4 id="greptile-kunskap">4 · Hitta relevanta erfarenheter vid nästa ändring</h4>
+<p>Greptiles <a href="https://www.greptile.com/knowledge-base">kunskapsbas</a> beskriver moduler, flöden, beroenden och riskområden från incidenter, rättningar och återställningar. Den uppdateras över tid och är åtkomlig via MCP. <a href="https://www.greptile.com/docs/code-review/cross-repo-context">Grupper av repon</a> ger läsåtkomst till relaterad kod vid granskning.</p>
+<p>Pröva först sökning vid behov i godkända källor inom jobbets åtkomst. Knyt erfarenheten till repo, berört kontrakt, källa, revision och motprov. Spec pekar ut berörda konsumenter. Build återanvänder lösningar och tester. Review kontrollerar följdeffekter mot aktuell kod. Optimizer söker återkommande orsaker. Det kompletterar de åtta principerna i <a href="../src/Kugg.Core/Boards/Guidelines/ai-native-code/SKILL.md">AI-native code</a> som redan tilldelas Spec, Build och kodgranskaren.</p>
+<p><strong>Fall att pröva.</strong> Vid en <a href="incidents.md#the-code-health-review-covered-only-the-first-repository">ändring i två repon granskade Code Health bara det första</a>. Följ Git, publicering, Code Health och Review decision. Kontrollera att underlaget gäller båda aktuella revisionerna. Prova också ett friskt jobb med ett repo. Mät om agenten hittar rätt beroenden och verifierar dem.</p>
+<p><strong>Invändning.</strong> Gammal kunskap kan vilseleda. Kontrollera källan mot aktuell kod, begränsa åtkomst per arbetsyta och jämför med vanlig sökning innan vi överväger en egen kodgraf. Undvik att lägga all historik i varje prompt.</p>
+
+<h4 id="greptile-floden">5 · Återanvänd verifierade användarflöden</h4>
+<p><a href="https://www.greptile.com/blog/trex-code-execution">TREX</a> väljer berörda flöden och kör applikationen isolerat. Team kan beskriva <a href="https://www.greptile.com/docs/trex/custom-flows">egna scenarier</a> med kontroller och se <a href="https://www.greptile.com/docs/trex/results">resultat och inspelning per steg</a>. Skilj godkänt, underkänt, ofullständigt och blockerat. En utebliven körning styrker inget beteende.</p>
+<p><strong>Fall att pröva.</strong> Utgå från <a href="incidents.md#a-person-working-alone-could-not-approve-a-risky-change">incidenten där en ensam ägare inte kunde godkänna en riskfylld ändring</a>.</p>
+<ol>
+<li>Skapa ett isolerat jobb som ändrar en kritisk affärsregel, exempelvis momsberäkning. Låt fabriken ta ändringen genom kontroller och granskning.</li>
+<li>Kontrollera att ägarens beslut efterfrågas. Godkänn den aktuella revisionen och verifiera att jobbet fortsätter när repot saknar ytterligare granskningskrav.</li>
+<li>Upprepa med obligatorisk PR-granskning. Visa att ägarens riskbeslut fortfarande lämnar det kravet öppet. Knyt varje observation till åtgärd, revision och utfall.</li>
+</ol>
+<p><strong>Invändning.</strong> Parallella scenarier kan dubblera och motsäga befintliga tester. Återanvänd projektets tester först. Komplettera bara där användarens flöde saknar bevis. Låt Build och Acceptance använda scenariot och behåll granskarens eget oberoende motprov. Avgör vad som får spelas in, vem som får läsa det och när det ska raderas.</p>
+<p><a href="#beslut-greptile">Öppna frågor inför nästa samtal</a> · <a href="#greptile-prioritering">Till de fem spåren</a> · <a href="#lokal-ordning">Till arbetsordningen</a></p>
+
 <h3 id="fjarragenter">P7 · Fjärragenter <span class="tag warn">Pausad</span></h3>
 <p>Prova en CLI i container och en egen adapter för Microsoft Foundry Agent Service separat. Verifiera identitet, Git-åtkomst, avbrott, återleverans och stora kort på delad server. Knyt modell- och verktygsanrop till försök och spår-id med OpenTelemetry. Kontrollera täckning mot tjänstens händelser och stäm av rapporterade, beräknade, uppskattade och fakturerade kostnader för modell, verktyg, beräkning och lagring i ursprunglig enhet. Den lokala provadaptern täcker återstart och förlorade svar. Den säger inget om vad Foundry faktiskt rapporterar.</p>
 <h2 id="delad-backlog">Sparat till senare · delad server och tidigare prov</h2>
@@ -1040,6 +1136,7 @@ li[id] { scroll-margin-top:78px }
 <p><strong>Kostnad och osäkerhet.</strong> I B sjönk antalet registrerade kommandon för motprov från 80 till 6. För A och B tillsammans ändrades indata utanför cache från 36 682 till 33 962 tokens, läst cache från 308 581 till 320 427 och utdata från 1 750 till 1 931. Bara en körning per variant, CLI:ns standardmodell och ingen rapporterad dollarkostnad. Besparing är obevisad. Alla åtta körningar använde sammanlagt 140 030 indatatokens utanför cache, 1 295 697 lästa ur cache och 7 371 utdatatokens.</p>
 <p><strong>Spårbarhet.</strong> Originalen finns lokalt i <code>artifacts/evaluations/20261214-*-live-*/results.json</code> med starttiderna 19.26.36, 19.28.47, 19.31.18 och 19.31.26 UTC. Ingen automatisk modellkörning vid push. Provfall och maxantal CLI-starter väljs manuellt. Prisgräns i dollar saknas.</p>
 <h4 id="evaluations">Evaluations · 15 december 2026</h4>
+<p><strong>Fortsatt diskussion 24 december.</strong> Se <a href="#greptile">Greptile-jämförelsen</a> för provfall, uppföljning per fynd och förslag på hur Datasets, Experiments och SkillOpt kan hänga ihop.</p>
 <p><strong>Godkännande 15 december.</strong> Standardmallarna använder en beslutsfattare mellan publicering och merge. Samma steg granskar eventuella invändningar, begär nödvändig granskning och återkommer vid WAITING. De separata skillsen finns för egna tavlor. Verifierat med riktade tester av paketering, mallar, rutter, återstart på egen tavla och tre skriptade flöden för text, utökad omfattning och rättning. Återstår verklig tidsmätning mot en PR, hela sviten och Edge.</p>
 <p>Utgå från ett avslutat kort, även vid fel och avbrott. Håll bedömningen separat från fabrikens beslut och körning. Skilj verifierbara observationer från omdömen. Okänt underlag ska synas. Jämför samma kriterium och version över tid, med redovisat urval.</p>
 <ol>
@@ -1117,6 +1214,14 @@ li[id] { scroll-margin-top:78px }
 <p><strong>Resultat per körning.</strong> Spara datum, kort, mallversion, bas och huvudrevision, modell, verktyg, förväntat och faktiskt utfall, bevis, omtag, tid och kostnad. Räkna upptäckta fel per planterat fel, felaktiga stopp per friskt fall och saknade bevis per krav. Redovisa antal och nämnare. Markera okänd kostnad. Kör samma fall igen efter varje rättning och lägg till ett tidigare osynligt fall innan slutsatsen godtas.</p>
 <h3 id="beslut">Öppna frågor per initiativ</h3>
 <p>Ställ frågan när arbetet på raden ska börja. Skriv in ägarens beslut, datum och vilket prov som påverkas. Alternativen i <a href="#fragor">den äldre frågelistan</a> är bakgrund.</p>
+<h4 id="beslut-greptile">Hur ska vi förbättra Review? · öppna frågor efter <a href="#greptile">Greptile-jämförelsen</a></h4>
+<ol>
+<li><a href="#greptile-prov">Vilka fel måste vi hitta och vilka friska ändringar måste få gå vidare?</a> Vilka egna fall och offentliga exempel ska ingå, vem granskar facit och vilka fall håller vi undan? Vad får ett prov kosta?</li>
+<li><a href="#greptile-fynd">Vilka fynd skapade värde?</a> Hur avgör vi om ett omtag var befogat, vilken skill som förebyggde ett fel och vilka återkommande invändningar som motiverar ett förbättringsförslag?</li>
+<li><a href="#greptile-modeller">Vilka modellkombinationer vill vi jämföra?</a> Hur många upprepningar och vilken förbättring vid bibehållen kvalitet skulle motivera en ändring av en mall?</li>
+<li><a href="#greptile-kunskap">Vad ska fabriken minnas?</a> Vilka källor får användas över flera repon, hur upptäcker vi inaktuell kunskap och när skulle en kodgraf löna sig?</li>
+<li><a href="#greptile-floden">Vilka användarflöden behöver återanvändas?</a> Räcker befintliga tester och sparade resultat, eller behövs en inspelning för att bedöma ett visst utfall?</li>
+</ol>
 <h4 id="beslut-teknik">Teknikfrågor inför delad drift · 15 december</h4>
 <ol>
 <li><strong>Lokal start.</strong> Ska ett ensamt <code>kugg</code> fungera utan container och databasserver? Jämför <a href="#lagring-val">SQLite lokalt och PostgreSQL delat, PostgreSQL överallt samt dagens fillager</a>. Hur mycket extra testning är vi beredda att ta för enkel installation?</li>
