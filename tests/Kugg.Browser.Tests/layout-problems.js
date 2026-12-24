@@ -107,6 +107,13 @@
     const outer = box.getBoundingClientRect()
     for (const el of box.querySelectorAll('*')) {
       if (el.parentElement.closest(boxes) !== box || !visible(el)) continue
+      // An open list lies over the page. It is measured against the window instead of the box that opens it.
+      const popup = el.closest('.repo-list')
+      if (popup && box.contains(popup)) {
+        const r = el.getBoundingClientRect(), edge = popup.getBoundingClientRect()
+        if (edge.left < 0 || edge.right > innerWidth + 1 || r.right > edge.right + 1 || r.left < edge.left - 1) problems.push(name(el) + ' does not fit the open list or the window')
+        continue
+      }
       let clipped = false
       for (let a = el.parentElement; a && a !== box; a = a.parentElement) { const s = getComputedStyle(a); if (s.overflowX !== 'visible' || s.overflowY !== 'visible') { clipped = true; break } }
       if (clipped) continue

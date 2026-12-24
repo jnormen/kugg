@@ -1716,30 +1716,31 @@ function offerStarters(board) {
 // The repositories marked for the new job, in the order they were marked. The first is the job's own.
 const markedRepositories=()=>JSON.parse($('composer').elements.repository.dataset.marked || '[]')
 
-// Toggle chips for one or several repositories, with All when there is more than one.
-function repositoryChips(host,input,repos,locked) {
-  const all=repos.map(r=>r.identity)
-  const mark=marked=>{
-    input.dataset.marked=JSON.stringify(marked)
-    input.value=marked[0] || ''
-    for(const chip of host.children) chip.setAttribute('aria-pressed',String('all' in chip.dataset ? marked.length===all.length : marked.includes(chip.dataset.value)))
-  }
-  const chip=(label,onclick)=>{
+// How many repositories fit beside each other as chips. With more, a list with a search holds them.
+const REPOSITORY_CHIPS=5
+
+// A checkbox per repository, with All when there is more than one. The only repository starts chosen.
+function repositoryChips(group,input,repos,locked) {
+  const host=group.querySelector('.composer-chips'), hint=group.querySelector('[data-repo-hint]'), list=group.querySelector('[data-repo-list]')
+  const all=repos.map(r=>r.identity), many=repos.length>REPOSITORY_CHIPS
+  const chip=(label,toggle)=>{
     const button=document.createElement('button')
-    button.type='button';button.className='chip';button.disabled=locked;button.onclick=onclick
+    button.type='button';button.className='chip';button.disabled=locked
+    button.innerHTML='<span class="box">'+TICK+'</span>'
     button.append(label)
+    button.onclick=toggle
     return button
   }
+  const toggle=id=>{
+    const marked=markedRepositories()
+    mark(marked.includes(id)?marked.filter(other=>other!==id):[...marked,id])
+  }
   const items=repos.map(r=>{
-    const item=chip(r.name,()=>{
-      const marked=markedRepositories()
-      mark(marked.includes(r.identity)?marked.filter(id=>id!==r.identity):[...marked,r.identity])
-    })
+    const item=chip(r.name,()=>{toggle(r.identity);if(many) open.focus()})
     item.dataset.value=r.identity
-    item.insertAdjacentHTML('afterbegin',actionIcon('repo'))
     return item
   })
-  if(repos.length>1 && !locked) {
+  if(repos.length>1 && !many && !locked) {
     const every=chip('All',()=>{
       const marked=markedRepositories()
       mark(marked.length===all.length?[]:[...marked,...all.filter(id=>!marked.includes(id))])
@@ -1747,8 +1748,93 @@ function repositoryChips(host,input,repos,locked) {
     every.dataset.all=''
     items.unshift(every)
   }
-  host.replaceChildren(...items)
-  mark(locked?all.slice(0,1):markedRepositories().filter(id=>all.includes(id)))
+  const open=document.createElement('button')
+  open.type='button';open.className='chip';open.dataset.repoPick=''
+  open.setAttribute('aria-haspopup','dialog')
+  open.setAttribute('aria-controls',list.id)
+  const mark=marked=>{
+    input.dataset.marked=JSON.stringify(marked)
+    input.value=marked[0] || ''
+    for(const item of items) item.setAttribute('aria-pressed',String('all' in item.dataset ? marked.length===all.length : marked.includes(item.dataset.value)))
+    if(many) repositoryList.show(marked)
+    // The row waits until the list closes, so that nothing moves under the pointer. Only the hint fades, and keeps its place.
+    hint.style.visibility=marked.length?'hidden':''
+    if(list.hidden) showRow(marked)
+  }
+  const showRow=marked=>{
+    hint.hidden=locked || !repos.length || marked.length>0
+    if(!many) return
+    const row=marked.length>REPOSITORY_CHIPS
+    open.innerHTML='<span>'+(row?marked.length+' selected':'Choose repositories')+'</span>'+CHEVRON
+    open.classList.toggle('chosen',row)
+    host.replaceChildren(...(row?[]:marked.map(id=>items.find(item=>item.dataset.value===id))),open)
+  }
+  const repositoryList=many?listRepositories(list,open,repos,mark,toggle,()=>showRow(markedRepositories())):null
+  if(!many) {list.hidden=true;host.replaceChildren(...items)}
+  const offered=JSON.stringify([input.dataset.board,all]), first=input.dataset.offered!==offered
+  input.dataset.offered=offered
+  const kept=markedRepositories().filter(id=>all.includes(id))
+  mark(locked || (first && repos.length===1)?all.slice(0,1):kept)
+}
+
+const TICK='<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>'
+const CHEVRON='<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
+
+// The list behind Choose repositories. It closes with Escape or a press outside, and keeps what was chosen.
+function listRepositories(list,open,repos,mark,toggle,closed) {
+  const find=list.querySelector('input[type=search]'), rows=list.querySelector('ul'), empty=list.querySelector('[data-repo-none]')
+  const [selectAll,clear]=list.querySelectorAll('footer button')
+  const matches=()=>{
+    const words=find.value.trim().toLowerCase()
+    return repos.filter(r=>(r.name+' '+r.identity).toLowerCase().includes(words))
+  }
+  const show=marked=>{
+    for(const box of rows.querySelectorAll('input')) box.checked=marked.includes(box.value)
+    list.querySelector('[data-repo-count]').textContent=marked.length+' of '+repos.length+' selected'
+    clear.disabled=!marked.length
+  }
+  const draw=()=>{
+    const found=matches()
+    rows.replaceChildren(...found.map(r=>{
+      const row=document.createElement('li'), label=document.createElement('label'), box=document.createElement('input')
+      box.type='checkbox';box.value=r.identity
+      box.onchange=()=>toggle(r.identity)
+      label.title=r.identity
+      label.append(box,r.name)
+      row.append(label)
+      return row
+    }))
+    empty.hidden=found.length>0
+    selectAll.disabled=!found.length
+    selectAll.textContent=find.value.trim()?'Select shown':'Select all'
+    show(markedRepositories())
+  }
+  const outside=e=>{if(!list.contains(e.target) && !open.contains(e.target)) set(false)}
+  const set=visible=>{
+    list.hidden=!visible
+    open.setAttribute('aria-expanded',String(visible))
+    document.removeEventListener('pointerdown',list.outside)
+    if(!visible) return closed()
+    list.outside=outside
+    document.addEventListener('pointerdown',outside)
+    list.style.height=''
+    find.value='';draw()
+    // A search that finds less keeps the height, so the page does not jump.
+    list.style.height=list.offsetHeight+'px'
+    find.focus({preventScroll:true});list.scrollIntoView({block:'nearest'})
+  }
+  find.oninput=draw
+  list.onkeydown=e=>{
+    if(e.key==='Enter' && e.target===find) e.preventDefault()
+    if(e.key!=='Escape') return
+    e.preventDefault();e.stopPropagation();set(false);open.focus()
+  }
+  list.onfocusout=e=>{if(e.relatedTarget && !list.contains(e.relatedTarget) && e.relatedTarget!==open) set(false)}
+  selectAll.onclick=()=>{const marked=markedRepositories();mark([...marked,...matches().map(r=>r.identity).filter(id=>!marked.includes(id))])}
+  clear.onclick=()=>{mark([]);find.focus()}
+  open.onclick=()=>set(list.hidden)
+  set(false);draw()
+  return {show}
 }
 
 // A card works in the board's repositories chosen here, or in the one chosen when a step needs it.
@@ -1773,7 +1859,7 @@ function offerRepositories() {
   if(missing) Object.assign(add.dataset,{repoAdd:selected.teamId,name:selected.teamName || ''})
   else delete add.dataset.repoAdd
   add.onclick=()=>openRepositoryDialog(add,pollLoop)
-  repositoryChips(group.querySelector('.composer-chips'),repository,repos,!!selected?.repositoryLocked)
+  repositoryChips(group,repository,repos,!!selected?.repositoryLocked)
   offerStarters(selected)
 }
 

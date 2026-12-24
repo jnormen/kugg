@@ -14,6 +14,8 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await page.RouteAsync("**/api/workspace/run", route => route.AbortAsync());
         var composer = page.Locator("#composer");
         await composer.Locator("textarea").FillAsync("Unclaimed discovery question");
+        // The harnesses take a row on a phone when they arrive, which moves Send away from a press that is already down.
+        await Assertions.Expect(composer.Locator("[data-clis] .chip").First).ToBeVisibleAsync();
         await composer.Locator("[type=submit]").ClickAsync();
         await Assertions.Expect(composer.Locator("[role=status]")).ToContainTextAsync("Check Jobs");
         await composer.GetByRole(AriaRole.Link, new() { Name = "Open Jobs" }).ClickAsync();
@@ -287,7 +289,9 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(boardSelect).ToHaveValueAsync(discoveryId);
         await Assertions.Expect(repoSelect).ToBeVisibleAsync();
 
-        await Assertions.Expect(composer.Locator("[name=repository]")).ToHaveValueAsync("");
+        // The only repository of the workspace is already ticked.
+        await Assertions.Expect(repoSelect.Locator("[aria-pressed=true]")).ToHaveCountAsync(1);
+        await Assertions.Expect(composer.Locator("[name=repository]")).Not.ToHaveValueAsync("");
         await page.GetByRole(AriaRole.Link, new() { Name = "Settings" }).ClickAsync();
         await page.Locator("[data-pick='board:discovery']").ClickAsync();
         await page.Locator("[data-edit-board='demo-workspace/discovery']").ClickAsync();
