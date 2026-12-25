@@ -311,6 +311,7 @@ public sealed class BoardTests : IDisposable
         var definition = BoardDefinition.Load(BoardFolders.DirectoryFor(_repo, "web"));
         Assert.Equal(["security", "code", "test", "observability", "health", "ux-review", "ui-review"],
             definition.Steps["review"].Agents.Select(a => a.Id));
+        Assert.All(definition.Steps["review"].Agents, a => Assert.Equal(["automatic"], a.Models));
     }
 
     [Fact]

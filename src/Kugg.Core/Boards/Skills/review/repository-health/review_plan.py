@@ -84,6 +84,9 @@ class Plan:
         context = review.get("context", "")
         if not isinstance(context, str):
             raise ValueError("Expected external review context")
+        # Bind the planning and scoring processes to the same frozen assignment.
+        if os.getenv("KUGG_REVIEW_CONTEXT"):
+            context = [os.environ["KUGG_REVIEW_CONTEXT"], context]
         versions = tools()
         self.analyzers = {name: v for name, v in versions.items() if not name.endswith((".md", ".py"))}
         self.key = digest([self.commit, groups, context, versions, self.old, self.on_card])

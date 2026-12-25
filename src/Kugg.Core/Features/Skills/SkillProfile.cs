@@ -24,6 +24,8 @@ internal sealed record SkillProfile(
     string Body)
 {
     public string? Observer { get; init; }
+    public string? ReportProcessor { get; init; }
+    public string? RevisionHeading { get; init; }
 
     /// <summary>The skill works on a branch others can reach: the runner pushes the card's branch before the agent starts.</summary>
     public bool Pushes { get; init; }
@@ -66,6 +68,8 @@ internal sealed record SkillProfile(
         public string? Effort { get; set; }
         public string? Access { get; set; }
         public string? Observer { get; set; }
+        public string? ReportProcessor { get; set; }
+        public string? RevisionHeading { get; set; }
         public bool Pushes { get; set; }
         public List<string> Skills { get; set; } = [];
         public object? Tools { get; set; }
@@ -113,7 +117,11 @@ internal sealed record SkillProfile(
             access,
             skills,
             allowedTools,
-            body) { Observer = header.Observer, Pushes = header.Pushes };
+            body)
+        {
+            Observer = header.Observer, ReportProcessor = header.ReportProcessor,
+            RevisionHeading = header.RevisionHeading, Pushes = header.Pushes
+        };
     }
 
     /// <summary>The Markdown body without its YAML header: what goes into a prompt.</summary>

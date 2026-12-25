@@ -25,11 +25,38 @@ public sealed class StepAgentTests(BrowserFixture browser)
             await Field("Search skills").FillAsync(id);
             await panel.Locator(".opt").Filter(new() { HasText = id }).First.ClickAsync();
         }
+        await page.Locator("[data-sel='step:review']").ClickAsync();
+        await Expect(Field("Model")).ToHaveValueAsync("automatic");
+        await agents.ClickAsync();
+        await Expect(Field("Harness")).ToHaveValueAsync("");
+        await Expect(Field("Model")).ToHaveValueAsync("automatic");
+        await Expect(Field("Reasoning")).ToHaveValueAsync("");
+        await Button("Cancel").ClickAsync();
+        await page.ReloadAsync();
         await page.Locator("[data-sel='step:specialists']").ClickAsync();
 
         // Act
         await Expect(agents).ToHaveCountAsync(5);
         await Expect(Field("Run in parallel")).ToBeCheckedAsync();
+        await Expect(Field("Harness")).ToHaveValueAsync("");
+        await Expect(Field("Model")).ToHaveValueAsync("automatic");
+        await Expect(Field("Reasoning")).ToHaveValueAsync("");
+        foreach (var name in new[] { "Code reviewer", "Security reviewer", "Test reviewer", "Observability reviewer", "Code Health" })
+        {
+            await agents.Filter(new() { HasText = name }).ClickAsync();
+            await Expect(Field("Harness")).ToHaveValueAsync("");
+            await Expect(Field("Model")).ToHaveValueAsync("automatic");
+            await Expect(Field("Reasoning")).ToHaveValueAsync(name == "Security reviewer" ? "high" : "");
+            await Button("Cancel").ClickAsync();
+        }
+        await agents.Filter(new() { HasText = "Security reviewer" }).ClickAsync();
+        await Expect(Field("Reasoning")).ToHaveValueAsync("high");
+        await Field("Reasoning").SelectOptionAsync("low");
+        await Button("Cancel").ClickAsync();
+        await agents.Filter(new() { HasText = "Security reviewer" }).ClickAsync();
+        await Expect(Field("Reasoning")).ToHaveValueAsync("high");
+        await Button("Cancel").ClickAsync();
+        await Field("Reasoning").SelectOptionAsync("medium");
         await Field("Harness").SelectOptionAsync("codex");
         await Expect(Field("Model").Locator("option[value='fixture-code']")).ToHaveCountAsync(1);
         await Field("Model").SelectOptionAsync("fixture-code");
@@ -40,6 +67,7 @@ public sealed class StepAgentTests(BrowserFixture browser)
         await Expect(agents).ToHaveCountAsync(5);
         await Button("Add agent").ClickAsync();
         await Field("Agent name").FillAsync("UI reviewer");
+        await Field("Reasoning").SelectOptionAsync("low");
         await Field("Primary skill").SelectOptionAsync("review/ui-review");
         await Button("Choose icon").ClickAsync();
         await panel.Locator("[data-icon-value=ui]").ClickAsync();
@@ -68,7 +96,10 @@ public sealed class StepAgentTests(BrowserFixture browser)
         Assert.Contains("automatic", source);
         Assert.Contains("review/ux-review", source);
         await page.Locator("[data-view=board]").ClickAsync();
+        await Expect(Field("Reasoning")).ToHaveValueAsync("medium");
         await agents.Last.ClickAsync();
+        await Expect(Field("Reasoning")).ToHaveValueAsync("low");
+        await Field("Reasoning").SelectOptionAsync("");
         await Expect(Field("Model")).ToHaveValueAsync("automatic");
         await Expect(Field("Harness")).ToHaveValueAsync("copilot");
         await Expect(panel).ToContainTextAsync("User experience review");

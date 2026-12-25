@@ -4,6 +4,7 @@ id: review-systems
 spec:
   id: review-systems
   name: Systems review
+  models: [automatic]
   marker: { label: review, icon: review }
   execution: parallel
   retainBranch: false
@@ -12,16 +13,19 @@ spec:
       skill: review/design-review
       name: Systems reviewer
       instructions: ./instructions/review-systems.md
+      models: [automatic]
       access: read-only
       skills: [guidelines/ai-native-code, review/performance-review, review/observability-review]
     - id: testing
       skill: review/test-mindset
       name: Failure and recovery reviewer
+      models: [automatic]
       access: read-only
     - id: health
       skill: review/repository-health
       name: Code Health
       instructions: ./instructions/review-health.md
+      models: [automatic]
       access: read-only
   routes:
     - outcome: ASK
@@ -43,6 +47,7 @@ id: review-systems-decision
 spec:
   id: review-systems-decision
   name: Systems review decision
+  models: [automatic]
   retainBranch: false
   inputs: [review-systems]
   agents:
@@ -50,6 +55,7 @@ spec:
       name: Review decision
       icon: review
       instructions: ./instructions/review-decision.md
+      models: [automatic]
       access: read-only
   routes:
     - outcome: CHANGES

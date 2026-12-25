@@ -4,6 +4,42 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A report repair changed an approval request to PASS
+
+In a four-repository replay, the first decision requested owner approval for a public JSON contract. The retry fixed the IDs but withdrew the approval request. The isolated trial stopped before merge. A correction now retains the declared approval outcome for that member and visit, including on recovery. A conflicting replacement fails before a receipt or route can be committed. A fresh visit can reassess after the owner responds.
+
+## A decision copied the right sources into a table and a broken ID into its evidence heading
+
+Copilot transcribed one source incorrectly and shortened two targets in a four-repository owner question. Checking for the presence of four commits anywhere in the report missed the broken heading. Compare a declared revision heading against the ordered job revisions, preserve the existing one-retry limit and check both sides of each pair against the live publication before approval.
+
+## A failed turn left an earlier message available for delivery
+
+A stream test returned an earlier evidence block after a failed Codex turn. Clear the reply on failure. Only a terminal successful response can supply an agent report.
+
+## The CLI help listed a model the signed-in account could not use
+
+The four-repository replay selected a model from Copilot's configuration help. The account rejected it before any model turn. Check enabled models and supported reasoning through the account catalog before supplying an explicit model to Automatic. Keep the requested level and the observed level separate in logs.
+
+## A hand-written Code Health verdict survived failed scoring
+
+Copilot interpreted embedded JSON in shell commands as file paths. Nine denials prevented scoring, yet the agent wrote PASS. Deliver the evidence through standard input to the packaged scorer. Validate the complete repository set, plans and actual commits. Reject an agent verdict even if a report file exists.
+
+## Copilot could not complete the Automatic review panel
+
+Copilot CLI 1.0.121 rejected Automatic with High reasoning before the security model started. Three other reviewers returned text without the required report files even though the CLI arguments included create. The lab limit blocked their automatic retries. Check the combination with the installed CLI, distinguish rejected requests from measured runs and verify both report files before counting a reviewer as complete.
+
+## A comparison run posted four review comments
+
+The Codex decision in the three-harness comparison posted the hosted review summary on each private test PR. The lab relied on a read-only gh wrapper on PATH. The decision ran gh from a login shell and the wrapper did not prevent the writes. For read-only trials, explicitly disable publication in the task and use read-only provider credentials or a local provider fixture. Verify comment counts as well as PR heads and merge status.
+
+## Review agents showed Inherit when the owner asked for Automatic
+
+Setting Automatic only on the step gave the intended initial result but left each agent on Inherit. Changing the step could then change every reviewer’s model. Verify the step and each agent separately in the installed YAML, the editor and the model selection plan.
+
+## A review default replaced a custom model in an upgrade test
+
+A template revision change replaced a linked board and lost the owner's model, effort and custom step name. Match the previous package revision and update only unchanged step documents. Exercise both edited and untouched steps in the same workspace.
+
 ## Review sent the same receipt change back three times
 
 Code Health flagged a copied VAT rule. A passing test review described a rounding error that the tests would miss. The first decision shared only the rate and accepted a comparison between two totals. The second shared the calculation, so both totals could then agree on a wrong answer. Only the third required a fixed expected amount. Before requesting rework, check each proposed repair against concrete examples in every report, including passing ones. Verify that the tests can distinguish agreement from correctness. See the [receipt trial](spec-delad-server.html#ecc-review).

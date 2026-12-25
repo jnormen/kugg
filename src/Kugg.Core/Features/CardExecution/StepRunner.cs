@@ -42,8 +42,9 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     private readonly GitCli _git = new(runner);
     private StepPromptBuilder? _prompts;
+    private readonly Dictionary<string, string> _cleanHeads = [];
 
-    private StepPromptBuilder Prompts => _prompts ??= new(workspace, settings, AssignedMemory);
+    private StepPromptBuilder Prompts => _prompts ??= new(workspace, settings, AssignedMemory, _cleanHeads);
 
     internal async Task<List<MemberReport>> RunMembersAsync(BoardDefinition definition, Card job, StepDefinition step,
         string visit, CancellationToken token)
@@ -82,12 +83,14 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         if (untouched == null)
             await workspace.Board.UpdateJobAsync(jobId, j => j.Log($"{who}: the worktree has uncommitted changes, so what a read-only agent changes is not undone"), CancellationToken.None);
         T result;
+        if (untouched != null) _cleanHeads[worktree] = untouched;
         try { result = await work(); }
         catch
         {
             await TryUndoAfterErrorAsync(jobId, worktree, who, untouched, checkout);
             throw;
         }
+        finally { _cleanHeads.Remove(worktree); }
         await UndoReadOnlyChangesAsync(jobId, worktree, who, untouched, checkout);
         return result;
     }
@@ -181,6 +184,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         var receipt = Path.Combine(visit, member.Id + ReceiptFile);
         if (StepDelivery.ReadReceipt(receipt) is { } delivered)
         {
+            StepDelivery.CheckRepair(StepDelivery.PendingApproval(job.Steps, member.Id, MemberRun(job, step, member)), delivered.Outcome);
             if (delivered.Id != member.Id || Chosen(step, delivered.Outcome) != delivered.Outcome)
                 throw new InvalidDataException($"Invalid receipt for '{member.Id}'.");
             if (delivered.Outcome != BoardDefinition.Ask) ResultValue(member, delivered.Text);
@@ -307,23 +311,25 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             await workspace.Board.UpdateJobAsync(task.Job.Id,
                 j => j.Log($"{task.Member.Id}: runs on {AgentCli.Label(harness.Cli)} with Automatic ({plan.Source[(BoardDefinition.AutomaticModel.Length + 2)..]})"), token);
         var memberAgent = harness.Cli == agent.Tool || Harnesses == null ? agent : Harnesses.Agent(harness.Cli);
-        return new(memberAgent, plan);
+        return new(memberAgent, plan, offered);
     }
 
-    private sealed record Harnessed(IAgentRunner Agent, MemberHarness.ModelPlan Plan);
+    private sealed record Harnessed(IAgentRunner Agent, MemberHarness.ModelPlan Plan, IReadOnlyList<string>? Offered);
 
     /// <summary>Run the agent until it delivers. A model its CLI does not have gives way to the next
     /// one listed, and a run that can still deliver gets one more go, once. Anything else fails the member.</summary>
     private async Task<DeliveredRun> RunUntilDeliveredAsync(
         MemberTask task, Harnessed harnessed, PreparedPrompt prompt, CardTypeDefinition? type, CancellationToken token)
     {
-        var (cli, (models, _)) = harnessed;
+        var (cli, (models, _), _) = harnessed;
+        var pending = StepDelivery.PendingApproval(task.Job.Steps, task.Member.Id, MemberRun(task.Job, task.Step, task.Member));
+        if (pending != null) File.AppendAllText(prompt.File, RepairInstruction(pending));
         var (modelIndex, mayRetry, keepReport) = (settings.Missing.FirstToTry(cli.Tool, models), true, false);
         while (true)
         {
             PrepareAttemptFiles(task.Output, keepReport);
             keepReport = false;
-            var (attempt, report, deliveryError) = await AttemptAsync(task, harnessed, prompt, models[modelIndex], modelIndex > 0, type, mayRetry, token);
+            var (attempt, report, deliveryError) = await AttemptAsync(task, harnessed, prompt, models[modelIndex], modelIndex > 0, type, mayRetry, pending, token);
             var diagnostic = RecordStartupDiagnostic(cli, attempt, task.Output, models[modelIndex]);
             var action = DecideAttempt(attempt, new(deliveryError, diagnostic, modelIndex + 1 < models.Count, mayRetry));
             if (await TryCompleteAttemptAsync(action, task, cli, new(models, modelIndex, attempt, report, diagnostic)) is { } completed)
@@ -342,7 +348,9 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             }
             keepReport = attempt is { Exit: 0, HasReport: true };
             await workspace.Board.UpdateJobAsync(task.Job.Id, j => j.Log(Headline(RetryEvent(task.Step, task.Member.Id, attempt, deliveryError))), CancellationToken.None);
+            pending ??= attempt.Run.PendingApprovalOutcome;
             var note = BuildRetryNote(task.Step, task.Output, attempt, deliveryError);
+            if (pending != null) note += RepairInstruction(pending);
             File.AppendAllText(prompt.File, note);
             if (prompt.Usage is { } usage)
                 prompt = prompt with { Usage = usage with
@@ -394,6 +402,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     private async Task<(ReportData? Report, string? Error)> TryReadDeliveryAsync(
         MemberTask task, AgentAttempt attempt, CardTypeDefinition? type, bool mayRetry, CancellationToken token)
     {
+        if (attempt.Run.RejectedReport is { } rejection) return (null, rejection);
         if (attempt.Delivered is not { } outcome) return (null, null);
         try { return (await ReadDeliveryAsync(task, outcome, type, token), null); }
         catch (Exception error) when (mayRetry && error is InvalidDataException or FileNotFoundException)
@@ -424,6 +433,9 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     private static bool HasInvalidOutcome(StepDefinition step, AgentAttempt attempt) =>
         !Chooses(step) && attempt.Outcome == null && attempt.Exit == 0 && attempt.HasReport;
+
+    private static string RepairInstruction(string pending) =>
+        $"\nCorrect only the report. The outcome {pending} already requires approval and must stay {pending}. No new approval has been granted.\n";
 
     private static string BuildRetryNote(StepDefinition step, string output, AgentAttempt attempt, string? deliveryError)
     {
@@ -458,6 +470,12 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         var (definition, job, step, member, _) = task;
         var output = task.Output;
         if (outcome == BoardDefinition.Ask) return null;
+        if (member.RevisionHeading is { Length: > 0 } heading && CardRepository.UsesRepository(step, job))
+        {
+            var revisions = new[] { job.LocalWork?.Head ?? job.PublishedHead }
+                .Concat((job.OtherRepositories ?? []).Select(repo => repo.LocalHead ?? repo.PublishedHead)).OfType<string>();
+            StepDelivery.CheckRevisions(heading, [.. revisions], File.ReadAllText(output));
+        }
         string? deliveredType = null;
         if (job.Type == null)
         {
@@ -479,7 +497,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     /// <summary>Run the agent once on <paramref name="model"/>, and read what it left behind.</summary>
     private async Task<(AgentAttempt Attempt, ReportData? Report, string? DeliveryError)> AttemptAsync(
-        MemberTask task, Harnessed harnessed, PreparedPrompt prompt, string? model, bool fallback, CardTypeDefinition? type, bool mayRetry, CancellationToken token)
+        MemberTask task, Harnessed harnessed, PreparedPrompt prompt, string? model, bool fallback, CardTypeDefinition? type, bool mayRetry, string? pending, CancellationToken token)
     {
         var (definition, job, step, member, visit) = task;
         var output = task.Output;
@@ -496,6 +514,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         var config = ReadConfig();
         run.Tool = harnessed.Agent.Tool;
         run.RequestedModel = model;
+        run.RequestedEffort = member.Effort ?? step.Effort;
         var source = model == null ? "CLI default" : fallback && model == job.Progress.ReserveModel(run.Tool) ? "owner" : harnessed.Plan.Source;
         run.ModelSource = fallback && source != "owner" ? source + " fallback" : source;
         await workspace.Board.UpdateJobAsync(job.Id, j =>
@@ -513,14 +532,27 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
                 Role = member.Id, PromptFile = prompt.File, WorkingDirectory = workdir, LogBase = log,
                 UsesRepository = CardRepository.UsesRepository(step, job),
                 Timeout = settings.Timeout, QuietLimit = config.StallTimeout, RepeatLimit = config.RepeatLimit, Lean = config.LeanAgents,
-                Model = model, Effort = member.Effort ?? step.Effort, ReportFile = output, AllowedTools = member.AllowedTools,
+                Model = model, Effort = run.RequestedEffort, ReportFile = output, AllowedTools = member.AllowedTools,
+                Offered = harnessed.Offered,
+                RepositoryCount = CardRepository.UsesRepository(step, job) ? 1 + (job.OtherRepositories?.Count ?? 0) : 0,
+                Outcomes = Chooses(step) ? [.. step.Routes.Select(r => r.Outcome)] : [],
+                Processor = member.ReportProcessor == null ? null :
+                    ReportProcessor.Resolve(member.ReportProcessor, StepPrompts.AgentInstructions(definition, member)),
                 Environment = CardEnvironment(job, visit, workingDirectory: workdir, usesRepository: CardRepository.UsesRepository(step, job)),
             }, run, snapshot => SaveProgress(job.Id, snapshot), token);
+            if (run.EffortFallback is { } reason)
+                await workspace.Board.UpdateJobAsync(job.Id, j => j.Log($"{member.Id}: {reason}"), CancellationToken.None);
             var outcomeFile = output + StepDelivery.OutcomeExtension;
             var written = File.Exists(outcomeFile) ? File.ReadAllText(outcomeFile).Trim() : "";
             var attempt = new AgentAttempt(run, exit, log, HasContent(output), written, Chosen(step, written));
             outcome = attempt.Delivered;
+            if (outcome != null && pending != null)
+            {
+                if (outcome != pending) run.Status = StepStatus.Error;
+                StepDelivery.CheckRepair(pending, outcome);
+            }
             var (report, deliveryError) = await TryReadDeliveryAsync(task, attempt, type, mayRetry, token);
+            if (deliveryError != null) run.PendingApprovalOutcome = StepDelivery.ApprovalForRepair(step, outcome);
             if (outcome != null && deliveryError == null) status = "completed";
             else if (run.Status is StepStatus.Stalled or StepStatus.Timeout or StepStatus.Looping or StepStatus.Stopped)
                 status = run.Status;
@@ -556,9 +588,8 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
 
     /// <summary>True when the run never got going: its CLI ended with an error, took no turn, used no
     /// tool and wrote nothing. No reported turn is not enough: a CLI reports a turn only when it ends,
-    /// and a run that died inside its first turn may have changed the worktree for minutes. An agent CLI cannot be asked which models it has (Copilot has no list), so a model
-    /// is known to be missing only by starting it: this is that answer, read from what the run did
-    /// and not from the words of its error.</summary>
+    /// and a run that died inside its first turn may have changed the worktree for minutes. A model
+    /// listed by the CLI might still be unavailable to the account.</summary>
     private static bool NeverStarted(AgentAttempt attempt, string output) =>
         attempt.Exit != 0 && !attempt.Stopped && attempt.Run.Status != StepStatus.Timeout
         && !File.Exists(output) && attempt.Run.Turns is null or 0 && attempt.Run.Signals.Count == 0;

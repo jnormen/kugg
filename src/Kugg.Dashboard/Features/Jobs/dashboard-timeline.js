@@ -422,6 +422,21 @@ function timelineHtml(job, files, repo, live) {
   return `${activity}${ganttHtml(job, {job, repo, live})}<h4 class="runs-h">Events</h4><ol class="tl">${rows.reverse().join('')}</ol>`
 }
 
+function runModelDetails(s) {
+  if (isToolRun(s)) return 'tool'
+  const automatic = /^(auto|automatic)$/i.test(s.requestedModel || '')
+  const source = automatic && ['step','member','card'].includes(s.modelSource)
+    ? 'Automatic from ' + ({step:'step', member:'agent', card:'job'})[s.modelSource]
+    : [modelReason(s), automatic ? null : s.requestedModel].filter(Boolean).join(' · ')
+  const configured = [s.tool,source].filter(Boolean).join(' · ')
+  const reported = (s.models || []).join(', ') || (automatic ? 'Model not reported' : modelOf(s))
+  const level = v => v.charAt(0).toUpperCase()+v.slice(1)
+  const effort = s.reportedEffort ? level(s.reportedEffort) : 'not reported'
+  const detail = !s.requestedEffort ? 'inherited' : s.requestedEffort === s.reportedEffort ? 'confirmed' : 'requested ' + level(s.requestedEffort)
+  const reasoning = automatic || s.requestedEffort || s.reportedEffort ? 'Reasoning ' + effort + ' · ' + detail : ''
+  return esc(reported) + [configured,reasoning].filter(Boolean).map(line => '<br><small>'+esc(line)+'</small>').join('')
+}
+
 function runsTable(job, width, files = [], repo = null) {
   const steps = job.steps || []
   const waitBanner = waitingForRunner(job) ? `<p class="note">${esc(runnerWaitText(job))}</p>` : ''
@@ -443,7 +458,7 @@ function runsTable(job, width, files = [], repo = null) {
   const rows = steps.map((s) => `<tr${stoppedByOwner(job, s) ? ' class="by-owner"' : ''}><td><span class="st ${esc(s.status)}"></span>${esc(s.step)}${
       stoppedByOwner(job, s) ? `<span class="run-stopped" title="You stopped this run">${icon('stopped')}Stopped manually</span>` : ''}${
       s.log ? `<button type="button" class="log-link" data-log="${esc(s.log)}" data-title="${esc(s.step)}">log</button>` : ''}</td>
-    <td>${s.phases?.length?'<small>'+esc(phaseSummary(s))+'</small><br>':''}${esc((s.models || []).join(', ') || (isToolRun(s) ? 'tool' : modelOf(s)))}${!isToolRun(s) && s.modelSource ? '<br><small>'+esc([s.tool,modelReason(s),s.requestedModel].filter(Boolean).join(' · '))+'</small>' : ''}</td>
+    <td>${s.phases?.length?'<small>'+esc(phaseSummary(s))+'</small><br>':''}${runModelDetails(s)}</td>
     ${s.tokensReported ? `<td>${n(s.inputTokens)}</td><td>${n(s.outputTokens)}</td><td>${detail(s,'cacheRead','cacheReadTokens')} / ${detail(s,'cacheWrite','cacheWriteTokens')}</td><td>${detail(s,'reasoning','thinkingTokens')}</td><td>${esc(s.turns ?? '—')}</td>` : na(s)}
     <td>${cost(s)}</td>${timeCell(s)}</tr>`).join('')
   const reported = steps.filter((s) => s.tokensReported)

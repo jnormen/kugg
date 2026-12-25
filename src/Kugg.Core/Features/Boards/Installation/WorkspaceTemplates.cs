@@ -146,6 +146,37 @@ internal static class WorkspaceTemplates
         return true;
     }
 
+    // A linked template can still contain owner-edited steps. Identify the previous
+    // package by its full revision and replace only unmodified step documents.
+    private static bool TryUpgradeReviewDefaults(WorkspaceInfo image, string board, Dictionary<string, string> files, string? previous)
+    {
+        if (string.IsNullOrEmpty(previous)) return false;
+        var prior = files.ToDictionary();
+        foreach (var (key, text) in files)
+            if (key.StartsWith("steps/", StringComparison.Ordinal))
+                prior[key] = text.Replace("\nmodels: [automatic]\n", "\n")
+                    .Replace("\n    models: [automatic]\n", "\n").Replace("\n    effort: high\n", "\n");
+        var changes = prior.Where(f => files[f.Key] != f.Value).ToDictionary(
+            f => WorkspaceResources.FromFile(board, f.Key, f.Value).Document.TrimEnd(),
+            f => WorkspaceResources.FromFile(board, f.Key, files[f.Key]).Document.TrimEnd());
+        if (changes.Count == 0 || !TryUpgradeAssignments(image, board, prior, previous)) return false;
+
+        foreach (var file in WorkspaceResources.YamlFiles(image.Folder))
+        {
+            var source = BoardDefinition.ReadText(file);
+            var updated = source;
+            foreach (var (offset, document) in WorkspaceResources.Documents(source).Reverse())
+            {
+                var old = document.TrimEnd();
+                if (!changes.TryGetValue(old.ReplaceLineEndings("\n"), out var replacement)) continue;
+                if (old.Contains("\r\n")) replacement = replacement.ReplaceLineEndings("\r\n");
+                updated = updated.Remove(offset, old.Length).Insert(offset, replacement);
+            }
+            if (updated != source) File.WriteAllText(file, updated);
+        }
+        return true;
+    }
+
     private static void ReplaceAssignment(WorkspaceInfo image, string board, string path, string assignment, string replacement)
     {
         foreach (var file in WorkspaceResources.YamlFiles(image.Folder))
@@ -202,7 +233,8 @@ internal static class WorkspaceTemplates
             }
             Workspaces.IncludeTemplateBoards(image, templates.SelectMany(BoardTemplate.BoardsOf).ToList(), updates.Keys);
             foreach (var (board, files) in updates)
-                if (!TryUpgradeAssignments(image, board, files, before?.GetValueOrDefault(board)))
+                if (!TryUpgradeAssignments(image, board, files, before?.GetValueOrDefault(board))
+                    && !TryUpgradeReviewDefaults(image, board, files, before?.GetValueOrDefault(board)))
                     ReplaceDefinition(image, board, files);
             if (revisions != null && updates.Count > 0) Workspaces.RecordRevisions(image, revisions);
             WorkspaceDocuments.LoadLocal(image);

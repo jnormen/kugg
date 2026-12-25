@@ -4,6 +4,7 @@ id: review-text
 spec:
   id: review-text
   name: Text change health
+  models: [automatic]
   marker: { label: review, icon: review }
   retainBranch: false
   agents:
@@ -11,6 +12,7 @@ spec:
       skill: review/repository-health
       name: Code Health
       instructions: ./instructions/review-health.md
+      models: [automatic]
       access: read-only
   routes:
     - outcome: CHANGES

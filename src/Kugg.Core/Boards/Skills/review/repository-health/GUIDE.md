@@ -4,6 +4,10 @@ The reviewer examines all committed source, including unchanged code and tests. 
 
 To reuse this reviewer, copy the report command from Dark Factory’s Code Health member. Set the perfect and below-target outcomes to the IDs your step offers.
 
+## Runner delivery
+
+The primary skill declares `reportProcessor: repository-score`. Keep one assignment with `--perfect ID --below ID` and optional `--since-base` on the same line. The runner binds the plan to the assignment and sends the final evidence array to the embedded scorer. The scorer matches each changed checkout by commit, requiring an explicit repository ID when two have the same commit. A missing check, a changed plan or an incomplete set cannot produce a passing outcome. The standalone command still supports batches.
+
 ## Local checks
 
 Local Git checks in the Python helper inherit only system and user directory settings. They disable terminal prompts and lazy fetching. If required objects are missing, obtain a complete checkout before retrying.

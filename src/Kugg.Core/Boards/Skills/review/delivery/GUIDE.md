@@ -2,6 +2,8 @@
 
 An independent reviewer checks the actual result against the request, each acceptance criterion and the applicable repository rules.
 
+When the report contains the revision heading declared by the primary skill, the runner compares its ordered source IDs to the job’s recorded revisions. A mismatch uses the existing delivery retry. The reviewer must still check live source and target pairs and approvals.
+
 ## What it uses
 
 Use the supplied agreement regardless of its file name. The inputs include the request, criteria, owner decisions, published change or local branch, current source and target commits, and required evidence.

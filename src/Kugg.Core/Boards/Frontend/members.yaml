@@ -4,6 +4,8 @@ id: review
 spec:
   agents:
     - skill: review/ux-review
+      models: [automatic]
       access: read-only
     - skill: review/ui-review
+      models: [automatic]
       access: read-only

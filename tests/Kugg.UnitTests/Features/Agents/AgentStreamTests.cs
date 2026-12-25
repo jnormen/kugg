@@ -14,6 +14,47 @@ public sealed class AgentStreamTests : IDisposable
     public void Dispose() => TestWorkspace.DeleteCheckout(_root);
 
     [Fact]
+    public void AutomaticSelectionDoesNotIdentifyTheModel()
+    {
+        // Arrange
+        var sut = AgentStream.ForReplay("copilot")!;
+        var run = new StepRun { Step = "inspect", RequestedModel = "automatic" };
+
+        // Act
+        sut.Accept("""{"type":"session.model_change","data":{"newModel":"auto"}}""", run);
+        var before = run.Snapshot();
+        sut.Accept("""{"type":"assistant.message","data":{"model":"test-model"}}""", run);
+
+        // Assert
+        Assert.Empty(before.Models);
+        Assert.Equal(["test-model"], run.Models);
+    }
+
+    [Theory]
+    [InlineData("claude", """{"type":"system","subtype":"init","model":"test-model","effort":"high"}""")]
+    [InlineData("copilot", """{"type":"assistant.message","data":{"model":"test-model","reasoningEffort":"high"}}""")]
+    [InlineData("codex", """{"type":"turn.started","model":"test-model","reasoning_effort":"high"}""")]
+    public void ReportsOnlyObservedEffort(string cli, string reported)
+    {
+        // Arrange
+        var sut = AgentStream.ForReplay(cli)!;
+        var run = new StepRun { Step = "inspect", RequestedModel = "automatic" };
+
+        // Act
+        sut.Accept("""{"type":"item.completed","item":{"type":"agent_message","text":"effort high"}}""", run);
+        var before = run.Snapshot();
+        sut.Accept(reported, run);
+
+        // Assert
+        Assert.Empty(before.Models);
+        var original = System.Text.Json.JsonSerializer.SerializeToElement(before, BoardJson.Options);
+        Assert.False(original.TryGetProperty("reportedEffort", out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String);
+        Assert.Equal(["test-model"], run.Models);
+        var saved = System.Text.Json.JsonSerializer.SerializeToElement(run, BoardJson.Options);
+        Assert.Equal("high", saved.GetProperty("reportedEffort").GetString());
+    }
+
+    [Fact]
     public void MissingTurnUsageCannotBecomeAZeroTokenSample()
     {
         var stream = new CodexStream();

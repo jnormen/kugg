@@ -24,6 +24,7 @@
   .mark .i{width:20px;height:20px;stroke-width:1.8}
   .line{border-top:1px solid var(--line);margin-top:19px;padding-top:16px}
   .grid{display:grid;grid-template-columns:1fr 1.15fr;gap:12px;margin:9px 0}
+  .grid label:has([data-choice=effort]){grid-column:1/-1}
   input,select,.field{width:100%;margin-top:5px}
   .field{display:flex;box-sizing:border-box;height:var(--field-h);border:1px solid var(--line-strong);border-radius:8px;background:var(--sunken);padding:0 10px}
   label{display:block;min-width:0}

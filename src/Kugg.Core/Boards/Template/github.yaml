@@ -156,6 +156,7 @@ id: specialists
 spec:
   id: specialists
   name: Review
+  models: [automatic]
   execution: parallel
   instructions: ./instructions/review.md
   inputs: ["result:Pull request"]
@@ -165,27 +166,33 @@ spec:
       icon: code
       skill: review/design-review
       skills: [guidelines/ai-native-code, review/performance-review, review/ui-review, review/ux-review]
+      models: [automatic]
       access: read-only
     - id: security
       name: Security reviewer
       icon: security
       skill: review/security-review
+      effort: high
+      models: [automatic]
       access: read-only
     - id: test
       name: Test reviewer
       icon: test
       skill: review/test-mindset
+      models: [automatic]
       access: read-only
     - id: observability
       name: Observability reviewer
       icon: observability
       skill: review/observability-review
+      models: [automatic]
       access: read-only
     - id: health
       name: Code Health
       icon: health
       skill: review/repository-health
       instructions: ./instructions/review-health.md
+      models: [automatic]
       access: read-only
   routes:
     - outcome: ASK
@@ -204,6 +211,7 @@ id: review
 spec:
   id: review
   name: Review decision
+  models: [automatic]
   retainBranch: true
   exclusiveTarget: true
   inputs: ["result:Pull request", "result:Build evidence", specialists]
@@ -211,6 +219,7 @@ spec:
   agents:
     - id: reviewer
       skill: review/delivery
+      models: [automatic]
       access: read-only
       output: Decision
       skills: [workflow/acceptance, workflow/pr-approve]

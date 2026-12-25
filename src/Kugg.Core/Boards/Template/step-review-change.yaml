@@ -4,6 +4,7 @@ id: review-change
 spec:
   id: review-change
   name: Change review
+  models: [automatic]
   marker: { label: review, icon: review }
   execution: parallel
   retainBranch: false
@@ -12,12 +13,14 @@ spec:
       skill: review/design-review
       name: Change reviewer
       instructions: ./instructions/review-change.md
+      models: [automatic]
       access: read-only
       skills: [guidelines/ai-native-code, review/test-mindset, review/performance-review, review/observability-review, review/security-review, review/ui-review, review/ux-review]
     - id: health
       skill: review/repository-health
       name: Code Health
       instructions: ./instructions/review-health.md
+      models: [automatic]
       access: read-only
   routes:
     - outcome: ASK
@@ -39,6 +42,7 @@ id: review-change-decision
 spec:
   id: review-change-decision
   name: Change review decision
+  models: [automatic]
   retainBranch: false
   inputs: [review-change]
   agents:
@@ -46,6 +50,7 @@ spec:
       name: Review decision
       icon: review
       instructions: ./instructions/review-decision.md
+      models: [automatic]
       access: read-only
   routes:
     - outcome: CHANGES

@@ -13,14 +13,14 @@ internal sealed record AgentAttempt(StepRun Run, int Exit, string Log, bool HasR
 {
     /// <summary>The outcome the run delivered, or null: its CLI must end well and leave both a
     /// report and an outcome the step knows.</summary>
-    public string? Delivered => Exit == 0 && HasReport ? Outcome : null;
+    public string? Delivered => Exit == 0 && HasReport && Run.RejectedReport == null ? Outcome : null;
 
     /// <summary>The runner stopped the run for hanging or going in circles.</summary>
     public bool Stopped => Run.Status is StepStatus.Stalled or StepStatus.Looping;
 
     /// <summary>True for a run worth one more go: one that finished without what was asked for,
     /// or one the runner stopped. A CLI that failed by itself, or ran out of time, is not.</summary>
-    public bool CanStillDeliver => Exit == 0 || Stopped;
+    public bool CanStillDeliver => Exit == 0 || Stopped || Run.RejectedReport != null;
 }
 
 /// <summary>Shared constants, receipt persistence, card-field merging and worktree path helpers for
@@ -77,6 +77,37 @@ internal static class StepDelivery
     }
 
     internal sealed record Input(string Step, int Visit, string Path, MemberReport Report, string? Name, object Value);
+
+    internal static string? ApprovalForRepair(StepDefinition step, string? outcome) =>
+        step.Routes.Find(r => r.Outcome == outcome)?.Approval != null ? outcome : null;
+
+    internal static string? PendingApproval(IEnumerable<StepRun> runs, string member, StepVisit current) =>
+        runs.LastOrDefault(r => r.PendingApprovalOutcome != null && r.Step == member &&
+            r.WorkspaceRun is { } visit && visit.Visit == current.Visit && visit.StepId == current.StepId &&
+            visit.Workspace == current.Workspace)?.PendingApprovalOutcome;
+
+    internal static void CheckRepair(string? pending, string outcome)
+    {
+        if (pending != null && pending != outcome)
+            throw new InvalidDataException("A report correction cannot replace an outcome requiring approval.");
+    }
+
+    // A heading is an optional claim. Its presence says nothing about approval.
+    internal static void CheckRevisions(string heading, IReadOnlyList<string> expected, string text)
+    {
+        if (expected.Count == 0) return;
+        var seen = false;
+        foreach (var raw in text.AsSpan().EnumerateLines())
+        {
+            var line = raw.Trim();
+            if (!line.StartsWith(heading, StringComparison.Ordinal) ||
+                line.Length > heading.Length && !char.IsWhiteSpace(line[heading.Length])) continue;
+            var ids = line[heading.Length..].ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (seen || !ids.SequenceEqual(expected))
+                throw new InvalidDataException("The revision heading must list all recorded source commits once in order. Check the full source and target IDs again.");
+            seen = true;
+        }
+    }
 
     internal static object ResultValue(StepMember member, string text)
     {

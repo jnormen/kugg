@@ -181,6 +181,8 @@ public sealed class StepMember
     public string? Description { get; set; }
     public string? Access { get; set; }
 
+    [JsonIgnore, YamlIgnore] internal string? RevisionHeading { get; private set; }
+    [JsonIgnore, YamlIgnore] internal string? ReportProcessor { get; private set; }
     [JsonIgnore, YamlIgnore] internal string? Observer { get; private set; }
     /// <summary>The card's branch must be on origin before this member starts: a skill or action it uses says so.</summary>
     [JsonIgnore, YamlIgnore] internal bool Pushes { get; set; }
@@ -198,6 +200,8 @@ public sealed class StepMember
             throw new InvalidDataException($"Skill '{entry.Id}' on '{Id}' declares tools with unknown access. Set access: read-only or access: write on the skill or member.");
         PrimarySkillFile = entry.SkillFile;
         Observer = profile.Observer;
+        ReportProcessor = profile.ReportProcessor;
+        RevisionHeading = profile.RevisionHeading;
         Name ??= profile.Name;
         Description ??= profile.Description;
         Access ??= profile.Access;

@@ -1,1 +1,4 @@
+[fixed] Review report corrections preserve an existing approval request and recheck the ordered source revisions.
+[fixed] Copilot can return read-only reports without writing files. Kugg validates Code Health evidence against each changed repository before publishing a score.
+[improved] Review steps and agents inherit the job’s harness. Automatic considers the assignment and available models. Security requests High reasoning. Set reasoning per step or agent and compare requested and reported settings in the run log.
 [improved] Review decision instructions now ask reviewers to check proposed fixes against counterexamples in passing reports and to verify shared calculations against an independent expected result.

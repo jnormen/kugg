@@ -531,6 +531,12 @@ flowchart TD
 
 **Review** assigns each specialist a distinct question. Code checks design and affected user journeys or performance. Security checks access and data boundaries. Test checks whether the tests catch realistic faults. Observability checks how an operator would detect and explain failures. Code Health assesses the entire repository. Problems from before the change lower the score but do not stop it. After a correction all five review the new revision again.
 
+For read-only Copilot assignments with a choice of outcomes, the runner accepts a completed final response with the outcome ID on its first line and the report below. It writes the two assigned files. A tool result or an incomplete reply cannot supply the outcome.
+
+The packaged Code Health skill declares `reportProcessor: repository-score`. On the three built-in CLIs, the agent returns evidence for each changed checkout. The runner feeds the evidence to a private copy of the bundled scorer over standard input. The board assignment specifies the outcome IDs and whether earlier problems block delivery. The scorer rechecks the assignment, plans, file coverage and revisions before producing a combined result. An agent can ask for missing input. Its own grade cannot replace the score. [Reusing the reviewer](../src/Kugg.Core/Boards/Skills/review/repository-health/GUIDE.md) describes the contract.
+
+A primary skill can declare `revisionHeading` to validate an ordered list of source IDs on that line. A malformed claim triggers the existing one delivery retry. The check covers the heading only. When the original outcome calls for approval, correcting the report must preserve that outcome on the same visit. A conflicting replacement stops delivery. Reviewers must verify the live targets, policies and evidence separately.
+
 **Review decision** owns the independent acceptance checks. It compares all five reports with the same revision, verifies cited evidence and investigates gaps or disagreements. Duplicate findings keep their references. If a question blocks a decision, the card asks you and keeps the known corrections visible. Otherwise unresolved corrections go back to Build. Missing or stale evidence cannot pass.
 
 These boards perform real work when run with an agent. To explore the routes without changing a repository, open **Guide › Flow map** or use a demo card in the board editor.
@@ -1630,9 +1636,19 @@ Model IDs start with a letter or digit and may contain letters, digits, dots, un
 
 ### Choose a harness per step
 
-A job gets its harness and model from where it starts. On **New job** they are the harness and model you choose. Choose **Default model** to let the harness decide. This is the **Automatic** setting in Harnesses. Through `/factory` they are the CLI you run in and its session model. **Inherit** uses the job’s settings for the step and the step’s settings for each agent. Select **Automatic** under **Model** to let that harness decide. The harness selector lists tools added in **Harnesses**. The model selector lists models for the selected harness. When the harness depends on the job, you can choose from the added harnesses’ models. Kugg checks availability when the agent runs.
+A job gets its harness and model from where it starts. On **New job** they are the harness and model you choose. Choose **Default model** to let the harness decide. This is the **Automatic** setting in Harnesses. Through `/factory` they are the CLI you run in and its session model. **Inherit** uses the job’s settings for the step and the step’s settings for each agent. Select **Automatic** under **Model** to choose within that harness at run time. The harness selector lists tools added in **Harnesses**. The model selector lists models for the selected harness. When the harness depends on the job, you can choose from the added harnesses’ models. Kugg checks availability when the agent runs.
 
 Omitting `harness` and `models` is equivalent to `harness: inherit` and `models: [inherit]`.
+
+With **Automatic**, the Codex and Claude adapters look up the latest listed Sol or Sonnet version. High or Max reasoning, or a job using several repositories where the agent writes or receives multiple report references, prefers Astra or Opus. A missing family leaves the choice to the CLI. This rule estimates the work from the assignment. It makes no prediction about actual cost or accuracy. Pin an exact ID for a reproducible model request.
+
+Copilot uses native Auto when reasoning is inherited. An explicit level requires a model advertised for that level by the signed-in account. The adapter checks the SDK catalog because the static CLI help can include unavailable models. If the adapter cannot confirm any model supporting High, it runs native Auto with inherited reasoning. The card events and run log explain that High was requested and omitted. This exception applies only to Copilot Automatic with High. The log records how Automatic resolved. The reported model still comes from the session.
+
+**Reasoning** controls how much effort the selected model can spend on the task. Choose **Inherit**, **Low**, **Medium**, **High** or **Max** on a step or agent. In YAML, omit `effort` for Inherit. An agent's explicit value takes precedence over its primary skill's default, then the step's value. With no preference the CLI uses its own settings. Available levels depend on the CLI and model.
+
+The supplied review and review decision steps inherit the job’s harness. Both the steps and their agents explicitly set `models: [automatic]`. Changing a step’s model leaves each explicit agent selection in place. Choose **Inherit** on an agent to follow the step’s model. Copilot receives `--model auto`. Claude Code and Codex use their configured defaults. The security reviewer alone requests `effort: high`. Changing effort keeps the same model selection rules. When a linked template upgrades from the previous review defaults, locally edited review steps keep their settings.
+
+In the job's runs table, compare the model and reasoning level reported by the CLI with the settings requested for that run. **Not reported** means the CLI supplied no matching evidence. For Codex, Kugg also checks the matching local session header for that thread and working directory. The run log records the requested and reported values separately. A configured level cannot confirm how much reasoning took place.
 
 ```yaml
 agents:

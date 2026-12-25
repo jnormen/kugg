@@ -15,7 +15,8 @@ namespace Kugg.Features.CardExecution;
 internal sealed record PromptTarget(string Member, string Output, string? WorkingDirectory = null, bool UsesRepository = true);
 
 /// <summary>Builds the prompt files and runner briefs read by step agents.</summary>
-internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings settings, IReadOnlyList<MemoryNote>? assignedMemory = null)
+internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings settings, IReadOnlyList<MemoryNote>? assignedMemory = null,
+    IReadOnlyDictionary<string, string>? cleanHeads = null)
 {
     private const int LatestVisits = 10;
 
@@ -119,7 +120,7 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
         var format = task.Member.Format == "object"
             ? $"Deliver '{task.Member.Output}' as a single JSON object with unique keys, without Markdown fences. For ASK write the question as text."
             : "If you hit an environment, credential, tool or skill problem that blocked or degraded this run, note it briefly under a `## Harness issues` heading in your report.";
-        var workLocation = WorkLocationNote(definition, job);
+        var workLocation = WorkLocationNote(definition, job) + RevisionNote(task.Member.AllowedTools, cleanHeads);
         var resumeNote = unfinishedWork != null
             ? $"\nUnfinished changes from an earlier interrupted run are on disk ({unfinishedWork.TrimEnd('.')}). Run `git status` and `git diff` first to inspect them: continue from what is usable, fix or clean up what is broken, or return {BoardDefinition.Ask} if you need a decision from the owner before touching them."
             : "";
@@ -190,6 +191,13 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
         DeclaresAsk(step)
             ? ""
             : $"If you cannot go on without a decision from the owner, write {BoardDefinition.Ask} in {report}.outcome and open your report with the question and the options you see. The card then waits for the answer, and resumes at {step.ResumeTarget(definition.Board)} with it.\n";
+
+    internal static string RevisionNote(IReadOnlyList<string> tools, IReadOnlyDictionary<string, string>? heads) =>
+        heads is not { Count: > 0 } || tools.Count == 0 || tools.Contains("Bash", StringComparer.OrdinalIgnoreCase)
+            ? ""
+            : "\nKugg checked these clean worktrees with git rev-parse HEAD before this read-only step. " +
+                "Use these revisions and the assigned source files. Do not traverse .git or parent directories.\n" +
+                string.Join('\n', heads.Select(h => $"- {h.Key.Replace('\\', '/')}: {h.Value}"));
 
     private string WorkLocationNote(BoardDefinition definition, Card job)
     {

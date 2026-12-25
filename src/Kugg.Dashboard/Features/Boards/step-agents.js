@@ -18,6 +18,7 @@ const StepAgents = (() => {
     const value = target.models?.[0]
     return !value || value === 'inherit' ? '' : /^(automatic|auto)$/i.test(value) ? 'automatic' : value
   }
+  const efforts = [['','Inherit'],['low','Low'],['medium','Medium'],['high','High'],['max','Max']]
   const offered = id => [...new Set((id ? [harness(id)] : harnesses()).flatMap(h => h?.models || []))]
     .filter(m => !/^(automatic|auto|inherit)$/i.test(m))
   const icon = key => configuredIcon(key)
@@ -39,14 +40,17 @@ const StepAgents = (() => {
       !choices.some(m => m.toLowerCase() === inherited.toLowerCase())
     const hint = missing ? 'This harness is unavailable. The job’s harness will run with Automatic.'
       : unavailable ? 'This model is unavailable. The harness will choose a model.'
+      : selected === 'automatic' && isStep && !id ? 'Uses the job’s harness. Automatic lets the harness choose the model.'
       : selected === 'automatic' ? 'The harness chooses the model.'
+      : !isStep && !id && !selected && inherited === 'automatic' ? 'Uses the job’s harness and Automatic from the step.'
       : !selected && !pin(target) ? `Inherit uses the ${first}’s harness and model.`
       : !selected ? 'Uses the inherited model if available, otherwise Automatic.'
       : isStep ? 'Agents inherit these settings unless they choose their own.' : 'These settings apply only to this agent.'
-    return `<h3>${isStep ? 'Step defaults' : 'Harness and model'}${handbookHelp('stepHarness')}</h3>
+    return `<h3>${isStep ? 'Step defaults' : 'Harness, model and reasoning'}${handbookHelp('stepHarness')}</h3>
       <div class="grid">
         ${select('harness','Harness',pin(target),[['','Inherit'],...harnesses().map(h => [h.id,h.label])],pin(target)+' (not set up in Harnesses)')}
         ${select('model','Model',selected,[['','Inherit'],['automatic','Automatic'],...choices.map(m => [m,m])])}
+        ${select('effort','Reasoning',target.effort || '',efforts)}
       </div>
       <p class="hint">${esc(hint)}</p>`
   }
@@ -68,10 +72,11 @@ const StepAgents = (() => {
   function overview(step) {
     const rows = step.agents.map((agent,i) => {
       const h = pin(agent), m = model(agent)
-      const label = !h && !m ? 'Uses step defaults' :
+      const level = efforts.find(([key]) => key === agent.effort)?.[1]
+      const label = !h && !m ? (level ? 'Step defaults' : 'Uses step defaults') :
         (harness(h)?.label || h || 'Inherit') + ' · ' + (m === 'automatic' ? 'Automatic' : m || 'Inherit')
       return `<button type="button" class="agentrow" data-edit="${i}">${mark(memberIcon(agent))}
-        <span><strong>${esc(nameOf(agent))}</strong><small>${esc(label)}</small></span>${chevron('right')}</button>`
+        <span><strong>${esc(nameOf(agent))}</strong><small>${esc(level ? label + ' · ' + level + ' reasoning' : label)}</small></span>${chevron('right')}</button>`
     })
     return `<section class="be-agents">${defaults(step,step)}${skills(step,step)}
       <div class="line"><div class="title"><h3>Agents ${handbookHelp('stepAgents')}</h3>
@@ -205,6 +210,7 @@ const StepAgents = (() => {
       if (!choice) return
       if (choice === 'parallel') step.execution = e.target.checked ? 'parallel' : 'sequential'
       if (choice === 'skill') draft.skill = orNull(value)
+      if (choice === 'effort') target.effort = orNull(value)
       if (choice === 'model') {
         const fallbacks = (target.models || []).slice(1).filter(id => id !== value)
         target.models = !value ? [] : value === 'automatic' ? [value] : [value, ...fallbacks]

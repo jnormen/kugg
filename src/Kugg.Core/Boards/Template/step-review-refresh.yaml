@@ -4,6 +4,7 @@ id: review-refresh
 spec:
   id: review-refresh
   name: Refreshed branch health
+  models: [automatic]
   marker: { label: review, icon: review }
   retainBranch: false
   exclusiveTarget: true
@@ -12,6 +13,7 @@ spec:
       skill: review/repository-health
       name: Code Health
       instructions: ./instructions/review-health.md
+      models: [automatic]
       access: read-only
   routes:
     - outcome: CHANGES

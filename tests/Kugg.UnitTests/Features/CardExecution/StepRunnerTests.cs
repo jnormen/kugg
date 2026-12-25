@@ -51,4 +51,59 @@ public sealed class StepRunnerTests
         // Assert
         Assert.StartsWith("code: it was stopped because it made the same call over and over.", sut);
     }
+
+    [Fact]
+    public void RejectedEvidenceNeverDeliversAndUsesOnlyTheExistingRetry()
+    {
+        var run = new StepRun { Step = "custom", RejectedReport = "Invalid evidence" };
+        var sut = new AgentAttempt(run, 1, "", true, "PASS", "PASS");
+
+        Assert.Null(sut.Delivered);
+        Assert.Equal(StepRunner.AttemptAction.Retry,
+            StepRunner.DecideAttempt(sut, new(run.RejectedReport, null, false, true)));
+        Assert.Equal(StepRunner.AttemptAction.Fail,
+            StepRunner.DecideAttempt(sut, new(run.RejectedReport, null, false, false)));
+        Assert.Equal(StepRunner.AttemptAction.Fail,
+            StepRunner.DecideAttempt(sut with { Run = new StepRun { Step = "custom" } }, new(null, null, false, true)));
+    }
+
+    [Fact]
+    public void DeclaredRevisionListRejectsACorruptedHeadingEvenWhenTheTableIsRight()
+    {
+        string a = new('a', 40), b = new('b', 40);
+        var table = $"\n| repo a | {a} |\n| repo b | {b} |";
+
+        StepDelivery.CheckRevisions("## Sources", [a, b], $"## Sources {a} {b}" + table);
+        StepDelivery.CheckRevisions("## Sources", [a, b], "An unrelated report");
+        Assert.Throws<InvalidDataException>(() =>
+            StepDelivery.CheckRevisions("## Sources", [a, b], $"## Sources {a[..12]}Active {a[15..]} {b}" + table));
+        Assert.Throws<InvalidDataException>(() =>
+            StepDelivery.CheckRevisions("## Sources", [a, b], $"## Sources {b} {a}" + table));
+        Assert.Throws<InvalidDataException>(() =>
+            StepDelivery.CheckRevisions("## Sources", [a, b], $"## Sources {a}" + table));
+    }
+
+    [Fact]
+    public void DeliveryRepairKeepsAnApprovalRequestOnTheSameVisitOnly()
+    {
+        var visit = new StepVisit(5, "phase", "Phase", null, false, "board");
+        var previous = new StepRun { Step = "custom", WorkspaceRun = visit, PendingApprovalOutcome = "CHECK" };
+        var step = new StepDefinition
+        {
+            Id = "phase", Name = "Phase",
+            Routes = [new() { Outcome = "NEXT", To = "done" }, new() { Outcome = "CHECK", Approval = new() { Mode = "always" } }]
+        };
+
+        Assert.Equal("CHECK", StepDelivery.ApprovalForRepair(step, "CHECK"));
+        Assert.Null(StepDelivery.ApprovalForRepair(step, "NEXT"));
+        var sut = StepDelivery.PendingApproval([previous.Snapshot()], "custom", visit);
+
+        Assert.Equal("CHECK", sut);
+        Assert.Throws<InvalidDataException>(() => StepDelivery.CheckRepair(sut, "NEXT"));
+        StepDelivery.CheckRepair(sut, "CHECK");
+        StepDelivery.CheckRepair(null, "NEXT");
+        Assert.Null(StepDelivery.PendingApproval([previous], "other", visit));
+        Assert.Null(StepDelivery.PendingApproval([previous], "custom", visit with { Visit = 6 }));
+        Assert.Null(StepDelivery.PendingApproval([previous], "custom", visit with { Workspace = "different" }));
+    }
 }

@@ -5,12 +5,12 @@ namespace Kugg.Tests.Shared;
 /// <summary>Board fixtures shared by the unit and regression projects.</summary>
 internal static class TestBoards
 {
-    /// <summary>Take the models and skills off a step's members, so a test can set its own.</summary>
+    /// <summary>Clear step models and member models and skills, so a test can set its own.</summary>
     public static void ClearModelsAndSkills(string folder, string id)
     {
         var path = Path.Combine(folder, "steps", id + ".yaml");
         var text = File.ReadAllText(path).ReplaceLineEndings("\n");
-        text = System.Text.RegularExpressions.Regex.Replace(text, "(?m)^    (models|skills): .*\\n", "");
+        text = System.Text.RegularExpressions.Regex.Replace(text, "(?m)^(models|    models|    skills): .*\\n", "");
         File.WriteAllText(path, text);
     }
 

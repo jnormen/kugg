@@ -42,8 +42,8 @@ public sealed class BoardAgentTests : IDisposable
         // Arrange
         var folder = InstalledBoard();
         var path = Path.Combine(folder, "steps/review.yaml");
-        Rewrite(path, "agents:", "skills: [workflow/acceptance]\nharness: inherit\nmodels: [inherit]\nagents:");
-        Rewrite(path, "- id: security", "- id: security\n    models: [inherit]");
+        Rewrite(path, "models: [automatic]", "models: [inherit]");
+        Rewrite(path, "agents:", "skills: [workflow/acceptance]\nharness: inherit\nagents:");
 
         // Act
         var sut = BoardDefinition.Load(folder);
@@ -94,6 +94,7 @@ public sealed class BoardAgentTests : IDisposable
     {
         // Arrange
         var folder = Workspace();
+        TestBoards.ClearModelsAndSkills(folder, "review");
         var skill = Directory.CreateDirectory(Path.Combine(folder, "skills", "pinned"));
         File.WriteAllText(Path.Combine(skill.FullName, "SKILL.md"), $"---\n{header}\naccess: read-only\n---\nReview.\n");
         Rewrite(Path.Combine(folder, "steps", "review.yaml"), "  - id: security\n    skill: review/security-review\n", "  - id: security\n    skill: pinned\n");
@@ -192,7 +193,7 @@ public sealed class BoardAgentTests : IDisposable
         }
         var security = step.Agents.Single(a => a.Id == "security");
         Assert.Equal(("Security reviewer", "security", "read-only"), (security.Name, security.Icon, security.Access));
-        Assert.Empty(security.Models);
+        Assert.Equal(["automatic"], security.Models);
     }
 
     [Theory]

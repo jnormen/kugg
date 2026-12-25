@@ -260,8 +260,11 @@ def arguments():
     parser.add_argument("--revision", help="Inventory or scan a committed baseline without switching HEAD")
     parser.add_argument("--perfect")
     parser.add_argument("--below")
+    parser.add_argument("--deliver", action="store_true", help="Validate the entire assignment from one JSON array")
     parser.add_argument("--since-base", action="store_true", help="Problems proven to predate the job do not decide the outcome")
     args = parser.parse_args()
+    if args.deliver and (not args.report or not args.card_dir or args.batch):
+        parser.error("--deliver requires --report, --card-dir and self-contained evidence")
     if args.card_dir and not (args.plan or args.report):
         parser.error("--card-dir requires --plan or --report")
     if args.plan and args.revision:
@@ -279,18 +282,24 @@ def ensure_head(tip):
         raise ValueError("HEAD moved during review")
 
 
-def write_report(args, review, files, groups, lines, signals):
+def assessment(args, review, files, groups, lines, signals):
     tip = review["commit"]
     plan = review_plan.Plan(git, review, groups, args.card_dir)
     planned = plan.on_card or "plan" in review or bool(plan.old)
     body, perfect = report(tip, files, review, groups, lines, signals, args.since_base)
     if planned:
         body += plan.verify(review, files, text)
+    return body, perfect, plan if planned else None
+
+
+def write_report(args, review, files, groups, lines, signals):
+    tip = review["commit"]
+    body, perfect, plan = assessment(args, review, files, groups, lines, signals)
     body, perfect, missing = card_repositories.combine(git, args.report, body, perfect)
     ensure_head(tip)
     args.report.write_text(body, encoding="utf-8")
     ensure_head(tip)
-    if planned:
+    if plan:
         plan.publish()
         ensure_head(tip)
     if missing:
@@ -299,8 +308,83 @@ def write_report(args, review, files, groups, lines, signals):
     Path(str(args.report) + ".outcome").write_text(args.perfect if perfect else args.below, encoding="utf-8")
 
 
+def locate_checks(review, files):
+    missing = {c["file"]: c for c in review["checks"] if "line" not in c}
+    if not missing:
+        return
+    for number, content in source_blobs(files, missing):
+        check = missing[number]
+        if not content.strip():
+            check["line"] = 1
+            continue
+        anchor = text(check["anchor"]).encode()
+        matches = [i for i, row in enumerate(io.BytesIO(content), 1) if anchor in row]
+        if len(matches) != 1:
+            raise ValueError(f"Expected a unique source anchor for file {number}")
+        check["line"] = matches[0]
+
+
+def deliver(args):
+    """Use only the runner's worktrees. Never derive a verdict by parsing agent prose."""
+    items = card_repositories.listed()
+    evidence = json.load(sys.stdin.buffer)
+    if not isinstance(evidence, list) or not evidence or not items:
+        raise ValueError("Expected repository evidence")
+    heads = {item["repository"]: card_repositories.changed_head(git, item) if len(items) > 1 else head()
+             for item in items}
+    by_name = {}
+    for part in evidence:
+        name = part.get("repository")
+        if name is None:
+            matches = [name for name, tip in heads.items() if tip and tip == part["commit"]]
+            if len(matches) != 1:
+                raise ValueError("An ambiguous commit requires its assigned repository ID")
+            name = matches[0]
+        by_name[name] = part
+    if len(by_name) != len(evidence) or set(by_name) != {name for name, tip in heads.items() if tip}:
+        raise ValueError("Provide evidence once per changed repository")
+    plans, sections = [], []
+    passed = True
+    for item in items:
+        name = item["repository"]
+        tip = heads[name]
+        if not tip:
+            continue
+        os.chdir(item["worktree"])
+        ensure_head(tip)
+        review = by_name[name]
+        if review["commit"] != tip or not review.get("plan"):
+            raise ValueError("Missing or stale review plan")
+        files = inventory(tip)
+        groups, history, rows = analyze(review, files, tip, True)
+        locate_checks(review, files)
+        lines, signals = health_signals.summarize(rows, files, groups, history is not None)
+        body, perfect, plan = assessment(args, review, files, groups, lines, signals)
+        plans.append(plan)
+        sections.append(f"# Repository {name}\n\n{body.strip()}\n" if len(items) > 1 else body)
+        passed = passed and perfect
+    for item in items:
+        os.chdir(item["worktree"])
+        current = card_repositories.changed_head(git, item) if len(items) > 1 else head()
+        if current != heads[item["repository"]]:
+            raise ValueError("Source moved during assessment")
+    for plan in plans:
+        plan.publish()
+    args.report.write_text("\n".join(sections), encoding="utf-8")
+    Path(str(args.report) + ".outcome").write_text(args.perfect if passed else args.below, encoding="utf-8")
+
+
+def analyze(review, files, commit, details):
+    groups = classify(review, files)
+    history = health_signals.changes(git, commit)
+    rows = health_signals.inspect_sources(source_blobs(files, groups), files, groups, history, details)
+    return groups, history, rows
+
+
 def main():
     args = arguments()
+    if args.deliver:
+        return deliver(args)
     tip = head()
     commit = git("rev-parse", "--verify", "--end-of-options", args.revision + "^{commit}").decode().strip() if args.revision else tip
     files = inventory(commit)
@@ -311,9 +395,7 @@ def main():
     if review["commit"] != commit:
         raise ValueError("Review does not match the selected commit")
     merge_batches(review, args.batch)
-    groups = classify(review, files)
-    history = health_signals.changes(git, commit)
-    rows = health_signals.inspect_sources(source_blobs(files, groups), files, groups, history, not args.scan)
+    groups, history, rows = analyze(review, files, commit, not args.scan)
     if args.plan or args.details:
         details = dict(rows)
         result = (review_plan.Plan(git, review, groups, args.card_dir).describe(details) if args.plan

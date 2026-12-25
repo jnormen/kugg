@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Kugg.Domain.Cards;
+using Kugg.Features.Boards.Definitions;
 using Kugg.Features.CardExecution;
 
 namespace Kugg.Features.Agents;
@@ -20,6 +21,9 @@ public abstract class AgentStream
 
     // Some CLIs can exit successfully after reporting an error in the final result.
     internal bool ResultFailed { get; private protected set; }
+
+    private protected string? Reply { get; set; }
+    internal string? FinalText => Terminal && !ResultFailed ? Reply : null;
 
     internal bool Terminal { get; private protected set; }
 
@@ -122,9 +126,16 @@ public abstract class AgentStream
             run.Recent.RemoveRange(0, run.Recent.Count - RecentLines);
     }
 
+    // Only provider metadata may confirm the effort. Never infer it from token counts or a requested flag.
+    internal static void RecordEffort(StepRun run, string? effort)
+    {
+        if (effort is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" or "max" or "ultra" or "persistent")
+            run.ReportedEffort = effort;
+    }
+
     protected static void AddModel(StepRun run, string? model)
     {
-        if (!string.IsNullOrWhiteSpace(model) && !run.Models.Contains(model))
+        if (!string.IsNullOrWhiteSpace(model) && !BoardDefinition.IsAutomaticModel(model) && !run.Models.Contains(model))
             run.Models.Add(model);
     }
 
@@ -246,6 +257,7 @@ public sealed class ClaudeStream : AgentStream
             case "system" when Str(element, "subtype") == "init":
                 run.SessionId = Str(element, "session_id") ?? run.SessionId;
                 AddModel(run, Str(element, "model"));
+                RecordEffort(run, Str(element, "effort"));
                 return null;
 
             case "system" when Str(element, "subtype") == "compact_boundary":
@@ -261,6 +273,7 @@ public sealed class ClaudeStream : AgentStream
 
             case "result":
                 Terminal = true;
+                Reply = Str(element, "result");
                 return ReadResult(element, run);
 
             default:
@@ -357,7 +370,7 @@ public sealed class ClaudeStream : AgentStream
 
 /// <summary>
 /// <c>codex exec --json</c>: <c>item.*</c> events for messages, shell commands and file changes, and
-/// <c>turn.completed</c> with token usage per turn. Codex reports no model and no cost.
+/// <c>turn.completed</c> with token usage per turn. Model and effort may be available only in the session metadata.
 /// <c>input_tokens</c> includes the cached part, so the uncached input is the difference.
 /// </summary>
 public sealed class CodexStream : AgentStream
@@ -370,16 +383,24 @@ public sealed class CodexStream : AgentStream
     {
         switch (Str(element, "type"))
         {
+            case "turn.started":
+                Terminal = false;
+                Reply = null;
+                AddModel(run, Str(element, "model"));
+                RecordEffort(run, Str(element, "reasoning_effort"));
+                return null;
             case "thread.started":
                 run.SessionId = Str(element, "thread_id");
                 run.CostNote = "codex reports no cost";
                 return null;
 
             case "item.started" or "item.completed":
+                Reply = null;
                 _sawItem = true;
                 return ReadItem(element, run);
 
             case "turn.failed":
+                Reply = null;
                 Terminal = true;
                 if (Str(Obj(element, "error"), "message") is { Length: <= 2048 } message)
                     run.ModelRejected = StepDiagnostics.NamesMissingModel(message);
@@ -424,7 +445,7 @@ public sealed class CodexStream : AgentStream
                 TextLength(Obj(item, "aggregated_output")) ?? TextLength(Obj(Obj(item, "result"), "content")));
             return type switch
             {
-                "agent_message" => Message(run, Str(item, "text")),
+                "agent_message" => Message(run, Reply = Str(item, "text")),
                 "file_change" => $"✎ {Short(FileChanges(item, run, failed))}",
                 _ => null
             };
@@ -510,14 +531,24 @@ public sealed class CopilotStream(string usageFile) : AgentStream
                 return null;
             case "result":
                 Terminal = true;
+                ResultFailed = Num(element, "exitCode") != 0;
+                return null;
+            case "assistant.turn_start":
+                Terminal = false;
+                Reply = null;
                 return null;
             case "session.model_change":
                 AddModel(run, Str(data, "newModel"));
+                run.ReportedEffort = null;
+                RecordEffort(run, Str(data, "reasoningEffort"));
                 return null;
             case "assistant.message":
+                Reply = Str(data, "content");
                 AddModel(run, Str(data, "model"));
+                RecordEffort(run, Str(data, "reasoningEffort"));
                 return string.IsNullOrWhiteSpace(Str(data, "content")) ? null : Message(run, Str(data, "content"));
             case "tool.execution_start":
+                Reply = null;
                 return ToolLine(run, Str(data, "toolName") ?? "tool", Obj(data, "arguments"), Str(data, "toolCallId"));
             case "tool.execution_complete":
                 Trace?.Complete(Str(data, "toolCallId"), run.LastEventAt, Obj(data, "success").ValueKind == JsonValueKind.False, TextLength(Obj(Obj(data, "result"), "content")));

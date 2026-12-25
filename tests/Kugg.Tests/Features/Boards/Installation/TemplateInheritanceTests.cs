@@ -14,6 +14,50 @@ public sealed class TemplateInheritanceTests
     private static string Name() => "Template " + Guid.NewGuid().ToString("N");
 
     [Theory]
+    [InlineData("enterprise", "dark-factory", "specialists", "review")]
+    [InlineData("github-factory", "github-factory", "specialists", "review")]
+    [InlineData("dark-factory", "dark-factory", "review", "review-decision")]
+    [InlineData("bug-factory", "bug-factory", "review", "review-decision")]
+    public void UpgradeReviewDefaultsPreservesEditedSteps(string template, string board, string panel, string decision)
+    {
+        using var hold = Workspaces.Exclusive();
+        var ws = WorkspaceSetup.Create(Name(), template: template, inherit: true);
+        try
+        {
+            // Arrange. Reproduce the package before review model and effort were specified.
+            var old = BoardTemplate.Materialize(template, false).Single(b => b.Board == board).Files;
+            foreach (var key in old.Keys.Where(k => k.StartsWith("steps/")).ToArray())
+                old[key] = old[key].Replace("\nmodels: [automatic]\n", "\n")
+                    .Replace("\n    models: [automatic]\n", "\n").Replace("\n    effort: high\n", "\n");
+            var links = Workspaces.Inheritance(ws);
+            links[board] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                JsonSerializer.SerializeToUtf8Bytes(old.OrderBy(f => f.Key, StringComparer.Ordinal))));
+            Workspaces.RecordRevisions(ws, links);
+            var path = Path.Combine(ws.Folder, $"board-{board}.yaml");
+            var previous = File.ReadAllText(path).ReplaceLineEndings("\n")
+                .Replace("\n  models: [automatic]\n", "\n").Replace("\n      models: [automatic]\n", "\n")
+                .Replace("\n      effort: high\n", "\n")
+                .Replace("\n  name: Review decision\n", "\n  name: Our decision # owner\n  models: [owner-choice]\n  effort: medium\n");
+            File.WriteAllText(path, previous);
+
+            // Act
+            FirstStart.Refresh(ws);
+            FirstStart.Refresh(ws);
+
+            // Assert
+            var sut = BoardDefinition.Load(Workspaces.BoardFolder(ws, board));
+            Assert.Equal(["owner-choice"], sut.Steps[decision].Models);
+            Assert.Equal("medium", sut.Steps[decision].Effort);
+            Assert.Contains("Our decision # owner", File.ReadAllText(path));
+            Assert.Empty(sut.Steps[decision].Agents.Single().Models);
+            Assert.Equal(["automatic"], sut.Steps[panel].Models);
+            Assert.All(sut.Steps[panel].Agents, a => Assert.Equal(["automatic"], a.Models));
+            Assert.Equal("high", sut.Steps[panel].Agents.Single(a => a.Id == "security").Effort);
+        }
+        finally { TestWorkspace.DeleteWorkspace(ws); }
+    }
+
+    [Theory]
     [InlineData("enterprise", "dark-factory", true, false)]
     [InlineData("enterprise", "dark-factory", false, true)]
     [InlineData("github-factory", "github-factory", false, false)]
@@ -38,8 +82,11 @@ public sealed class TemplateInheritanceTests
             Workspaces.RecordRevisions(ws, links);
             var path = Path.Combine(ws.Folder, $"board-{board}.yaml");
             var expected = File.ReadAllText(path).ReplaceLineEndings("\n")
-                .Replace("name: Review decision", "name: Our decision # owner")
-                .Replace("name: Code reviewer", "name: Code reviewer\n      harness: codex\n      models: [owner-choice]");
+                .Replace("name: Review decision", "name: Our decision # owner");
+            var start = expected.IndexOf("name: Code reviewer", StringComparison.Ordinal);
+            var position = expected.IndexOf("models: [automatic]", start, StringComparison.Ordinal);
+            expected = expected.Remove(position, "models: [automatic]".Length)
+                .Insert(position, "harness: codex\n      models: [owner-choice]");
             var source = expected.Replace("  agents:\n    - id: code\n", $"  {shared}\n  agents:\n    - id: code\n")
                 .Replace(current, former);
             if (twoGuides) source = source.Replace(guide, guide + ", docs/suggest-doc-modules");

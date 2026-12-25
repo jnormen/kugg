@@ -14,6 +14,11 @@ public sealed class StepRun
     /// <summary>The model requested at launch. Models below are reported by the adapter.</summary>
     public string? RequestedModel { get; set; }
     public string? ModelSource { get; set; }
+    /// <summary>Board preference, independent of the effort the provider actually reports.</summary>
+    public string? RequestedEffort { get; set; }
+    public string? ReportedEffort { get; set; }
+    internal string? RejectedReport { get; set; }
+    internal string? EffortFallback { get; set; }
     /// <summary>Kept under its name from before the rename: <c>board.json</c> and the page read it.</summary>
     public StepVisit? WorkspaceRun { get; set; }
     public string? Tool { get; set; }
@@ -74,6 +79,8 @@ public sealed class StepRun
 
     /// <summary>The outcome the run returned to its step. Null while it runs, and when it delivered none.</summary>
     public string? Outcome { get; set; }
+    /// <summary>A rejected delivery already requested approval on this visit. A repair cannot revoke it.</summary>
+    public string? PendingApprovalOutcome { get; set; }
 
     /// <summary>The agent ID named by this assignment in the step.</summary>
     public string? Agent { get; set; }

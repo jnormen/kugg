@@ -44,6 +44,10 @@ public sealed record AgentRunOptions
 
     /// <summary>The file the prompt tells the agent to write its report to. </summary>
     public string? ReportFile { get; init; }
+    internal int RepositoryCount { get; init; }
+    internal IReadOnlyList<string>? Offered { get; init; }
+    internal IReadOnlyList<string> Outcomes { get; init; } = [];
+    internal ReportProcessor? Processor { get; init; }
 
     /// <summary>Optional tool allowlist from a Markdown subagent's <c>tools:</c> header (e.g. Read, Grep, Glob).</summary>
     public IReadOnlyList<string> AllowedTools { get; init; } = [];
@@ -194,15 +198,41 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
     {
         var environment = new Dictionary<string, string>(options.Environment);
         var instruction = JobInstruction(Tool, options.PromptFile, environment);
+        var reply = options.Processor != null || Tool == "copilot" && run.Access == "read-only"
+            && options.ReportFile != null && options.Outcomes.Count > 0 && !options.AllowedTools.Contains(CardTypeDecision.Capability);
+        if (reply) instruction += FinalReport.Instruction(options.Processor != null);
+        if (options.Processor != null)
+        {
+            environment["KUGG_REVIEW_CONTEXT"] = Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(options.PromptFile)));
+            options = options with { Environment = new Dictionary<string, string>(environment) };
+        }
         var usageFile = options.LogBase + ".usage.json";
         var restricted = options.Lean || options.AllowedTools.Count > 0;
         var wantsEffort = !string.IsNullOrWhiteSpace(options.Effort);
         var help = restricted && Tool != "codex" || wantsEffort ? await ProbedHelpAsync() : null;
-        var toolArguments = ToolArguments(Tool, help, options.AllowedTools, options.ReportFile != null, options.Lean);
+        var toolArguments = ToolArguments(Tool, help, options.AllowedTools, !reply && options.ReportFile != null, options.Lean);
         var effortArguments = wantsEffort && help is not null ? EffortArguments(Tool, help, options.Effort) : null;
-        var arguments = Arguments(Tool, instruction, usageFile, toolArguments, options.Model, effortArguments);
+        AutomaticModel? selection = null;
+        if (BoardDefinition.IsAutomaticModel(options.Model))
+        {
+            var offered = Tool == "copilot"
+                ? !string.IsNullOrEmpty(effortArguments)
+                    ? await CopilotModels.ForEffortAsync(runner, options.Effort!, cancellationToken) : []
+                : options.Offered ?? await new Harnesses.HarnessProbe(runner, TimeProvider.System)
+                    .ModelsAsync(Tool, cancellationToken) ?? [];
+            var broad = AutomaticModel.Broad(options.RepositoryCount, run.PromptUsage?.Handoff?.References.Count ?? 0, run.Access);
+            selection = AutomaticModel.Select(Tool, offered, options.Effort, broad);
+            if (selection.InheritEffort)
+            {
+                effortArguments = null;
+                run.EffortFallback = selection.Reason;
+            }
+        }
+        var arguments = Arguments(Tool, instruction, usageFile, toolArguments, selection?.Id ?? options.Model, effortArguments);
         AgentStream stream = Tool == "copilot" ? new CopilotStream(usageFile) : AgentStream.For(Tool);
         run.Tool = Tool;
+        run.RequestedEffort = options.Effort;
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timer.CancelAfter(options.Timeout);
         using var output = new RunOutput(options, stream, run, flush, timer);
@@ -211,7 +241,10 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         int exit;
         try
         {
+            if (selection != null) output.Note($"[factory] Automatic: {selection.Id}. {selection.Reason}");
             output.Note($"$ {Tool} {arguments}");
+            if (wantsEffort && run.EffortFallback == null && string.IsNullOrEmpty(effortArguments))
+                output.Note($"[factory] {Tool} did not advertise a reasoning flag. Requested level {options.Effort} was not sent.");
             if (restricted && toolArguments.Length == 0)
                 output.Note($"[factory] Warning: {Tool} does not support this skill's tool list. Using the CLI's usual tools.");
             using var profile = Tool == "copilot"
@@ -223,6 +256,24 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
             {
                 output.Note($"[factory] {Tool} reported an error in its final result despite exit code 0.");
                 exit = 1;
+            }
+            if (reply && exit == 0)
+            {
+                try
+                {
+                    await FinalReport.DeliverAsync(options, stream.FinalText, runner, timer.Token);
+                    output.Note("[factory] Kugg delivered the final response" +
+                        (options.Processor == null ? "." : " after verification by the packaged scorer."));
+                }
+                catch (InvalidDataException error)
+                {
+                    output.Note("[factory] Report rejected: " + error.Message);
+                    // Never put process stderr or agent-supplied content in the retry instructions.
+                    run.RejectedReport = options.Processor == null
+                        ? "Expected an outcome ID on the first line and a complete report below"
+                        : "Evidence rejected. Run --plan again. Check the plan token, exact source anchors and that checks cover production and tests only. Give a separate exclusion for each other ID";
+                    exit = 1;
+                }
             }
             run.Status = exit == 0 ? StepStatus.Done : StepStatus.Error;
         }
@@ -319,6 +370,9 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
             {
                 _closed = true; // Ignore late lines from a killed CLI.
                 _stream.Finish(_run);
+                if (_stream is CodexStream) CodexSession.Complete(_options, _run);
+                var models = _run.Models.Count > 0 ? string.Join(", ", _run.Models) : "not reported";
+                _log.WriteLine($"[factory] {_run.Tool} | model requested {_run.RequestedModel ?? "CLI default"} ({_run.ModelSource ?? "CLI"}) | model reported {models} | reasoning requested {_run.RequestedEffort ?? "inherit"} | reasoning reported {_run.ReportedEffort ?? "not reported"}");
                 _run.Context = _stream.Trace?.Save(_options.LogBase, _run.Started);
                 _run.Ended = DateTimeOffset.Now;
                 if (_run.DurationMs == null) _run.DurationSource = "measured";

@@ -6,6 +6,41 @@ namespace Kugg.Browser.Tests.Features.Jobs;
 public sealed class JobAttentionTests(BrowserFixture browser)
 {
     [Fact]
+    public async Task RunsKeepRequestsSeparateFromModelAndEffortReports()
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-jobs");
+        await Expect(page.Locator(".job-row:not(.sk-row)").First).ToBeVisibleAsync();
+
+        // Act
+        var sut = await page.EvaluateAsync<string[]>("""
+            () => {
+              const step = {step:'audit', started:'2026-01-02T10:00:00Z', ended:'2026-01-02T10:01:00Z', status:'done', tool:'codex', modelSource:'step', requestedModel:'automatic', requestedEffort:'high'}
+              const host = document.createElement('div')
+              host.innerHTML = runsTable({id:'001',created:step.started,events:[],steps:[
+                {...step,models:['example'],reportedEffort:'high'}, step,
+                {...step,models:['example'],reportedEffort:'medium'},
+                {...step,modelSource:'member',requestedEffort:null,reportedEffort:'high'}
+              ]}, 900)
+              return [...host.querySelectorAll('table.runs tbody tr:not(.total)')].map(tr=>tr.cells[1].textContent)
+            }
+            """);
+
+        // Assert
+        Assert.Contains("example", sut[0]);
+        Assert.Contains("Automatic from step", sut[0]);
+        Assert.Contains("High · confirmed", sut[0]);
+        Assert.Contains("Model not reported", sut[1]);
+        Assert.Contains("requested High", sut[1]);
+        Assert.DoesNotContain("confirmed", sut[1]);
+        Assert.Contains("Medium · requested High", sut[2]);
+        Assert.Contains("Automatic from agent", sut[3]);
+        Assert.Contains("High · inherited", sut[3]);
+    }
+
+    [Fact]
     public async Task QuickAccess_TellsBoardsApart_When_TwoBoardsShareAName()
     {
         // Arrange

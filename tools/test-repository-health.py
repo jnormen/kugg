@@ -62,6 +62,51 @@ class RepositoryHealth(unittest.TestCase):
         command = [sys.executable, "-I", "-B", *flags, SCRIPT, "--scan"]
         return subprocess.check_output(command, cwd=self.root, input=json.dumps(self.review).encode()).decode()
 
+    def test_delivery_requires_real_evidence_for_each_changed_checkout(self):
+        with tempfile.TemporaryDirectory() as folder:
+            card = Path(folder)
+            other = card / "other"
+            self.git("clone", "-q", ".", str(other))
+            repos = [dict(repository=name, worktree=str(path), base="start")
+                     for name, path in [("first", self.root), ("second", other)]]
+            for item in repos:
+                subprocess.check_call(["git", "branch", "start", "HEAD~1"], cwd=item["worktree"])
+            env = dict(os.environ, KUGG_REPOSITORIES=json.dumps(repos))
+            evidence = []
+            for item in repos:
+                source = dict(self.review, repository=item["repository"], context="rules")
+                result = subprocess.check_output(self.command + ["--plan", "--card-dir", card], env=env,
+                                                 cwd=item["worktree"], input=json.dumps(source).encode())
+                evidence.append(dict(source, plan=json.loads(result)["plan"]))
+
+            def deliver(data):
+                return subprocess.run(self.command + ["--deliver", "--report", self.report, "--card-dir", card,
+                                                      "--perfect", "OK", "--below", "REPAIR", "--since-base"],
+                                      cwd=self.root, env=env, input=json.dumps(data).encode(), capture_output=True)
+
+            for bad in [["PASS"], evidence[:1], [evidence[0]] * 2, [evidence[0], dict(evidence[1], context="stale")]]:
+                self.outcome.write_text("OK")
+                self.assertNotEqual(0, deliver(bad).returncode)
+                self.assertFalse(self.outcome.exists())
+                self.assertFalse(list(card.glob("review-history*.json")))
+            # Same HEAD in two repositories requires explicit IDs. A changed assignment cannot reuse a plan.
+            self.assertNotEqual(0, deliver([dict(part, repository=None) for part in evidence]).returncode)
+            env["KUGG_REVIEW_CONTEXT"] = "different"
+            self.assertNotEqual(0, deliver(evidence).returncode)
+            del env["KUGG_REVIEW_CONTEXT"]
+            for part in evidence:
+                part["checks"] = [dict(check) for check in part["checks"]]
+                part["checks"][0]["anchor"] = "run()"
+                del part["checks"][0]["line"]
+            evidence[0]["checks"][0]["anchor"] = "missing"
+            self.assertNotEqual(0, deliver(evidence).returncode)
+            evidence[0]["checks"][0]["anchor"] = "run()"
+            result = deliver(evidence)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual("OK", self.outcome.read_text())
+            self.assertEqual(2, self.report.read_text().count("Reviewed commit:"))
+            self.assertEqual(2, len(list(card.glob("review-history*.json"))))
+
     def test_local_scan_finds_committed_repetition_and_markers_without_deducting(self):
         block = "".join(f"verify(value_{i})\n" for i in range(12))
         (self.root / "old.py").write_text("# noqa\n" + block)
