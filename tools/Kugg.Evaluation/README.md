@@ -1,5 +1,7 @@
 # Manual factory evaluations
 
+Use the [receipt review replay](receipt-review.md) to check whether Review decision collects all necessary corrections in one return to Build. This is a manual case with an independent rounding check.
+
 For matched historical cards with and without a particular skill, see [Compare a skill on saved cards](../../docs/skill-evaluation.md). Use [saved attempts](../../docs/skill-evaluation.md#analyze-saved-attempts) for `--history` and [board versions](../../docs/skill-evaluation.md#compare-board-versions) for `--compare-versions`. These commands work offline.
 
 Run from the solution root with the repository .NET SDK, Git and Python 3.9+ on PATH as `python3`. Each evaluation uses a temporary factory home and a local repository without a remote. The harness freezes the installed skills and renders the assignments with Kugg's prompt builder. Only an explicit live run launches Codex. Ordinary builds and CI do not invoke models.

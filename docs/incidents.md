@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Review sent the same receipt change back three times
+
+Code Health flagged a copied VAT rule. A passing test review described a rounding error that the tests would miss. The first decision shared only the rate and accepted a comparison between two totals. The second shared the calculation, so both totals could then agree on a wrong answer. Only the third required a fixed expected amount. Before requesting rework, check each proposed repair against concrete examples in every report, including passing ones. Verify that the tests can distinguish agreement from correctness. See the [receipt trial](spec-delad-server.html#ecc-review).
+
 ## A person working alone could not approve a risky change
 
 A trial job changed how VAT is calculated, passed every check and then asked for a second person with access to the repository. The owner was the only one, and the approver refused an answer in the job although the repository required no review. The skill treated a risk trigger like a review the provider requires. Keep the two apart. A required review needs a reviewer on the PR, and a risk alone needs a decision from the owner. Try the high-risk path with one account when approval rules change.
