@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## The delivery fixture supplied its own Code Health grades
+
+The full push check caught twelve browser scenarios that still wrote grades directly and one editor check that expected an inherited Security model. The scripted reviewer now plans against the checkout and submits evidence through the CLI stream. The runner must calculate both grades across the repair. The editor check verifies Automatic and High before changing the model.
+
 ## A report repair changed an approval request to PASS
 
 In a four-repository replay, the first decision requested owner approval for a public JSON contract. The retry fixed the IDs but withdrew the approval request. The isolated trial stopped before merge. A correction now retains the declared approval outcome for that member and visit, including on recovery. A conflicting replacement fails before a receipt or route can be committed. A fresh visit can reassess after the owner responds.

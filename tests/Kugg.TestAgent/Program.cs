@@ -443,11 +443,13 @@ switch (role)
             report = role == "security" ? "Which ending?" : "Correct the punctuation.";
             break;
         }
-        var healthRepair = role == "health" && stagedReview && File.ReadAllText("greeting.txt").Trim() == $"Hello {title}";
-        Outcome(healthRepair ? "CHANGES" : "PASS");
-        report = healthRepair ? "## Summary\n🟡 **Code Health 8.5/10** · Correct the greeting."
-            : role == "health" ? "## Summary\n🟢 **Code Health 10.0/10** · No confirmed findings."
-            : "Reviewed.";
+        if (role == "health")
+        {
+            await GreetingReview.SubmitAsync(prompt, job, stagedReview ? $"Hello {title}" : null);
+            return 0;
+        }
+        Outcome("PASS");
+        report = "Reviewed.";
         break;
 }
 File.WriteAllText(output, report);

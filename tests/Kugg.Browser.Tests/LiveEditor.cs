@@ -144,8 +144,11 @@ internal sealed partial class LiveChecks
         await Expect(agent.GetByLabel("Agent name")).ToHaveValueAsync("Security reviewer");
         await Expect(agent).Not.ToContainTextAsync("Effort");
         var models = agent.GetByLabel("Model", new() { Exact = true });
-        await Expect(models).ToHaveValueAsync("");
+        await Expect(models).ToHaveValueAsync("automatic");
+        await Expect(agent.GetByLabel("Reasoning", new() { Exact = true })).ToHaveValueAsync("high");
         await Expect(agent.GetByLabel("Harness", new() { Exact = true })).ToHaveValueAsync("");
+        await models.SelectOptionAsync("");
+        await Expect(models).ToHaveValueAsync("");
         await models.SelectOptionAsync("automatic");
         await Click("#be-form [data-do=save]");
         await Expect(Find("#be-status")).ToContainTextAsync("ready to publish", new() { Timeout = 30_000 });
