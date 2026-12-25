@@ -117,6 +117,7 @@ li[id] { scroll-margin-top:78px }
 </ol>
 <p>Details, checks that need real jobs and parked work are under <a href="#open-20261222">Open work and decisions</a> and in the <a href="#marshal-plan">Marshal plan</a>.</p>
 <p><strong>For a later discussion · 24 December.</strong> The <a href="#greptile">Greptile comparison and five experiments</a> follow P4–P6. Start with the <a href="#beslut-greptile">open questions</a>. Point 4 includes <a href="#greptile-kodgraf">CodeGraph and SpannerCG</a>, a <a href="#greptile-kodgraf-prov">comparison with ordinary code search</a> and <a href="#greptile-verktygsval">when to investigate each of the four tools in the screenshot</a>. The work order is unchanged. No integration, product changes or paid trials have been approved.</p>
+<p><strong>For discussion · 25 December.</strong> Revisit <a href="#ecc-review">ECC’s review questions</a> when investigating repeated corrections. For Optimize and Evaluations, start with the <a href="#ecc-matning">measured prompt sizes</a> and <a href="#ecc">eight proposed improvements</a>. The work order is unchanged. No installation, skill changes or paid experiments have been approved.</p>
 <p><strong>Releases.</strong> A push to main that passes the <a href="../.github/workflows/build.yml">release workflow</a> publishes the CLI and the server image. The workflow retries only the affected image when GHCR answers <code>unknown blob</code>. See <a href="incidents.md#ghcr-uploads-stopped-three-releases-on-unknown-blob">incident history</a>.</p>
 <p><strong>Continue on main.</strong> The plan and the expanded local tests are part of <code>main</code>. In a clean checkout of <code>main</code> tracking <code>origin/main</code>, run</p>
 <pre>git pull --rebase</pre>
@@ -730,6 +731,7 @@ li[id] { scroll-margin-top:78px }
 
 <h3 id="lokal-pr">P2 · Granska den PR som faktiskt ska levereras</h3>
 <h4 id="github-mall" lang="en">P2 · Parallel review and an independent decision</h4>
+<p lang="en">For repeated corrections, use the <a href="#ecc-review">ECC review experiment</a> to distinguish missed defects from new ones and test whether existing safeguards rule out a finding.</p>
 <p lang="en">If reviewers miss callers or tests after a deletion, revisit the <a href="#greptile-verktyg-review">Code Review Graph comparison</a>.</p>
 <p lang="en">Enterprise Dark Factory has six steps across four work columns. The usual route is Plan → Build &amp; test → Pull request → Review → Review decision → Merge. Intake can skip Plan for agreed work. Verified fixes can enter at Pull request. GitHub Factory also checks CI after merge. See the <a href="workspace.md#default-board-routes">handbook</a>.</p>
 <p lang="en">Code, security, test, observability and Code Health run in parallel. The decision waits for all five reports, checks the exact revision and verifies each acceptance criterion independently. A blocking question keeps all known corrections visible. Otherwise corrections return to Build and the new revision receives all five reviews. Approval requires complete evidence, no Code Health problem that the change introduced or made worse, and all required approvals. The GitHub merge action requires <code>KUGG_GITHUB_MERGE_REPOSITORY</code>, strict branch protection and verified merge parents. See the <a href="runners.md">runner guide</a>.</p>
@@ -770,12 +772,14 @@ li[id] { scroll-margin-top:78px }
 <p><strong>Jämförelse med Warp.</strong> <a href="https://docs.warp.dev/factories/self-hosting/direct-monorepo-worktrees/">Direct-exemplet</a> visar en worktree per uppgift med valbar städning. <a href="https://docs.warp.dev/factories/how-factories-work/">Standardflödet</a> öppnar en PR vid bygge, granskar och lämnar normalt över till en människa. Det visar en möjlig ordning. Det säger inget om när första push måste ske, hur ofta fel inträffar eller hur Kugg ska tillåta automatisk merge.</p>
 
 <h3 id="lokal-kontext">P3 · Vad följer med till nästa agent?</h3>
+<p>Före nya sökverktyg, pröva <a href="#ecc-sok">stegvis sökning i Spec, Build, Diagnose och Review</a>. Vid teknikval i Build, se <a href="#ecc-aterbruk">återanvändning</a>. Vid långa körningar, se <a href="#ecc-overlamning">överlämning och kontext</a>.</p>
 <p>Vid problem med kodsökning i Build, se <a href="#greptile-verktyg-sok">CodeGraph för anropskedjor</a> och <a href="#greptile-verktyg-symboler">Serena för symboler i en runner utan IDE-stöd</a>.</p>
 <p><strong>Resultat.</strong> Context → Optimize visar vilket underlag medlemmen fick vid start. Motprovet saknade tidigare uppgift om valda resultat och rapporter. Motorn registrerar referenser i den byggda prompten. Tavlan väljer indata. Granskningsskillen kräver egna belägg. Filer i arbetsmappen kan fortfarande läsas.</p>
 <p><strong>I dag.</strong> Vid ett normalt agentförsök startar <a href="../src/Kugg.Core/Features/CardExecution/StepRunner.cs">StepRunner</a> en ny process. <a href="../src/Kugg.Core/Features/CardExecution/StepPromptBuilder.cs">StepPromptBuilder</a> bygger ett nytt underlag med uppgift, tilldelade instruktioner, skills, minne och hänvisningar till tidigare arbete. Agenten kan läsa mer från filer. En ny process garanterar därför inte en oberoende bedömning.</p>
 <p><strong>Prova först med befintliga instruktioner.</strong> Byggaren behöver kraven och vid omtag öppna fynd. Granskaren får uppdrag, bas, ändring, krav och testbevis. Låt granskaren formulera och prova ett eget motexempel innan tidigare slutsatser visas. Approval får beslutsunderlag och aktuellt PR-läge. Jämför med dagens överlämning. Prova att för lite underlag leder till omtag eller missade krav. Inför bara ytterligare val per medlem om provet visar ett behov. Skilj läsordning från tekniskt skydd av facit.</p>
 
 <h3 id="lokal-analys">P4 · Vad vet vi om en körning?</h3>
+<p>Se <a href="#ecc-matning">mätningen för Enterprise Dark Factory</a> och <a href="#ecc-kontext">hur vi skiljer tilldelat, läst och debiterat underlag</a>.</p>
 <p><strong>Resultat.</strong> Försök visar rapporterade och härledda läsningar, fel och okända svar separat. Python med vanliga flaggor missades tidigare. En möjlig skriptstart i en villkorad kommandokedja redovisas separat. Med pris för ett av två jobb visade dashboarden tidigare 5 USD per verifierad leverans. Ofullständig täckning ger nu okänt värde för gruppens kvot.</p>
 <div class="scroll"><table>
 <thead><tr><th>Källa</th><th>När finns uppgiften?</th><th>Vad får vi säga?</th></tr></thead>
@@ -795,6 +799,7 @@ li[id] { scroll-margin-top:78px }
 <p><strong>Optimering 20 december.</strong> En isolerad helhetsanalys med Codex och tre riktade analyser med Kuggs underlag gav inget stöd för ny text i <code>workflow/build</code>, <code>workflow/triage</code> eller <code>review/test-mindset</code>. Inga förslag applicerades. Resultatet sparades utanför den aktiva servern. Kugg äger förslagen och användaren granskar ändringarna. SkillOpt för CLI-sessioner förblir valfritt. Se <a href="#historiska-matningar">tidigare mätarbete</a>.</p>
 
 <h3 id="lokal-jamforelse">P5 · Vilken förändring hjälper?</h3>
+<p>Vid nästa jämförelse, se <a href="#ecc-tillforlitlighet">hur ofta en variant lyckas direkt, minst en gång och varje gång</a> och <a href="#ecc-inventering">hur Optimize kan upptäcka överlapp mellan instruktioner</a>.</p>
 <p><strong>Resultat.</strong> <code>--compare</code> jämför sparade försök parvis. Ändrat facit eller miljö kunde tidigare passera. Nu kontrolleras sparade förutsättningar och luckor i äldre arkiv markeras. Rapporten visar försämringar, återhämtningar, spridning i tid och täckning för pris och token. Dashboarden visar agentstarter och mediantid till verifierad leverans. Underlag för säkra slutsatser om driften återstår.</p>
 <p>Använd <a href="skill-evaluation.md#compare-board-versions">Kugg.Evaluation och jämförbara tavleversioner</a>. Lås uppdrag, startrevision, facit, miljö, modell och tilldelning. Ändra en sak i taget och upprepa. Ta med avbrott, omförsök, väntan och misslyckade jobb. Redovisa antal, spridning och täckning tillsammans med resultaten. Håll syntetiska försök åtskilda från verklig drift.</p>
 <ul>
@@ -803,6 +808,7 @@ li[id] { scroll-margin-top:78px }
 <li><strong>Skript.</strong> Jämför resultat, missade fel, falska larm, tid och upprepningar med samma indata. Återanvänd giltiga resultat bara där repots regler tillåter det. Räkna total känd kostnad inklusive misslyckade försök per verifierad leverans endast vid tillräcklig täckning.</li>
 </ul>
 <h3 id="lokal-utfall">P6 · Vad hände efter godkännandet?</h3>
+<p>När samma fel återkommer, se <a href="#ecc-larande">var lärdomen hör hemma och hur vi kan pröva den</a>.</p>
 <p><strong>Resultat.</strong> Evaluate job → Whole job → Delivery follow-up kopplar bekräftade händelser till levererad revision och till PR när den finns. Uppföljningen är manuell. Perioden är 14 dygn från jobbets slut. För tidig friskförklaring och ändrad revision avvisas. En bekräftad miss kräver belägg och ett kopierbart motprov. Insights → Evaluations räknar varje identifierad revision en gång. Nya önskemål räknas inte som fel.</p>
 <p>Följ upp efter samma tidsperiod per leverans. Länka PR och levererad revision till återöppning, korrigerande PR, incident eller revert. Bekräfta samband och skilj nya önskemål från missade fel. Visa oavslutad uppföljning som okänd. Behåll en snabbare variant först när den fångar kontrollfelen och utfallet håller. Skapa ett nytt motprov för bekräftade missar.</p>
 
@@ -866,6 +872,7 @@ li[id] { scroll-margin-top:78px }
 <p>Det sista måttet finns redan i <a href="workspace.md#quality-measurements">Kuggs mätunderlag</a> och <a href="../src/Kugg.Core/Boards/Enterprise/Agents/optimization-review/AGENT.md">instruktionerna för optimering</a>. Verifierad leverans beskriver utfallet av tavlans kontroller. Uppföljningen behövs för att upptäcka fel som passerade dem.</p>
 
 <h4 id="greptile-fynd">2 · Vad hände med varje invändning?</h4>
+<p>Koppla första förekomsten av varje fel till rätt revision i <a href="#ecc-review">provet med flera granskningsvarv</a>.</p>
 <p>Greptile beskriver hur instruktioner och en enkel gräns för allvarlighetsgrad gav otillräcklig effekt. De jämförde sedan nya kommentarer med liknande tidigare kommentarer som teamet hade reagerat på. Se <a href="https://www.greptile.com/blog/make-llms-shut-up">deras försök att minska brus</a> och <a href="https://www.greptile.com/docs/code-review/training-the-learning-system">återkoppling från teamet</a>. En <a href="https://arxiv.org/abs/2604.24450">fristående observationsstudie</a> fann ett samband mellan fler botkommentarer, lägre genomsnittlig relevans och längre handläggning. Orsaken är osäker.</p>
 <p><a href="../src/Kugg.Dashboard/Features/Insights/QualityMetrics.cs">Kuggs kvalitetsmått</a> räknar beslut per besök. Prova att följa enskilda fynd från specialistens rapport till beslut, eventuell rättning och levererad revision. Spara hänvisningar till samtliga granskare. Skilj sex utfall åt.</p>
 <ul>
@@ -880,11 +887,13 @@ li[id] { scroll-margin-top:78px }
 <p><strong>Invändning.</strong> Även den som avvisar ett fynd kan ha fel. Kräv belägg, håll oklara utfall öppna och låt aldrig en reaktion automatiskt försvaga säkerhetsregler, obligatoriska kontroller eller ändra en skill.</p>
 
 <h4 id="greptile-modeller">3 · Hittar en annan modell byggarens misstag?</h4>
+<p>Håll isär valet av granskare och <a href="#ecc-overlamning">ECC:s förslag om kostnad, modellval och kontext</a>. Ändra en sak per försök.</p>
 <p>I <a href="https://www.greptile.com/blog/model-inversion">Greptiles försök med modellbyte</a> ingick 500 PR:er tillskrivna Claude Code och 500 tillskrivna Codex. Båda verktygen granskade varje PR tre gånger. I deras urval hittade respektive modell en större andel allvarliga fel i den andras kod. Modellerna tenderade också att missa feltyper som de själva ofta skapade. Greptile använde metadata för att avgöra vem som skrev koden och en språkmodell för att jämföra fynd med facit.</p>
 <p><strong>Första provet.</strong> Använd samma frysta ändringar från Codex i båda varianterna. Låt Spec, Build, Test Review, Security Review och Review decision ha samma Codex-konfiguration. Behåll också Observerbarhet och Code Health oförändrade. Kör enbart Code Review med Codex i A och Claude Code i B. Ange exakta modeller och harness på tavlan. Jämför unika allvarliga fynd, felaktiga stopp, slutbeslut, tid och pris.</p>
 <p><strong>Invändning.</strong> Bytet påverkar både modell och harness. Uppgift, språk och version kan förklara skillnaden. Pröva även omvänd författare och jämför inom samma harness där det går innan vi överväger nya standardval.</p>
 
 <h4 id="greptile-kunskap">4 · Hitta relevanta erfarenheter vid nästa ändring</h4>
+<p>Jämför först med <a href="#ecc-sok">stegvis sökning utan graf</a>. Följ <a href="#ecc-larande">återkommande erfarenheter</a> separat från kodens beroenden.</p>
 <p class="jump"><a href="#greptile-verktygsval">Vilket verktyg löser vilket problem?</a><a href="#greptile-kodgraf">CodeGraph och SpannerCG</a><a href="#greptile-kodgraf-risker">Revisioner och åtkomst</a><a href="#greptile-kodgraf-prov">Jämförelse A/B/C</a><a href="#greptile-kodgraf-fragor">Öppna frågor</a></p>
 <p>Greptiles <a href="https://www.greptile.com/knowledge-base">kunskapsbas</a> beskriver moduler, flöden, beroenden och riskområden från incidenter, rättningar och återställningar. Den uppdateras över tid och är åtkomlig via MCP. <a href="https://www.greptile.com/docs/code-review/cross-repo-context">Grupper av repon</a> ger läsåtkomst till relaterad kod vid granskning.</p>
 <p>Pröva först sökning vid behov i godkända källor inom jobbets åtkomst. Knyt erfarenheten till repo, berört kontrakt, källa, revision och motprov. Spec pekar ut berörda konsumenter. Build återanvänder lösningar och tester. Review kontrollerar följdeffekter mot aktuell kod. Optimizer söker återkommande orsaker. Det kompletterar de åtta principerna i <a href="../src/Kugg.Core/Boards/Guidelines/ai-native-code/SKILL.md">AI-native code</a> som redan tilldelas Spec, Build och kodgranskaren.</p>
@@ -980,6 +989,125 @@ li[id] { scroll-margin-top:78px }
 </ol>
 <p><strong>Invändning.</strong> Parallella scenarier kan dubblera och motsäga befintliga tester. Återanvänd projektets tester först. Komplettera bara där användarens flöde saknar bevis. Låt Build och Acceptance använda scenariot och behåll granskarens eget oberoende motprov. Avgör vad som får spelas in, vem som får läsa det och när det ska raderas.</p>
 <p><a href="#beslut-greptile">Öppna frågor inför nästa samtal</a> · <a href="#greptile-prioritering">Till de fem spåren</a> · <a href="#lokal-ordning">Till arbetsordningen</a></p>
+
+<h3 id="ecc">Vad kan vi lära av ECC? · 25 december 2026 <span class="tag warn">Diskussionsunderlag</span></h3>
+<p><strong>Var försvinner arbetstiden?</strong> Börja med omtag, sökningar och verifiering. En kortare instruktion kan spara token vid varje start. Ett förhindrat omtag kan dessutom spara en ny implementation, nya kontroller och en hel granskning. Vi behöver följa ett jobb till korrekt leverans för att avgöra vilken förändring som hjälper mest.</p>
+<p class="jump"><a href="#ecc-prioritering">Åtta förslag</a><a href="#ecc-matning">Promptmätning</a><a href="#ecc-review">Review</a><a href="#ecc-sok">Kodsökning</a><a href="#ecc-inventering">Optimize</a><a href="#beslut-ecc">Nästa samtal</a></p>
+<p><a href="https://github.com/affaan-m/ECC">ECC, Everything Claude Code</a>, samlar arbetsmetoder för kodagenter. Vid genomgången angav projektet 67 agenter, 281 skills och 94 äldre kommandon med kompatibilitetsstöd. Det har också regler, händelsestyrda skript (hooks), minne, lärande och säkerhetsgranskning med AgentShield. Stödet är mest omfattande för Claude Code. Codex har en egen synkronisering och övriga adaptrar har olika möjligheter.</p>
+<div class="scroll"><table>
+<thead><tr><th>Område</th><th>ECC</th><th>Utgångsläge i Kugg</th></tr></thead>
+<tbody>
+<tr><td>Arbetsflöde</td><td>Samordnar planering, implementation, <a href="https://github.com/affaan-m/ECC/blob/main/skills/verification-loop/SKILL.md">verifiering</a> och granskning i ett nytt sammanhang.</td><td>Tavlor styr hela leveransen med valfria steg och medlemmar, självständig granskning, omarbete och uppföljning. Börja med onödiga varv och agentstarter. Möjlig nytta mycket hög.</td></tr>
+<tr><td>Skills</td><td>Specialister, inventering, utvärdering och återkommande erfarenheter.</td><td>Specialister, Retrospective, Memory, Optimize, SkillOpt och Evaluations finns. Undersök tydligare uppdrag, konflikter och felaktiga fynd. Möjlig nytta mycket hög.</td></tr>
+<tr><td>Kontext</td><td>Stegvis sökning, budget för underlag och komprimering under en session.</td><td>Medlemmar startar normalt i separata processer. Tavlan väljer underlaget och stödskills öppnas vid behov. Undersök onödiga läsningar och verktygsanrop. Möjlig nytta hög.</td></tr>
+<tr><td>Modellval</td><td>Rekommenderar olika modeller för olika slags arbete.</td><td>Harness och modell kan redan väljas per medlem. Pröva lägre totalkostnad vid bibehållen kvalitet på jämförbara uppdrag. Möjlig nytta hög.</td></tr>
+</tbody></table></div>
+<p><strong>Avgränsning.</strong> Använd ECC som referens när ett problem är belagt. Behåll val av modell och arbetsflöde på tavlan och leverantörens inställningar i adaptern. Undvik en helinstallation, massimport av skills, automatiska regeländringar och fasta modellval i våra skills. De kan dubblera befintliga instruktioner och ändra arbetssättet för andra projekt.</p>
+<p><strong>Hur projekten hänger ihop.</strong> ECC ger idéer för agentens arbetssätt. <a href="#greptile">Greptile</a> ger metoder för granskning och verifiering. I <a href="#greptile-verktygsval">verktygsjämförelsen</a> gäller CodeGraph lokal kodförståelse, Code Review Graph konsekvenser av en diff, Graphify sambandet mellan kod och dokument och Serena semantiska kodoperationer. <a href="#greptile-kodgraf">SpannerCG</a> gäller delade index. Kugg kan pröva varje idé mot hela leveransens utfall.</p>
+
+<h4 id="ecc-prioritering">Åtta förslag att diskutera när respektive område blir aktuellt</h4>
+<p>Ordningen avser ECC-förslagen. Den ändrar inte <a href="#nasta-session">arbetsordningen i överlämningen</a>. Börja diskussionen med Review, stegvis sökning och inventering av skills. Insatserna är preliminära uppskattningar. Ingen besparing är visad.</p>
+<div class="scroll"><table>
+<thead><tr><th>Prio</th><th>Vad ska vi pröva?</th><th>Var?</th><th>Insats</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><a href="#ecc-review">Hitta alla relevanta fel under samma varv</a></td><td>Review</td><td>Liten</td></tr>
+<tr><td>2</td><td><a href="#ecc-skydd">Pröva om befintliga skydd redan förhindrar felet</a></td><td>Review</td><td>Liten</td></tr>
+<tr><td>3</td><td><a href="#ecc-sok">Avgränsa sökningen stegvis</a></td><td>Spec, Build, Diagnose och Review</td><td>Liten</td></tr>
+<tr><td>4</td><td><a href="#ecc-tillforlitlighet">Jämför pass@k och pass^k</a></td><td>Evaluations och Experiments</td><td>Liten till medelstor</td></tr>
+<tr><td>5</td><td><a href="#ecc-inventering">Hitta överlapp och motstridiga instruktioner</a></td><td>Skills och Optimizer</td><td>Medelstor</td></tr>
+<tr><td>6</td><td><a href="#ecc-kontext">Mät hur mycket kontext som faktiskt används</a></td><td>Insights och Optimizer</td><td>Medelstor</td></tr>
+<tr><td>7</td><td><a href="#ecc-larande">Följ återkommande händelser till rätt åtgärd</a></td><td>Retrospective och Memory</td><td>Medelstor</td></tr>
+<tr><td>8</td><td><a href="#ecc-aterbruk">Undersök återanvändning före ny kod</a></td><td>Build</td><td>Liten</td></tr>
+</tbody></table></div>
+<p>Pröva <a href="#ecc-overlamning">överlämning, komprimering och modellval</a> separat inom kontextarbetet. Jämför en ändring i taget med dagens instruktioner på samma startrevision, uppgift och facit. Använd både fel och friska kontroller, bevara samtliga obligatoriska kontroller och räkna in väntan, avbrott och omarbete.</p>
+
+<h4 id="ecc-matning">Vad kostar ett extra varv? · lokal mätning 25 december</h4>
+<p>På <code>e798f3d</code> gav <code>dotnet run --project tools/Kugg.Evaluation -c Release -- --prompts</code> följande uppskattning för Enterprise-mallens Dark Factory. Tabellen visar en start per medlem. <a href="../tools/Kugg.Evaluation/Prompts/PromptReport.cs">Mätningen</a> räknar tecken delat med fyra. <a href="../src/Kugg.Core/Features/Boards/Definitions/StepPrompts.cs">Promptbyggaren</a> tar med huvudinstruktionerna och sökvägar till stödskills. Texterna i sista kolumnen läses vid behov.</p>
+<div class="scroll"><table>
+<thead><tr><th>Medlem</th><th>Instruktioner, cirka token</th><th>Antal stödskills</th><th>Stödtexter, cirka token</th></tr></thead>
+<tbody>
+<tr><td>Spec</td><td>1 255</td><td>4</td><td>1 977</td></tr>
+<tr><td>Build</td><td>2 520</td><td>17</td><td>6 916</td></tr>
+<tr><td>Pull request</td><td>1 991</td><td>1</td><td>167</td></tr>
+<tr><td>Code Review</td><td>1 339</td><td>4</td><td>1 066</td></tr>
+<tr><td>Security Review</td><td>1 023</td><td>0</td><td>0</td></tr>
+<tr><td>Test Review</td><td>1 684</td><td>0</td><td>0</td></tr>
+<tr><td>Observability</td><td>1 006</td><td>0</td><td>0</td></tr>
+<tr><td>Code Health</td><td>3 286</td><td>0</td><td>0</td></tr>
+<tr><td>Review decision</td><td>1 778</td><td>2</td><td>2 561</td></tr>
+<tr><td>Merge</td><td>1 943</td><td>0</td><td>0</td></tr>
+</tbody></table></div>
+<p>Summan för de tio starterna är cirka <strong>17 825 instruktionstoken</strong>. Fem specialister och Review decision står för <strong>10 116</strong>. Som räkneexempel motsvarar 20 % kortare Build-instruktioner cirka 504 token per start. Ett undviket helt granskningsvarv skulle även undvika ny kodläsning, analys och verifiering. Ett motiverat omtag behövs fortfarande.</p>
+<p>Kortets uppgifter, språk, minne, CLI:ns systemprompt och dynamiskt inläst kod ingår inte. Cache, modell och faktiskt öppnade filer påverkar priset. I den installerade demotavlan hade Build också 17 stödskills. Två avslutade jobb med prisuppgift för 20 av 36 agentkörningar ger ingen säker kostnad per leverans. Håll de historiska jobben skilda från mätningen av dagens mall.</p>
+<p><strong>Källkritik.</strong> ECC:s <a href="https://github.com/affaan-m/ECC/blob/main/docs/token-optimization.md">guide för tokenoptimering</a> anger uppskattade besparingar vid modellbyten. Delar av <a href="https://github.com/affaan-m/ECC/blob/main/scripts/harness-audit.js">harness-audit.js</a> ger utslag för att en skill och ett dokument om kostnader finns. Det visar att instruktionerna finns. En lägre kostnad per korrekt levererad förändring behöver beläggas med jämförbara körningar.</p>
+
+<h4 id="ecc-review">1 · Fanns felen redan i första varvet?</h4>
+<p>I ett tidigare prov gick en fil på tolv rader tillbaka tre gånger och jobbet kostade omkring 10,50 USD. Läs ursprungligt uppdrag, diff, specialistfynd, beslut och varje rättning i revisionsordning. Ange för varje fel när det först gick att påvisa och när det rapporterades. Skilj missade fel i ursprunget från nya fel i rättningen, dubbletter och ändrade krav. Koppla till <a href="#greptile-fynd">uppföljning per fynd</a>.</p>
+<p><a href="../src/Kugg.Core/Boards/Template/instructions/review.md">Den gemensamma instruktionen</a> lyfter det mest sannolika felet och begär varje åtgärd i rapporten. Formuleringen kan styra uppmärksamheten mot ett enda fall. Orsaken till de tre omgångarna är okänd. Om fel missades, pröva att granskaren följer upp samma grundfel på andra berörda ställen och kontrollerar övriga självständiga fel inom sitt område innan rapporten lämnas. Om rättningen skapade felet, undersök i stället Build och dess regressionstest.</p>
+<p><strong>Invändning.</strong> En bredare genomgång kan fördyra varje varv. Mät hur många ursprungliga fel som hittas direkt, falska stopp, antal omtag och kostnad till verifierad leverans. Använd både en ändring med flera fel och ett friskt fall. Behåll fem specialister, hela Code Health och oberoende slutkontroll.</p>
+
+<h4 id="ecc-skydd">2 · Håller granskningsfyndet för ett motprov?</h4>
+<p>ECC:s <a href="https://github.com/affaan-m/ECC/blob/main/agents/code-reviewer.md">Code Reviewer</a> utmanar fynd före rapportering. Kugg kräver redan konsekvens och verifiering i <a href="../src/Kugg.Core/Boards/SkillParts/review-report.md">granskarens rapport</a>. <a href="../src/Kugg.Core/Boards/Template/instructions/review-decision.md">Review decision</a> kontrollerar varje föreslagen rättning innan den utlöser omarbete. Pröva om specialisten tidigare kan avfärda ett felaktigt antagande.</p>
+<ol>
+<li>Vilken fil, rad eller interaktion visar problemet på den granskade revisionen?</li>
+<li>Vilken indata och vilket tillstånd utlöser det?</li>
+<li>Vilken observerbar konsekvens avviker från kravet och motiverar allvarlighetsgraden?</li>
+<li>Varför räcker inte anroparens kontroll, typen, valideringen eller ramverkets skydd?</li>
+<li>Vilket motprov avslöjar felet och vilket friskt fall ska fungera efter rättningen?</li>
+<li>Förekommer samma grundfel på fler berörda ställen? Samla dem och behåll alla hänvisningar.</li>
+</ol>
+<p>Prova samma anrop med och utan ett fungerande skydd. Godta en granskning utan fynd. Undvik fasta gränser för modellens självskattade säkerhet. Ett svagt antagande ska inte utlösa en rättning, men obligatoriska bevis som saknas måste fortfarande redovisas och hanteras.</p>
+
+<h4 id="ecc-sok">3 · Sök stegvis i Spec, Build, Diagnose och Review</h4>
+<p>Pröva <a href="https://github.com/affaan-m/ECC/blob/main/skills/iterative-retrieval/SKILL.md">Iterative Retrieval</a> med befintliga verktyg före <a href="#greptile-kodgraf-prov">kodgrafprovet</a>. Börja vid den publika ingången och en jämförbar implementation. Bedöm vilka träffar som förklarar beteendet. Hitta var beslutet fattas, följ relevanta kontrakt, konsumenter och tester och formulera vad som ännu saknas. Förfina sökningen med upptäckta domänord och uteslut bara bekräftat irrelevanta vägar. Avsluta när underlaget räcker för uppgiften.</p>
+<p><strong>Invändning.</strong> En hård gräns på tre sökomgångar kan dölja följdfel. Låt öppna krav och beroenden motivera fortsatt sökning. Jämför tid till första korrekta träff, lästa filer, token, missade konsumenter och felaktigt utpekade anropare mot <a href="#lokal-jamforelse">P5</a>. Bevara kravet på full täckning där det gäller.</p>
+
+<h4 id="ecc-tillforlitlighet">4 · Skilj förmåga från tillförlitlighet</h4>
+<p><a href="https://github.com/affaan-m/ECC/blob/main/skills/eval-harness/SKILL.md">Eval Harness</a> skiljer nya förmågor från regressioner och kombinerar körbara kontroller med mänsklig eller modellstödd bedömning. <a href="../tools/Kugg.Evaluation/README.md">Kugg.Evaluation</a> har redan upprepade prov, planterade fel och friska kontroller. Komplettera jämförelsen i <a href="#evaluations">Datasets och Experiments</a> med följande tre andelar över samma uppgifter.</p>
+<ul>
+<li><strong>pass@1</strong> anger andelen uppgifter som klaras på första försöket.</li>
+<li><strong>pass@3</strong> anger andelen som klaras minst en gång på tre försök.</li>
+<li><strong>pass^3</strong> anger andelen som klaras i samtliga tre försök.</li>
+</ul>
+<p><strong>Räkneexempel.</strong> Två varianter bedöms på tio uppgifter med tre nya, oberoende försök vardera. Båda klarar alla tio minst en gång. A klarar fem varje gång och B nio. Båda får 100 % på pass@3, medan pass^3 blir 50 % respektive 90 %. Siffrorna illustrerar måtten. De är inga uppmätta Kugg-resultat.</p>
+<p>Fastställ facit, beviskrav och hur avbrott ska redovisas före provet. Redovisa antal, variation och täckning. Håll ombedömningar av sparade svar och omtag inom ett jobb åtskilda från nya försök. Ett lyckat prov får inte dölja falska godkännanden i de andra.</p>
+
+<h4 id="ecc-inventering">5 · Granska hela uppsättningen instruktioner</h4>
+<p>ECC:s <a href="https://github.com/affaan-m/ECC/blob/main/skills/skill-stocktake/SKILL.md">Skill Stocktake</a> ger en utgångspunkt för <a href="#skill-quality">Skills</a> och <a href="../src/Kugg.Core/Boards/Enterprise/Agents/optimization-review/AGENT.md">Optimizer</a>. Jämför det en medlem faktiskt får från repo, tavla, steg, huvudskill, tillämpliga stödskills och Memory. Leta efter föråldrade regler, motsägelser och samma krav uttryckt på olika sätt.</p>
+<ul>
+<li>Upprepar Build och Test Checks samma krav för samma syfte, eller behövs en oberoende kontroll?</li>
+<li>Motsäger tavlan en skill? Är stödet relevant för den som får det? Vilka läsningar kan vi faktiskt belägga?</li>
+<li>Kan instruktionen förenklas, samlas på ett ställe eller lämnas orörd? Vilken regression skulle avslöja en dålig förenkling?</li>
+</ul>
+<p>Promptanalysen rapporterade ett återkommande stycke om belägg för granskningsfynd. Den jämför stycken på minst 60 tecken efter normalisering av blanksteg. Den fångar inte likvärdiga formuleringar. En sällan använd säkerhetsregel kan vara avgörande. Saknad användningsdata förblir okänd. Pröva ett förslag i taget med <a href="skill-evaluation.md">blind jämförelse</a> före ägarens beslut.</p>
+
+<h4 id="ecc-kontext">6 · Vilket underlag använder agenten?</h4>
+<p>Utgå från <a href="https://github.com/affaan-m/ECC/blob/main/skills/context-budget/SKILL.md">Context Budget</a>, <a href="#ecc-matning">promptmätningen</a> och <a href="#lokal-analys">P4</a>. Håll isär instruktioner vid start, tillgängliga stödskills, faktiskt öppnade filer, regler, minne, verktygsbeskrivningar, dynamiskt innehåll, cache och rapporterad förbrukning. Märk statiska uppskattningar tydligt. En öppnad fil visar varken hur agenten använde den eller vad den kostade.</p>
+<p>Undersök onödiga läsningar, för stora verktygssvar och upprepade anrop. Kontrollera om samma fil behövdes i en annan del av koden eller för oberoende verifiering. Begränsa verktyg utifrån medlemmens deklarerade uppdrag. Väg eventuell besparing mot uteblivna bevis, fler omtag och tid för att återhämta saknad kontext.</p>
+
+<h4 id="ecc-larande">7 · Från återkommande observation till rätt åtgärd</h4>
+<p><a href="https://github.com/affaan-m/ECC/blob/main/skills/continuous-learning-v2/SKILL.md">Continuous Learning v2</a> samlar små observationer genom hooks och skiljer projektspecifika mönster från generella. Exempel är återkommande ägarkorrigeringar, ineffektiva arbetssteg, pålitliga lösningar och samma misstag i flera jobb. <a href="https://github.com/affaan-m/ECC/blob/main/commands/learn-eval.md">Learn Eval</a> undersöker var kunskapen hör hemma och om den redan finns.</p>
+<p>Utgå från befintlig historik och <a href="../src/Kugg.Core/Boards/Skills/workflow/retrospective/SKILL.md">Retrospective</a>. Behåll källa, projekt, revision, observation och motexempel. Jämför med liknande lyckade jobb, pröva en alternativ förklaring och identifiera första felaktiga antagandet. Föreslå sedan minsta verksamma ändring.</p>
+<div class="scroll"><table>
+<thead><tr><th>Vad förklarar upprepningen?</th><th>Var hör en möjlig åtgärd hemma?</th></tr></thead>
+<tbody>
+<tr><td>Återkommande beslut från ägaren</td><td>Tavlans Memory</td></tr>
+<tr><td>Projektspecifik konvention</td><td>Repots instruktioner</td></tr>
+<tr><td>Återkommande arbetsmetod</td><td>Befintlig skill när den redan äger uppgiften</td></tr>
+<tr><td>Generell utvecklingsprincip</td><td>Gemensam guideline efter kontroll i andra projekt</td></tr>
+<tr><td>Återkommande fel i koden</td><td>Rättning i repot med regressionstest</td></tr>
+<tr><td>Ineffektiv arbetsfördelning</td><td>Tavlans YAML</td></tr>
+</tbody></table></div>
+<p>Upprepning kan bero på en lokal konvention eller samma felläge. Undvik att sprida den till andra projekt automatiskt. Jämför förslaget med dagens beteende på ett känt fel och ett separat friskt fall. Ägaren godkänner den exakta ändringen. Följ sedan upp verkliga jobb.</p>
+
+<h4 id="ecc-aterbruk">8 · Återanvändning i Build</h4>
+<p><a href="../src/Kugg.Core/Boards/Skills/workflow/build/SKILL.md">Build</a> kräver redan återanvändning och motivering av nya beroenden. Pröva <a href="https://github.com/affaan-m/ECC/blob/main/skills/search-first/SKILL.md">Search First</a> vid ett verkligt teknikval. Undersök en befintlig funktion i repot, stöd i nuvarande bibliotek eller ramverk och möjligheten att utöka en befintlig implementation. Motivera ny kod om alternativen inte täcker kravet.</p>
+<p>Pröva ett fall där en färdig lösning finns och ett där den närmaste lösningen har fel kontrakt. Mät onödig ny kod, felaktig återanvändning och söktid. Obligatorisk extern research vid små ändringar skulle kunna förbruka mer än den sparar.</p>
+
+<h4 id="ecc-overlamning">Kontext över tid och modellval</h4>
+<p>ECC föreslår <a href="https://github.com/affaan-m/ECC/blob/main/skills/strategic-compact/SKILL.md">komprimering vid naturliga övergångar</a>, färre aktiva MCP-verktyg, avgränsad delegering, upptäckt av upprepningar och <a href="https://github.com/affaan-m/ECC/blob/main/skills/cost-aware-llm-pipeline/SKILL.md">modellval efter uppgift</a>. Kugg startar normalt en separat process per medlem och kan redan välja harness och modell per steg eller medlem.</p>
+<p>Pröva först en tydligare överlämning enligt <a href="#lokal-kontext">P3</a>. Bevara krav, ändrade revisioner, öppna fynd, bevis och osäkerheter. Kontrollera att mottagaren kan verifiera självständigt. Undersök komprimering först när ett långt försök visar behov. Pröva modellbyten separat enligt <a href="#greptile-modeller">Greptile-provet</a>. Ta med extra agentstarter, omtag och fel i jämförelsen.</p>
+<p><a href="#beslut-ecc">Frågor för nästa samtal</a> · <a href="#ecc-prioritering">Till de åtta förslagen</a> · <a href="#nasta-session">Till överlämningen</a></p>
 
 <h3 id="fjarragenter">P7 · Fjärragenter <span class="tag warn">Pausad</span></h3>
 <p>Prova en CLI i container och en egen adapter för Microsoft Foundry Agent Service separat. Verifiera identitet, Git-åtkomst, avbrott, återleverans och stora kort på delad server. Knyt modell- och verktygsanrop till försök och spår-id med OpenTelemetry. Kontrollera täckning mot tjänstens händelser och stäm av rapporterade, beräknade, uppskattade och fakturerade kostnader för modell, verktyg, beräkning och lagring i ursprunglig enhet. Den lokala provadaptern täcker återstart och förlorade svar. Den säger inget om vad Foundry faktiskt rapporterar.</p>
@@ -1218,6 +1346,7 @@ li[id] { scroll-margin-top:78px }
 <p><strong>Kostnad och osäkerhet.</strong> I B sjönk antalet registrerade kommandon för motprov från 80 till 6. För A och B tillsammans ändrades indata utanför cache från 36 682 till 33 962 tokens, läst cache från 308 581 till 320 427 och utdata från 1 750 till 1 931. Bara en körning per variant, CLI:ns standardmodell och ingen rapporterad dollarkostnad. Besparing är obevisad. Alla åtta körningar använde sammanlagt 140 030 indatatokens utanför cache, 1 295 697 lästa ur cache och 7 371 utdatatokens.</p>
 <p><strong>Spårbarhet.</strong> Originalen finns lokalt i <code>artifacts/evaluations/20261214-*-live-*/results.json</code> med starttiderna 19.26.36, 19.28.47, 19.31.18 och 19.31.26 UTC. Ingen automatisk modellkörning vid push. Provfall och maxantal CLI-starter väljs manuellt. Prisgräns i dollar saknas.</p>
 <h4 id="evaluations">Evaluations · 15 december 2026</h4>
+<p>Se <a href="#ecc-tillforlitlighet">ECC:s mått för upprepade försök</a> och <a href="#ecc-inventering">förslag från en inventering av skills</a> när vi väljer nästa jämförelse.</p>
 <p><strong>Fortsatt diskussion 24 december.</strong> Se <a href="#greptile">Greptile-jämförelsen</a> för provfall, uppföljning per fynd och förslag på hur Datasets, Experiments och SkillOpt kan hänga ihop.</p>
 <p><strong>Godkännande 15 december.</strong> Standardmallarna använder en beslutsfattare mellan publicering och merge. Samma steg granskar eventuella invändningar, begär nödvändig granskning och återkommer vid WAITING. De separata skillsen finns för egna tavlor. Verifierat med riktade tester av paketering, mallar, rutter, återstart på egen tavla och tre skriptade flöden för text, utökad omfattning och rättning. Återstår verklig tidsmätning mot en PR, hela sviten och Edge.</p>
 <p>Utgå från ett avslutat kort, även vid fel och avbrott. Håll bedömningen separat från fabrikens beslut och körning. Skilj verifierbara observationer från omdömen. Okänt underlag ska synas. Jämför samma kriterium och version över tid, med redovisat urval.</p>
@@ -1282,6 +1411,7 @@ li[id] { scroll-margin-top:78px }
 <li>Prova samma egna tavla lokalt och via kö. Verifiera nekad åtkomst till värdens nycklar, andra jobb och otillåtet nät. Avbryt mitt i arbete, byt runner och prova förlorad lease. Kräv städning, avvisat sent svar, högst en giltig kvittens och samma källrevision efter återstart.</li>
 </ol>
 <h4 id="fabriksprov-larande">Underlag för nästa retrospektiv</h4>
+<p>För återkommande ägarkorrigeringar och arbetssätt, se <a href="#ecc-larande">hur vi kan välja mellan Memory, repot, skills, riktlinjer, tester och tavlans YAML</a>.</p>
 <p><strong>Lokalt infört.</strong> Insights visar rapporterade PR:ar och mediantider för automatisk respektive mänsklig granskning. Cards ger en JSON-rapport per kort från sparad historik, även för misslyckade och avbrutna jobb. Samma underlag finns i <code>get_card</code> och PR-måtten i <code>get_insights</code>. Retro jämför återkommande problem med lyckade jobb och föreslår en mätbar ändring. Inga extra agentbesök krävs för insamlingen.</p>
 <p><strong>Nästa prov.</strong> Jämför tider och antal mot en godkänd test-PR med omtag och en med automatisk merge. Kontrollera saknade tidsstämplar och beteendet för en äldre länkad PR. Pröva sedan ett förbättringsförslag isolerat på ett reproducerbart fel och ett separat friskt kontrollkort. Följ upp senare jobb innan automatisk återspelning eller en egen förbättringstavla införs.</p>
 <h4 id="fabriksprov-kort">Första kontrollkorten</h4>
@@ -1296,6 +1426,15 @@ li[id] { scroll-margin-top:78px }
 <p><strong>Resultat per körning.</strong> Spara datum, kort, mallversion, bas och huvudrevision, modell, verktyg, förväntat och faktiskt utfall, bevis, omtag, tid och kostnad. Räkna upptäckta fel per planterat fel, felaktiga stopp per friskt fall och saknade bevis per krav. Redovisa antal och nämnare. Markera okänd kostnad. Kör samma fall igen efter varje rättning och lägg till ett tidigare osynligt fall innan slutsatsen godtas.</p>
 <h3 id="beslut">Öppna frågor per initiativ</h3>
 <p>Ställ frågan när arbetet på raden ska börja. Skriv in ägarens beslut, datum och vilket prov som påverkas. Alternativen i <a href="#fragor">den äldre frågelistan</a> är bakgrund.</p>
+<h4 id="beslut-ecc">Vilket arbete kan vi undvika? · öppna frågor efter <a href="#ecc">ECC-genomgången</a></h4>
+<ul>
+<li><a href="#ecc-review">Review.</a> Vilka fel fanns redan vid första granskningen? Skulle en tidigare kontroll av skydd och fler förekomster ha undvikit ett omtag?</li>
+<li><a href="#ecc-sok">Spec, Build och Diagnose.</a> Var går mest tid åt till sökning? Vilket uppdrag avslöjar att agenten sökt för snävt eller valt fel befintlig lösning?</li>
+<li><a href="#ecc-inventering">Optimize och Skills.</a> Vilka instruktioner överlappar i praktiken? Vilken upprepning behövs för att en annan medlem ska göra en självständig kontroll?</li>
+<li><a href="#ecc-tillforlitlighet">Evaluations.</a> Vilka fel och friska fall ska hållas utanför optimeringen? Hur många oberoende försök ryms i budgeten och vilken skillnad skulle motivera ett byte?</li>
+<li><a href="#ecc-larande">Retrospective.</a> Vilka erfarenheter gäller bara ett projekt? Vilka observationer och motprov krävs för ett gemensamt förslag?</li>
+<li><a href="#ecc-kontext">Insights och modellval.</a> Hur skiljer vi besparingar från cacheeffekter, prisändringar och flyttat arbete mellan medlemmar?</li>
+</ul>
 <h4 id="beslut-greptile">Hur ska vi förbättra Review? · öppna frågor efter <a href="#greptile">Greptile-jämförelsen</a></h4>
 <ol>
 <li><a href="#greptile-prov">Vilka fel måste vi hitta och vilka friska ändringar måste få gå vidare?</a> Vilka egna fall och offentliga exempel ska ingå, vem granskar facit och vilka fall håller vi undan? Vad får ett prov kosta?</li>
@@ -1983,6 +2122,7 @@ flowchart TD
 <p><strong>Innan automatisk start.</strong> Prova först med en behörig operatör och ett aktivt jobb åt gången. Verifiera <a href="#drift">isolering och åtkomst</a> och kräv ett spårbart startbeslut. Spara Jira-instans, stabilt ärende-ID, uppdrag och godkänd omgång tillsammans med Kugg-kortets identitet. Testa två avläsningar, två vyer, omstart mitt i starten och återkallat godkännande. Samma beställning får ge högst ett jobb. Vid oklar start ska kopplingen stämma av det befintliga kortet innan den försöker igen.</p>
 
 <h2 id="skill-quality">Kvalitetskontroller i Skills <span class="tag">Publicerat i v0.2.30</span></h2>
+<p>Öppen fortsättning för Optimize · <a href="#ecc-inventering">inventera överlapp mellan flera skills och instruktioner</a> och <a href="#ecc-kontext">kontrollera hur mycket som faktiskt används</a>.</p>
 <p>Skills och Memory har egna menyval. I <a href="workspace.md#check-a-skill">Skills → Quality</a> får den som skriver en skill återkoppling även utan körhistorik. Att öppna, ladda upp eller spara en skill kräver inga modelltokens.</p>
 <ol>
 <li><strong>Validering.</strong> Kugg kontrollerar metadata, relativa Markdown-länkar och beroenden till andra skills. Vyn skiljer fel från råd och uppskattar instruktionernas tokenstorlek lokalt.</li>
