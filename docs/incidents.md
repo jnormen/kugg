@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Concurrent branch tests waited for an automatic third correction
+
+Multiple branches moved the target. Review sent the same card back to Build more than twice and the test runner kept polling after the card paused. Check the first two returns, assert the exact checkpoint on later returns and answer it through the normal owner API. Keep conflict handling and final Git checks independent.
+
 ## UX approvals waited outside Needs you
 
 UX Factory placed the preview decision in Approve through a step override. Review also used ASK for an internal handoff. Show waiting cards in the board's waiting column, resume the asking step for new questions and keep approval destinations on their routes. Exercise both an existing ASK route and a question from the same step.

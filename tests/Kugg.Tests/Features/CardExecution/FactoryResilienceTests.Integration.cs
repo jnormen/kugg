@@ -53,8 +53,35 @@ public sealed partial class FactoryResilienceTests
         // specialists once. Each successful branch adds a final decision and merge.
         var remainingRounds = ids.Length * (ids.Length + 1) / 2;
         var maxAssignments = compact ? 2 + 4 * remainingRounds + 2 * ids.Length : 60;
+        var returns = new Dictionary<string, int>();
         for (var i = 0; git.Finished < ids.Length && i < maxAssignments; i++)
-            await CompleteVisit(server, await Take(server), git);
+        {
+            var grant = await Take(server);
+            var outcome = await CompleteVisit(server, grant, git);
+            if (!compact || outcome is not ("CHANGES" or "CONFLICT" or "UPDATE_REQUIRED")) continue;
+
+            // Other branches can move the target more than twice. Exercise the real pause
+            // and answer only the expected rework question, never a Git conflict.
+            var count = returns[grant.Card] = returns.GetValueOrDefault(grant.Card) + 1;
+            var card = await UntilAsync(sample, grant.Card,
+                c => c.Stage == Stage.NeedsHuman || c.Assignment?.Step == "build");
+            if (count <= 2)
+            {
+                Assert.Equal("build", card.Stage);
+                continue;
+            }
+            Assert.Equal(Stage.NeedsHuman, card.Stage);
+            Assert.Equal(grant.Step, card.Progress.PausedAt);
+            Assert.Equal("build", card.Progress.Destination);
+            Assert.Equal(grant.Visit, card.Progress.Visit);
+            Assert.Contains("2 automatic rework attempts", card.Note);
+            var reply = await server.Client.CallToolAsync("answer_card", new Dictionary<string, object?>
+            {
+                ["board"] = $"{sample.Workspace.Id}/{grant.Board}", ["card"] = $"{grant.Card}~{grant.HomeBoard}",
+                ["visit"] = grant.Visit, ["answer"] = "Verify the updated target once more."
+            }, cancellationToken: TestContext.Current.CancellationToken);
+            Assert.False(reply.IsError == true);
+        }
 
         Assert.Equal(5, git.Finished);
         var cards = await Task.WhenAll(ids.Select(id => UntilAsync(sample, id, j => j.Ended != null || j.Stage == Stage.NeedsHuman)));
@@ -98,7 +125,7 @@ public sealed partial class FactoryResilienceTests
         await git.Verify(cards);
     }
 
-    private static async Task CompleteVisit(McpDashboard server, StepAssignment grant, IntegrationRepo git)
+    private static async Task<string> CompleteVisit(McpDashboard server, StepAssignment grant, IntegrationRepo git)
     {
         var outcome = grant.Step switch
         {
@@ -117,6 +144,7 @@ public sealed partial class FactoryResilienceTests
         };
         var response = await RunnerAsync(server, "report", Report(grant, outcome));
         Assert.True(response.Status == HttpStatusCode.OK, response.Text);
+        return outcome;
     }
 
     private sealed class IntegrationRepo(SampleRepository sample, bool conflicts, bool compact)
