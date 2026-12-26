@@ -998,11 +998,6 @@ function boardForm() {
     ${taskField(model, 'Board instructions', 'board-instructions', INTENT_HINT)}
     ${field('Enable cost limit', model.maxCostUsd != null, on => { model.maxCostUsd = on ? 0 : null }, {type: 'checkbox', hint: 'Pause before the next step if spending reaches the limit or a cost is unknown.'})}
     ${model.maxCostUsd == null ? '' : field('Cost limit (USD)', model.maxCostUsd || '', v => { model.maxCostUsd = Number(v) }, {type: 'number', placeholder: 'Enter a positive amount'})}
-    ${field('Additional successful states', (model.successfulStates || []).join(', '), v => {
-      model.successfulStates = v.split(',').map(s=>s.trim()).filter(Boolean)
-    }, {hint:'Comma-separated IDs. Assign each to a state column, then route to it. Remove the ID and its column entry to stop using it.'})}
-    ${field('Sync personal checkout', model.syncCheckoutOn || '', v => { model.syncCheckoutOn = orNull(v) },
-      {options:[['','Use repository setting'],['none','Never'],...declaredStates().filter(s=>!['needs-human','rejected','stopped','failed','none'].includes(s)).map(s=>[s,'On '+s])]})}
     <h3 class="be-h">How a change reaches jobs</h3>
     <ul class="be-notes"><li>Select a column or a step on the board to edit it. Every change is kept as a draft and checked by the rules the engine uses.</li>
       <li>Click the space between columns for board settings. <b>YAML</b> opens the selected board, column or step.</li>
@@ -1054,7 +1049,7 @@ async function openSelectionYaml() {
 
 function columnForm(index) {
   const columns = editor.model.columns, column = columns[index]
-  const states = stateList([...new Set([...editor.choices.states,...(editor.model.successfulStates||[])])], column.states, list => setStates(column, list))
+  const states = stateList(editor.choices.states, column.states, list => setStates(column, list))
   const move = by => () => { columns.splice(index + by, 0, ...columns.splice(index, 1)); editor.selection = {kind: 'column', id: index + by}; changed({inspector: true}) }
   return `<div class="be-title"><h2>${esc(column.name || 'Column')} <small>column</small></h2><span class="be-order">${index > 0 ? act('', move(-1), {symbol: 'left', title: 'Move column left'}) : ''}${index < columns.length - 1 ? act('', move(1), {symbol: 'right', title: 'Move column right'}) : ''}${act('', () => deleteColumn(index), {symbol: 'trash', tone: 'danger', title: 'Delete column'})}</span></div>
     ${column.file ? act(column.file.slice(2), openSelectionYaml, {title: 'Edit this column’s YAML'}) : ''}
@@ -1506,7 +1501,7 @@ function routeForm(step, route, index) {
   const model = editor.model
   const targets = [...(route.to ? [] : [['', 'choose where it goes']]), [NEXT_STEP, 'Next step'],
     ...stepsOf(model).map(s => [s.id, destinationName(s.id)]),
-    ...declaredStates().filter(s => !['failed', 'stopped'].includes(s)).map(s => [s, 'State · ' + statusName(s)]),
+    ...declaredStates().filter(s => !['failed', 'stopped'].includes(s) && (editor.choices.states.includes(s) || route.to === s)).map(s => [s, 'State · ' + statusName(s)]),
     ...editor.choices.boards.flatMap(to => {
       const board = routeBoard(to.slice(10))
       const steps = (board?.columns || []).flatMap(column => column.steps || [])

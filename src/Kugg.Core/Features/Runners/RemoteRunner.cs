@@ -221,16 +221,16 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     {
         var clis = Clis ?? [.. AgentCli.Supported.Where(tool => processes.Locate(tool) != null)];
         var repositories = Repositories();
+        var cleanup = new RunnerCall(AcceptCleanups: true, AcceptPendingCleanup: true, Repositories: [.. repositories.Keys], Team: Team);
         if (_cleanupPending)
         {
             _cleanupPending = false;
-            await RunCleanupsAsync(repositories, CleanupCall(repositories, null), token);
+            await RunCleanupsAsync(repositories, cleanup, token);
         }
         var reports = Probe?.Reports(clis);
         waitSeconds = HarnessProbe.PollSeconds(waitSeconds, clis, reports);
         using var wake = RegistryWatcher.Start(RegistryPath, waitSeconds, token);
         var owners = Team ? null : await OwnersAsync(repositories.Values, token);
-        var cleanup = CleanupCall(repositories, owners);
         var call = cleanup with { ProtocolVersion = RunnerLimits.ProtocolVersion,
             CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, AcceptClone = Clones != null, AcceptOtherRepositories = true, ChecksIgnoreFiles = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps ?? 0,
             Measurements = clis.Distinct().Select(id => (id, support: Measurements(id)))
@@ -238,7 +238,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
             Harnesses = reports,
             SkillScan = !Team && SkillScanner.Command(false) != null,
             SkillOpt = RunnerOptimization.Enabled, PollId = wake.Watching ? Guid.NewGuid() : null,
-            Owners = owners?.Values.Distinct(StringComparer.Ordinal).ToArray(), RecoveryKeyId = Team ? null : ReadRecoveryKey()?.Id };
+            Owners = owners, RecoveryKeyId = Team ? null : ReadRecoveryKey()?.Id };
         var take = PostAsync("take", call, token);
         // A checkout change can race the reply to an already persisted grant. Wake only the
         // server's idle wait. Even on old servers which ignore this hint we must read the reply.
@@ -284,11 +284,6 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         return (assignment, false);
     }
 
-    private RunnerCall CleanupCall(Dictionary<string, string> repositories, Dictionary<string, string>? owners) =>
-        new(AcceptCleanups: true, AcceptPendingCleanup: true, Repositories: [.. repositories.Keys], Team: Team,
-            CheckoutOwners: owners == null ? null : repositories.Where(pair => owners.ContainsKey(pair.Value))
-                .ToDictionary(pair => pair.Key, pair => owners[pair.Value]));
-
     private async Task RunCleanupsAsync(Dictionary<string, string> repositories, RunnerCall call, CancellationToken token)
     {
         try
@@ -316,19 +311,10 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         if (checkout == null) return;
         try
         {
-            CheckoutResult? result = null;
             string? oldWork = null;
             if (cleanup.PendingAssignment is { } assignment)
             {
                 await branch.RemoveAbandonedAsync(checkout, assignment, cleanup.Base, token);
-            }
-            else if (cleanup.SyncOwner != null)
-            {
-                if (Team) return;
-                using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-                limit.CancelAfter(CheckoutSync.Timeout);
-                result = await CheckoutSync.RunAsync(git, checkout, cleanup, limit.Token);
-                log.CheckoutSynced(cleanup.CardId, result.Value.Message());
             }
             else if (cleanup.RunnerId != null)
             {
@@ -344,13 +330,12 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
                     ? await branch.DeleteRemoteBranchAsync(checkout, cleanup.Branch, cleanup.Base, head, token) : null;
                 log.CleanupCompleted(cleanup.CardId, cleanup.Branch, local, remote);
             }
-            using var ack = await PostAsync("cleanup", new RunnerCall(CompletedCleanup: cleanup.Id, CheckoutResult: result) { OldWork = oldWork }, token);
+            using var ack = await PostAsync("cleanup", new RunnerCall(CompletedCleanup: cleanup.Id) { OldWork = oldWork }, token);
             ack.EnsureSuccessStatusCode();
         }
         catch (Exception error) when (error is not OutOfMemoryException && !token.IsCancellationRequested)
         {
-            if (cleanup.SyncOwner != null) log.CheckoutSyncFailed(cleanup.CardId);
-            else log.CleanupFailed(cleanup.CardId, cleanup.Branch, error);
+            log.CleanupFailed(cleanup.CardId, cleanup.Branch, error);
         }
     }
 

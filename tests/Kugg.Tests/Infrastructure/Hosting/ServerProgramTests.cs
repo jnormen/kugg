@@ -225,7 +225,6 @@ public sealed class ServerProgramTests : IDisposable
             Assert.Equal(HttpStatusCode.Forbidden, await Send("api/runner/take", body: """{"home":"pc","owners":["Bob"]}""", access: runnerToken));
             Assert.Equal(HttpStatusCode.Forbidden, await Send("api/runner/take", body: """{"home":"pc","team":true}""", access: runnerToken));
             Assert.Equal(HttpStatusCode.Forbidden, await Send("api/runner/take", body: """{"home":"pc","repositories":["other"]}""", access: runnerToken));
-            Assert.Equal(HttpStatusCode.Forbidden, await Send("api/runner/cleanup", body: """{"home":"pc","checkoutOwners":{"project":"Bob"}}""", access: runnerToken));
             Assert.Equal(HttpStatusCode.OK, await Send("/"));
             Assert.Equal(HttpStatusCode.OK, await Send("api/instance", authority: host + ":443"));
             Assert.Equal(HttpStatusCode.BadRequest, await Send("api/boards", authority: "other.example"));

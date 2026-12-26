@@ -11,12 +11,6 @@ internal static partial class RunnerLog
     [LoggerMessage(EventId = 18, Level = LogLevel.Warning, Message = "{Card}: could not remove the local lease authorization file ({Reason}).")]
     public static partial void AuthorizationCleanupFailed(this ILogger logger, string card, string reason);
 
-    [LoggerMessage(EventId = 16, Level = LogLevel.Information, Message = "{Card}: {Result}")]
-    public static partial void CheckoutSynced(this ILogger logger, string card, string result);
-
-    [LoggerMessage(EventId = 17, Level = LogLevel.Warning, Message = "{Card}: personal checkout sync failed and will be retried.")]
-    public static partial void CheckoutSyncFailed(this ILogger logger, string card);
-
     [LoggerMessage(EventId = 15, Level = LogLevel.Warning, Message = "{Card}: recovery save failed. The last acknowledged point is unchanged ({Reason}).")]
     public static partial void RecoverySkipped(this ILogger logger, string card, string reason);
 

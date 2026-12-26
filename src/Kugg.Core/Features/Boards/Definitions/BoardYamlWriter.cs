@@ -16,7 +16,7 @@ internal static class BoardYamlWriter
 
     private static string ToYaml(object value) => Yaml.Serialize(value).ReplaceLineEndings("\n");
 
-    internal static string Board(BoardModel board, Func<BoardColumn, IEnumerable<string>> stepFiles) => ToYaml(BoardYaml(board, stepFiles));
+    internal static string Board(BoardModel board, Func<BoardColumn, IEnumerable<string>> stepFiles, List<string>? legacyEndings = null) => ToYaml(BoardYaml(board, stepFiles, legacyEndings));
     internal static string Column(BoardColumn column, IEnumerable<string> steps) => ToYaml(ColumnYaml(column, steps));
     internal static string Step(StepDefinition step) => ToYaml(StepYaml(step));
     internal static string CardType(CardTypeDefinition type) => ToYaml(CardTypeYaml(type));
@@ -43,9 +43,9 @@ internal static class BoardYamlWriter
         return map;
     }
 
-    private static OrderedDictionary<string, object> BoardYaml(BoardModel board, Func<BoardColumn, IEnumerable<string>> stepFiles) => Fields(
+    private static OrderedDictionary<string, object> BoardYaml(BoardModel board, Func<BoardColumn, IEnumerable<string>> stepFiles, List<string>? legacyEndings) => Fields(
         ("id", board.Id), ("name", board.Name), ("color", board.Color), ("start", board.Start),
-        ("successfulStates", board.SuccessfulStates), ("syncCheckoutOn", board.SyncCheckoutOn),
+        ("successfulStates", legacyEndings),
         ("maxVisits", board.MaxVisits == BoardDefinition.DefaultMaxVisits ? null : board.MaxVisits),
         ("maxCostUsd", board.MaxCostUsd), ("instructions", board.Instructions), ("resumeAfterQuestion", board.ResumeAfterQuestion), ("questionColumn", board.QuestionColumn),
         ("columns", board.Columns.Select(column => column.File is { } path ? Fields(("file", path)) : ColumnYaml(column, stepFiles(column))).ToList()));

@@ -24,9 +24,7 @@ internal static class RunnerAdvertisement
             var scoped = poll with
             {
                 Repositories = poll.Repositories?.Where(repos.Contains).ToArray(),
-                Owners = poll.Owners?.Where(owners.Contains).ToArray(),
-                CheckoutOwners = poll.CheckoutOwners?.Where(pair => repos.Contains(pair.Key) && owners.Contains(pair.Value))
-                    .ToDictionary()
+                Owners = poll.Owners?.Where(owners.Contains).ToArray()
             };
             var bytes = JsonSerializer.SerializeToUtf8Bytes(scoped, BoardJson.Options);
             request.Content?.Dispose();

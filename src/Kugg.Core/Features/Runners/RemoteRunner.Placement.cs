@@ -244,9 +244,9 @@ internal sealed partial class RemoteRunner
     }
 
     // One identity snapshot per poll. A checkout can change owner without changing its path.
-    private async Task<Dictionary<string, string>> OwnersAsync(IEnumerable<string> checkouts, CancellationToken token)
+    private async Task<string[]> OwnersAsync(IEnumerable<string> checkouts, CancellationToken token)
     {
-        Dictionary<string, string> owners = new();
+        HashSet<string> owners = new(StringComparer.Ordinal);
         var git = new GitCli(processes);
         foreach (var checkout in checkouts.Append(KuggHome.Directory).Distinct(StringComparer.Ordinal))
         {
@@ -254,13 +254,13 @@ internal sealed partial class RemoteRunner
             try
             {
                 var name = await git.RunAsync(checkout, "config user.name", token);
-                if (name.Succeeded && !string.IsNullOrWhiteSpace(name.Output)) owners.Add(checkout, name.Output.Trim());
+                if (name.Succeeded && !string.IsNullOrWhiteSpace(name.Output)) owners.Add(name.Output.Trim());
             }
             catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException)
             {
                 log.OwnerLookupFailed(checkout, error.Message);
             }
         }
-        return owners;
+        return [.. owners];
     }
 }

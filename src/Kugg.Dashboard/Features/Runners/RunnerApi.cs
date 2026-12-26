@@ -3,7 +3,6 @@ using System.Threading.RateLimiting;
 using Kugg.Dashboard.Features.Access;
 using Kugg.Dashboard.Infrastructure.Hosting;
 using Kugg.Features.Boards.Definitions;
-using Kugg.Features.Repositories;
 using Kugg.Features.Runners;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
@@ -72,7 +71,7 @@ internal sealed class RunnerApi(RunnerQueue queue)
             if (call.PollId != null) q.WakeIdlePoll(call);
             if (call.CompletedCleanup is { } id)
             {
-                await q.CompleteCleanupAsync(id, call.CheckoutResult, SharedIdentity.VerifiedHome(request.HttpContext, call), call.OldWork);
+                await q.CompleteCleanupAsync(id, SharedIdentity.VerifiedHome(request.HttpContext, call), call.OldWork);
                 return Json(new { Accepted = true });
             }
             return Json(call.AcceptCleanups ? q.TakeCleanups(call) : []);
@@ -171,7 +170,7 @@ internal sealed class RunnerApi(RunnerQueue queue)
             // Presence retains this call after the connection closes.
             call = bound = bound with
             {
-                State = null, Files = null, Results = null, Error = null, Recovery = null, CheckoutResult = null,
+                State = null, Files = null, Results = null, Error = null, Recovery = null,
                 RecoveryStatus = null, PublishedHead = null, LocalHead = null, OldWork = null, IgnoreFile = null, Assignment = null, LeaseId = null,
             };
         }

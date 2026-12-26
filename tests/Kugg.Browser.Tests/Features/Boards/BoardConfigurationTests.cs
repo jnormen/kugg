@@ -30,6 +30,8 @@ public sealed class BoardConfigurationTests(BrowserFixture browser, BoardConfigu
         var workspace = await server.Workspace;
         var key = NewBoard();
         var folder = await workspace.TransferBoardAsync(key, "done", "Accept the harvest?");
+        var manifest = Path.Combine(folder, "board.yaml");
+        File.AppendAllText(manifest, "\nsyncCheckoutOn: done\n");
         var step = Path.Combine(folder, "steps", "act.yaml");
         string[] policy = ["publication: origin", "exclusiveTarget: true", "retainBranch: false"];
         File.AppendAllLines(step, policy);
@@ -38,6 +40,11 @@ public sealed class BoardConfigurationTests(BrowserFixture browser, BoardConfigu
         var page = await context.NewPageAsync();
         await page.GotoAsync(workspace.Url + "/?board=" + Uri.EscapeDataString(board) + "#view-editor");
         var form = page.Locator("#be-form");
+        await Expect(form.GetByLabel("Name", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(form).Not.ToContainTextAsync("Sync personal checkout");
+        await Expect(form).Not.ToContainTextAsync("Additional successful states");
+        await form.GetByLabel("Name", new() { Exact = true }).FillAsync("Harvest");
+        await Expect(page.Locator("#be-status")).ToContainTextAsync("ready to publish");
         var select = page.Locator("#be-canvas [data-sel='step:act']").First;
         await select.ClickAsync();
         var name = form.GetByLabel("Name", new() { Exact = true }).First;
@@ -47,6 +54,7 @@ public sealed class BoardConfigurationTests(BrowserFixture browser, BoardConfigu
         await LiveChecks.ConfirmDialogAsync(page);
         await Expect(page.Locator("#be-status")).ToContainTextAsync("Published.");
         foreach (var line in policy) Assert.Contains(line, File.ReadAllText(step));
+        Assert.DoesNotContain("syncCheckoutOn", File.ReadAllText(manifest));
         await page.ReloadAsync();
         await select.ClickAsync();
         await Expect(name).ToHaveValueAsync("Gather fruit");

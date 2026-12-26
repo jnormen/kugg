@@ -653,6 +653,44 @@ public sealed class BoardDraftTests : IDisposable
     }
 
     [Fact]
+    public void PublishingAnOlderBoardPreservesItsRoutesAndColumns()
+    {
+        var sut = Template();
+        System.IO.File.AppendAllText(File("board.yaml"), "\nsuccessfulStates: [published]\n");
+        var column = File("columns/done.yaml");
+        var step = File("steps/merge.yaml");
+        System.IO.File.WriteAllText(column, System.IO.File.ReadAllText(column).Replace("[merged,", "[published, merged,"));
+        System.IO.File.WriteAllText(step, System.IO.File.ReadAllText(step).Replace("to: merged", "to: published"));
+        var opened = sut.Open();
+        var original = opened.Model.Steps.SelectMany(s => s.Step.Routes.Select(r => (s.Step.Id, r.Outcome, r.To))).ToList();
+        Assert.Contains(original, route => route.To == "published");
+
+        var saved = sut.Save(opened.Base, opened.Model with { Name = "Renamed" });
+        Assert.Null(saved.Problem);
+        sut.Publish(saved.Base);
+
+        var reopened = sut.Open();
+        Assert.Null(reopened.Problem);
+        Assert.Equal(original, reopened.Model.Steps.SelectMany(s => s.Step.Routes.Select(r => (s.Step.Id, r.Outcome, r.To))));
+        Assert.Contains(reopened.Model.Columns, c => c.States.Contains("published") && c.States.Contains("merged"));
+    }
+
+    [Fact]
+    public void BoardYamlCannotIntroduceAnUnknownEndState()
+    {
+        var sut = Template();
+        var opened = sut.Open();
+        var yaml = opened.Files.Single(file => file.Path == "./board.yaml").Text;
+
+        var refused = sut.SaveText(opened.Base, opened.Model, "./board.yaml", yaml + "\nsuccessfulStates: [published]\n");
+
+        Assert.NotNull(refused.Problem);
+        Assert.False(refused.Drafted);
+        Assert.False(sut.Open().Drafted);
+        Assert.DoesNotContain("successfulStates", System.Text.Json.JsonSerializer.Serialize(opened.Model, BoardDraft.Json));
+    }
+
+    [Fact]
     public void SaveText_TakesAStepFileIntoTheDraft_When_ItsYamlCanBeRead()
     {
         // Arrange

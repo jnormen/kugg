@@ -208,7 +208,7 @@ public sealed class Card
     // The runner owner can change on takeover. Keep human decisions independently of the rolling event log.
     public List<CardInteraction> Interactions { get; set; } = [];
 
-    /// <summary>The current owner for runner matching and checkout sync.</summary>
+    /// <summary>The current owner for runner matching.</summary>
     public string? StartedBy { get; set; }
 
     /// <summary>True for a card handed to the team's runners. Otherwise the card is its starter's own:
@@ -249,7 +249,6 @@ public sealed class Card
     public DateTimeOffset Updated { get; set; } = DateTimeOffset.Now;
     public DateTimeOffset? Ended { get; set; }
     public bool? Successful { get; set; }
-    public string? SyncCheckoutOn { get; set; }
     public bool CleanupPending { get; set; }
     public bool DiffUnavailable { get; set; }
 

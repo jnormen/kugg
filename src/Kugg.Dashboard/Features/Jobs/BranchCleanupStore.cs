@@ -23,7 +23,7 @@ internal sealed class BranchCleanupStore(string directory, TimeProvider clock)
     public bool Add(BranchCleanup cleanup)
     {
         Validate(cleanup);
-        if (_cleanups.Any(c => c.WorkspaceId == cleanup.WorkspaceId && c.CardId == cleanup.CardId && c.Branch == cleanup.Branch && c.SyncOwner == cleanup.SyncOwner
+        if (_cleanups.Any(c => c.WorkspaceId == cleanup.WorkspaceId && c.CardId == cleanup.CardId && c.Branch == cleanup.Branch
             && c.PendingAssignment == cleanup.PendingAssignment && c.RunnerId == cleanup.RunnerId && c.ThrowAway == cleanup.ThrowAway && c.CardDirectory == cleanup.CardDirectory && SameRepository(c.Repository, cleanup.Repository)))
             return false;
         Directory.CreateDirectory(directory);
@@ -51,9 +51,9 @@ internal sealed class BranchCleanupStore(string directory, TimeProvider clock)
         return matched;
     }
 
-    public BranchCleanup? Complete(Guid id, CheckoutResult? result, string? home = null)
+    public BranchCleanup? Complete(Guid id, string? home = null)
     {
-        if (_cleanups.Find(item => item.Id == id) is not { } item || (item.SyncOwner != null) != result.HasValue) return null;
+        if (_cleanups.Find(item => item.Id == id) is not { } item) return null;
         if (home != null && _recipients.GetValueOrDefault(id) != home)
             throw new LeaseLostException("Cleanup belongs to another runner.");
         File.Delete(CleanupPath(id));
@@ -68,8 +68,7 @@ internal sealed class BranchCleanupStore(string directory, TimeProvider clock)
     private bool IsAvailable(BranchCleanup item, RunnerCall runner) =>
         (item.RunnerId == null || item.RunnerId == RunnerQueue.Target(runner).Id) &&
         (item.PendingAssignment == null || runner.AcceptPendingCleanup) && runner.Allows(item.WorkspaceId) && _retryAfter.GetValueOrDefault(item.Id) <= clock.GetUtcNow()
-        && runner.Repositories?.Any(repo => SameRepository(repo, item.Repository)
-            && (item.SyncOwner == null || !runner.Team && runner.CheckoutOwners?.GetValueOrDefault(repo) == item.SyncOwner)) == true;
+        && runner.Repositories?.Any(repo => SameRepository(repo, item.Repository)) == true;
 
     private static bool SameRepository(string left, string right) =>
         string.Equals(RepoAddress.Normalize(left), RepoAddress.Normalize(right), StringComparison.OrdinalIgnoreCase);
@@ -92,6 +91,8 @@ internal sealed class BranchCleanupStore(string directory, TimeProvider clock)
             try
             {
                 using var stored = JsonDocument.Parse(File.ReadAllText(file));
+                // Pre-upgrade personal pulls shared this queue. Never replay one as a branch deletion.
+                if (stored.RootElement.TryGetProperty("syncOwner", out var owner) && owner.ValueKind != JsonValueKind.Null) continue;
                 var request = stored.RootElement.Deserialize<BranchCleanup>(BoardJson.Options);
                 if (request == null || Path.GetFileNameWithoutExtension(file) != request.Id.ToString("N"))
                     throw new InvalidDataException("Invalid cleanup identity.");

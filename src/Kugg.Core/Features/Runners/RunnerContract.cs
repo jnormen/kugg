@@ -2,7 +2,6 @@ using Kugg.Domain.Cards;
 using Kugg.Features.Agents;
 using Kugg.Features.Actions;
 using Kugg.Features.Harnesses;
-using Kugg.Features.Repositories;
 
 namespace Kugg.Features.Runners;
 
@@ -119,7 +118,6 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
     Card? State = null, IReadOnlyList<RunnerFile>? Files = null, string? Error = null, string? Home = null,
     IReadOnlyList<string>? Owners = null, bool Team = false, string? PublishedHead = null, bool CanPublish = false, bool RequiresPublication = true, Guid? CompletedCleanup = null, bool AcceptCleanups = false,
     string? RecoveryKeyId = null, RecoveryPacket? Recovery = null, string? RecoveryStatus = null, long RecoverySequence = 0,
-    IReadOnlyDictionary<string, string>? CheckoutOwners = null, CheckoutResult? CheckoutResult = null,
     int? ProtocolVersion = null, int? Capacity = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     bool SkillOpt = false,
@@ -192,8 +190,6 @@ internal sealed record BranchCleanup(string Repository, string Branch, string Ba
     public Guid Id { get; init; } = Guid.NewGuid();
     public string? WorkspaceId { get; init; }
 
-    // A separate personal update can wait for its owner independently of branch cleanup.
-    public string? SyncOwner { get; init; }
     public Guid? PendingAssignment { get; init; }
 
     /// <summary>The one computer this is for. Null for any runner with the repository.</summary>

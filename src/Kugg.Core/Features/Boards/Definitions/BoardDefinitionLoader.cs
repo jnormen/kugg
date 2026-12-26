@@ -91,15 +91,13 @@ internal sealed partial class BoardDefinition
             return definition;
         }
 
-        private readonly HashSet<string> _success = [];
-
         public BoardDefinition Load()
         {
-            var board = ReadBoard();
-            foreach (var state in board.SuccessfulStates)
-                Check(IsId(state) && (!States.Contains(state) || Succeeded(state)) && _success.Add(state),
-                    $"Invalid or duplicate successful state '{state}'.");
-            foreach (var column in board.Columns) ReadColumn(column);
+            var manifest = Read<Manifest>("./board.yaml");
+            var board = ReadBoard(manifest);
+            var legacy = manifest.LegacyEndings.ToHashSet(StringComparer.Ordinal);
+            Check(legacy.Count == manifest.LegacyEndings.Count, "Duplicate legacy destination.");
+            foreach (var column in board.Columns) ReadColumn(column, legacy);
             // Resolve only in this loaded version. Drafts and snapshots keep the original YAML.
             var next = "done";
             foreach (var id in board.Columns.SelectMany(c => c.Steps).Reverse())
@@ -109,12 +107,10 @@ internal sealed partial class BoardDefinition
                 next = id;
             }
             var outputs = CheckResults();
-            foreach (var state in _success)
-                Check(_declaredStates.Contains(state) && !_steps.ContainsKey(state),
-                    $"Successful state '{state}' must be in a state column and cannot also be a step.");
-            if (board.SyncCheckoutOn is { } sync && sync != "none")
-                Check(_declaredStates.Contains(sync) && (_success.Contains(sync) || Succeeded(sync)),
-                    $"Unknown successful state '{sync}' for syncCheckoutOn.");
+            foreach (var state in legacy)
+                Check(IsId(state) && (!States.Contains(state) || Succeeded(state)) &&
+                    _declaredStates.Contains(state) && !_steps.ContainsKey(state),
+                    $"Invalid legacy destination '{state}'.");
             CheckTriggers(board);
             Check(_steps.ContainsKey(board.Start), $"Unknown start '{board.Start}'.");
             foreach (var target in _steps.Values.Select(s => s.ResumeAfterQuestion).Append(board.ResumeAfterQuestion))
@@ -123,12 +119,11 @@ internal sealed partial class BoardDefinition
                 Check(board.Columns.Any(c => c.Name == column), $"Unknown column '{column}' for questionColumn.");
             CheckDestinations();
             CheckDisabledSteps();
-            return new BoardDefinition { Folder = folder, Board = board, Steps = _steps, Outputs = outputs, ReadSource = read, _resolveSkill = resolveSkill };
+            return new BoardDefinition { Folder = folder, Board = board, LegacyEndings = legacy, Steps = _steps, Outputs = outputs, ReadSource = read, _resolveSkill = resolveSkill };
         }
 
-        private BoardLayout ReadBoard()
+        private BoardLayout ReadBoard(Manifest board)
         {
-            var board = Read<Manifest>("./board.yaml");
             Check(IsId(board.Id) && !string.IsNullOrWhiteSpace(board.Name), "Invalid board id or name.");
             Check(board.MaxVisits > 0, "maxVisits must be positive.");
             Check(board.MaxCostUsd is null or > 0, "maxCostUsd must be positive.");
@@ -139,10 +134,10 @@ internal sealed partial class BoardDefinition
             }
             var columns = ReadColumns(board, file => ColumnDefinition(folder, file, read(file)));
             Check(board.Color == null || ColorValue.IsMatch(board.Color), "Invalid color on the board. Use a hex color or var(--theme-color).");
-            return new(board.Id, board.Name, board.Start, columns, board.MaxVisits, board.MaxCostUsd, board.Instructions, board.ResumeAfterQuestion, board.QuestionColumn) { Color = board.Color, SuccessfulStates = board.SuccessfulStates, SyncCheckoutOn = board.SyncCheckoutOn };
+            return new(board.Id, board.Name, board.Start, columns, board.MaxVisits, board.MaxCostUsd, board.Instructions, board.ResumeAfterQuestion, board.QuestionColumn) { Color = board.Color };
         }
 
-        private void ReadColumn(BoardColumn column)
+        private void ReadColumn(BoardColumn column, IReadOnlySet<string> legacy)
         {
             if (column is null) throw new InvalidDataException($"{folder}: Empty column in board.yaml.");
             Check(column.Color == null || ColorValue.IsMatch(column.Color),
@@ -154,7 +149,7 @@ internal sealed partial class BoardDefinition
             Check((column.Steps.Count > 0) != (column.States.Count > 0), $"{column.Name} requires steps or states.");
             foreach (var state in column.States)
             {
-                Check(States.Contains(state) || _success.Contains(state), $"Invalid state '{state}'.");
+                Check(States.Contains(state) || legacy.Contains(state), $"Invalid state '{state}'.");
                 Check(_declaredStates.Add(state), $"Duplicate state '{state}'.");
             }
             if (column.Instructions is { } shared)

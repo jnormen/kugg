@@ -99,11 +99,7 @@ public sealed class RunnerAdvertisementTests : CliTestHome
             await runner.RunOnceAsync(0, token);
             Assert.Equal(2, sent.Count);
             Assert.Equal([owner], sent[0].Owners!);
-            Assert.All(sent, call =>
-            {
-                Assert.Equal([identity], call.Repositories!);
-                Assert.Equal(new KeyValuePair<string, string>(identity, owner), Assert.Single(call.CheckoutOwners!));
-            });
+            Assert.All(sent, call => Assert.Equal([identity], call.Repositories!));
         }
         File.WriteAllText(path, "opaque");
         sent.Clear();
@@ -117,7 +113,7 @@ public sealed class RunnerAdvertisementTests : CliTestHome
     }
 
     [Fact]
-    public async Task ChangedGitOwnerReplacesThePreviousIdentityOnBothRequests()
+    public async Task ChangedGitOwnerReplacesThePreviousIdentityOnTheNextPoll()
     {
         using var sample = await SampleRepository.CreateAsync(("fold", "done"));
         var token = TestContext.Current.CancellationToken;
@@ -133,8 +129,6 @@ public sealed class RunnerAdvertisementTests : CliTestHome
             await runner.RunOnceAsync(0, token);
             Assert.Equal(2, sent.Count);
             Assert.Contains(owner, sent[0].Owners!);
-            var identity = WorkspaceRepo.At(sample.Repo).Identity;
-            Assert.All(sent, call => Assert.Equal(owner, call.CheckoutOwners![identity]));
         }
         Assert.DoesNotContain("owner-first", sent[0].Owners!);
     }

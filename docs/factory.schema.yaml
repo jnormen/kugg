@@ -19,9 +19,7 @@
 # Separate documents with --- or place them in sibling YAML files. Board columns and column
 # steps reference resource IDs. See workspace.md for a complete Workspace example.
 # Board spec keys:
-#   id, name, start, color, successfulStates, syncCheckoutOn,
-#   successfulStates: [published] adds successful outcomes listed in a column’s states.
-#   syncCheckoutOn: published selects one successful state, none disables sync. Omit to use config.md.
+#   id, name, start, color,
 #   maxVisits, maxCostUsd, instructions, columns.
 #   Omit maxCostUsd to run without a cost limit. With a positive limit, a card
 #   pauses before the next step when the limit is reached or a run omits its cost.

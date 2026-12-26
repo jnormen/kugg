@@ -130,18 +130,11 @@ The board defines its own card types. Use the exact CardType ID in the request
 prefix or the agent's `.type` file. The card keeps the definition from its saved
 board version when work resumes.
 
-Add successful terminal states in the Board spec with `successfulStates: [published]`.
-Include each in a column's `states` and route to it like any other terminal state.
-In the board editor use **Additional successful states** and then select the state in its column.
-Set `syncCheckoutOn: published` to request a personal checkout update on that result,
-or `syncCheckoutOn: none` to disable it. The saved Board setting takes precedence over
-`config.md`. Existing boards keep the previous default of `merged`.
-Both `done` and `merged` remain successful terminal states. The name alone proves
+Use `done` or `merged` for a successful route. You can name the column that shows
+the result, for example **Published**. The name alone proves
 nothing about Git. For a local checkout without a remote, Kugg records a merge
 for the diff only when the base tip is a two-parent merge whose second parent
-matches the card branch tip. The separate `syncCheckoutOn` setting controls
-personal checkout updates. The decision uses the saved card when it reaches the
-configured successful state, even after an owner reply or a final step without Git.
+matches the card branch tip.
 
 A step with `exclusiveTarget: true` shares a queue with other opted-in steps for
 the same repository and base branch on one Kugg server, across boards and runners.
@@ -2186,7 +2179,7 @@ A verified conflict releases the queue. **Update card branch** can combine indep
 
 ### Change what approve means
 
-The shipped merge skill reports the PR URL and resulting commit once the provider confirms the merge. Its route ends the card in `merged`. The board’s `syncCheckoutOn` setting then requests an automatic `git pull --rebase --ff-only` on the starter’s personal runner. Approving a change or waiting for the provider leaves the checkout alone. A fully remote run can finish while the personal runner is offline. Check the card events for the separate [checkout update and reasons it may be skipped](runners.md#automatic-personal-checkout-updates).
+The shipped merge skill reports the PR URL and resulting commit once the provider confirms the merge. Its route ends the card in `merged`. Pull changes into your own checkout when you are ready. The [runner](runners.md#code-handoff-and-cleanup) fetches the target from `origin` for the next new job.
 
 * **Change when the approver asks you.** The [Approval guide](../src/Kugg.Core/Boards/Skills/workflow/pr-approve/GUIDE.md) distinguishes low, medium, high and critical impact. High and critical changes require independent verification and a negative control. Critical changes such as VAT rounding or payment retries always require human approval. When only the risk calls for a person, the job asks you, and your yes covers that commit. A review that the repository or your reviewer list requires is still needed on the PR. The skill also asks about high-risk local changes and unresolved business decisions. Trusted project guidelines can add critical operations. Edit `workflow/pr-approve` in a local workspace to change its decision criteria.
 * **Approve every merge yourself.** Put an approval on the `APPROVED` route of the `approve` Step document. The card then waits for you between the approver and the merge, and shows the approver's report as the question.
@@ -2228,7 +2221,6 @@ Agents discover build and test commands in the repository selected for the card.
 | `## Settings` → `stallWarningSeconds` | Default `300`. Seconds without agent output before the dashboard warns. |
 | `## Settings` → `stallTimeoutMinutes` | Default `20`. Minutes without agent output before the runner stops the stalled call. |
 | `## Settings` → `repeatLimit` | Default `12`. Identical calls in a row before the runner stops an agent as going in circles. `0` turns the check off. |
-| `## Settings` → `syncCheckoutOn` | Default `merged`, including existing boards. Set the exact terminal state that represents completed delivery on this board, or `none` to disable. Requires a repository, base, card branch and personal owner on the completed card. The last step can run without Git. Failed, rejected and cancelled cards never request a pull. |
 
 ## Try a board change
 

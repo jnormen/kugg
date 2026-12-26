@@ -4,7 +4,7 @@ namespace Kugg.Features.Boards.Definitions;
 
 /// <summary>Stable defaults for boards and saved versions predating explicit settings.
 /// Independent of the installed templates, which users can replace.</summary>
-internal sealed record BoardCompatibility(string[] SuccessfulStates, string SyncCheckoutOn,
+internal sealed record BoardCompatibility(string[] SuccessfulStates,
     Dictionary<string, string[]> CardTypeAliases)
 {
     internal static BoardCompatibility Defaults { get; } = Load();

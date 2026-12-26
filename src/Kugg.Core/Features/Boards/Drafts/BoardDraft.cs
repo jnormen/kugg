@@ -20,7 +20,7 @@ namespace Kugg.Features.Boards.Drafts;
 internal sealed record BoardModel(string Id, string Name, string Start, int MaxVisits, decimal? MaxCostUsd,
     List<BoardColumn> Columns, List<BoardStep> Steps, Dictionary<string, string> Texts, string? Instructions = null,
     Dictionary<string, CardTypeDefinition>? CardTypes = null, string? ResumeAfterQuestion = null, string? QuestionColumn = null, string? Color = null,
-    List<string>? RemovedInstructions = null, List<string>? SuccessfulStates = null, string? SyncCheckoutOn = null);
+    List<string>? RemovedInstructions = null);
 
 /// <summary>A step and the board-relative file it lives in. A new step has no file yet.</summary>
 internal sealed record BoardStep(string? File, StepDefinition Step);
@@ -76,7 +76,7 @@ internal sealed class BoardDraft(string repo, string key)
 
     /// <summary>The board as it is in the folder. Each file is also rendered the way the editor would
     /// write it, so a file the draft leaves as it was is recognised and keeps its own text.</summary>
-    private sealed record Live(BoardModel Model, string Board, Dictionary<string, string> Columns, Dictionary<string, string> Steps, Dictionary<string, string> Originals);
+    private sealed record Live(BoardModel Model, string Board, Dictionary<string, string> Columns, Dictionary<string, string> Steps, Dictionary<string, string> Originals, List<string> LegacyEndings);
 
     private string Folder => BoardFolders.DirectoryFor(repo, key);
     private string DraftPath => Path.Combine(BoardFolders.StateFolder(repo, key), "board-draft.json");
@@ -136,7 +136,13 @@ internal sealed class BoardDraft(string repo, string key)
     private BoardModel WithText(BoardModel model, string path, string text, Live live)
     {
         var files = StepFiles(model, live);
-        if (path == "./board.yaml") return WithBoard(model, BoardDefinition.Parse<BoardDefinition.Manifest>(Folder, path, text), files);
+        if (path == "./board.yaml")
+        {
+            var manifest = BoardDefinition.Parse<BoardDefinition.Manifest>(Folder, path, text);
+            if (manifest.LegacyEndings.Except(live.LegacyEndings).Any())
+                throw new InvalidDataException("Use done or merged as the destination of a successful route.");
+            return WithBoard(model, manifest, files);
+        }
         if (model.Columns.FindIndex(c => c.File == path) is var index and >= 0) return WithColumnText(model, index, path, text, files);
         var types = model.CardTypes ?? live.Model.CardTypes!;
         var typeId = Path.GetFileNameWithoutExtension(path);
@@ -175,7 +181,7 @@ internal sealed class BoardDraft(string repo, string key)
         var columns = BoardDefinition.ReadColumns(manifest, path => model.Columns.FirstOrDefault(c => c.File == path)
             ?? throw new InvalidDataException($"Unknown column file '{path}'. Add the column in the Board view."));
         foreach (var column in columns.Where(c => c.File == null)) ColumnStepIds(column, files);
-        return model with { Id = manifest.Id, Name = manifest.Name, Start = manifest.Start, MaxVisits = manifest.MaxVisits, MaxCostUsd = manifest.MaxCostUsd, Instructions = manifest.Instructions, ResumeAfterQuestion = manifest.ResumeAfterQuestion, QuestionColumn = manifest.QuestionColumn, Color = manifest.Color, SuccessfulStates = manifest.SuccessfulStates, SyncCheckoutOn = manifest.SyncCheckoutOn, Columns = columns };
+        return model with { Id = manifest.Id, Name = manifest.Name, Start = manifest.Start, MaxVisits = manifest.MaxVisits, MaxCostUsd = manifest.MaxCostUsd, Instructions = manifest.Instructions, ResumeAfterQuestion = manifest.ResumeAfterQuestion, QuestionColumn = manifest.QuestionColumn, Color = manifest.Color, Columns = columns };
     }
 
     private static void ColumnStepIds(BoardColumn column, Dictionary<string, string> files)
@@ -412,7 +418,9 @@ internal sealed class BoardDraft(string repo, string key)
         files ??= StepFiles(model, live);
         RenderSteps(model, live, files, changes);
         RenderColumns(model, live, files, changes);
-        var board = BoardYamlWriter.Board(model, column => StepPaths(column, files));
+        // Only carry forward names from the published board, never from an editor request.
+        var retained = live.LegacyEndings.Intersect(model.Columns.SelectMany(column => column.States)).ToList();
+        var board = BoardYamlWriter.Board(model, column => StepPaths(column, files), retained);
         if (board != live.Board) changes["./board.yaml"] = board;
         RenderCardTypes(model, live, changes);
         foreach (var path in model.RemovedInstructions ?? [])
@@ -547,9 +555,9 @@ internal sealed class BoardDraft(string repo, string key)
         var types = CardTypeDefinition.Files(folder).ToDictionary(path => Path.GetFileNameWithoutExtension(path),
             path => BoardDefinition.Parse<CardTypeDefinition>(folder, path, Text(path)), StringComparer.Ordinal);
         var model = new BoardModel(manifest.Id, manifest.Name, manifest.Start, manifest.MaxVisits, manifest.MaxCostUsd, columns, steps,
-            TaskTexts(folder, steps, columns, manifest.Instructions), manifest.Instructions, types, manifest.ResumeAfterQuestion, manifest.QuestionColumn, manifest.Color, SuccessfulStates: manifest.SuccessfulStates, SyncCheckoutOn: manifest.SyncCheckoutOn);
+            TaskTexts(folder, steps, columns, manifest.Instructions), manifest.Instructions, types, manifest.ResumeAfterQuestion, manifest.QuestionColumn, manifest.Color);
         var paths = steps.DistinctBy(s => s.Step.Id).ToDictionary(s => s.Step.Id, s => s.File ?? "", StringComparer.Ordinal);
-        return new(model, BoardYamlWriter.Board(model, column => column.Steps.Select(id => paths[id])), columnYaml, stepYaml, originals);
+        return new(model, BoardYamlWriter.Board(model, column => column.Steps.Select(id => paths[id]), manifest.LegacyEndings), columnYaml, stepYaml, originals, manifest.LegacyEndings);
     }
 
     /// <summary>The task files the board's members point at that the editor may change: plain text in

@@ -52,36 +52,6 @@ internal sealed class CardWorktrees(BoardRuntime workspace, GitCli git)
         });
     }
 
-    internal async Task<Card> SyncCheckoutAsync(Card job, string configPath, IStepExecutor? executor)
-    {
-        if (job.Ended == null || string.IsNullOrEmpty(job.Repo) || string.IsNullOrEmpty(job.Base)
-            || string.IsNullOrEmpty(job.Branch) || !(job.Successful ?? BoardDefinition.Succeeded(job.Stage))) return job;
-        Card Note(string message) => workspace.Board.UpdateJob(job.Id, card => card.Log(message));
-        try
-        {
-            if ((job.SyncCheckoutOn ?? RepoConfig.Load(configPath).SyncCheckoutOn) != job.Stage || job.SyncCheckoutOn == "none") return job;
-            if (string.IsNullOrWhiteSpace(job.StartedBy))
-                return Note("Checkout sync skipped: no personal Git owner on this card.");
-            var request = new BranchCleanup(job.Repo, job.Branch, job.Base, job.Id, null)
-                { WorkspaceId = workspace.WorkspaceId, SyncOwner = job.StartedBy, CardDirectory = workspace.StateDirectory };
-            if (executor != null)
-            {
-                job = Note($"Checkout sync requested for {job.Base} on the starter's personal runner.");
-                executor.RequestCleanup(request);
-                foreach (var other in job.OtherRepositories?.Where(other => other.Base.Length > 0) ?? [])
-                    executor.RequestCleanup(request with { Id = Guid.NewGuid(), Repository = other.Repo, Base = other.Base });
-                return job;
-            }
-            if (RepoAddress.Of(workspace.Root) == null) return job;
-            using var timeout = new CancellationTokenSource(CheckoutSync.Timeout);
-            return Note((await CheckoutSync.RunAsync(git, workspace.Root, request, timeout.Token)).Message());
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            return Note("Checkout sync failed. Check your personal runner and Git connection.");
-        }
-    }
-
     private bool HasGitRepository()
     {
         var gitMarker = Path.Combine(workspace.Root, ".git");

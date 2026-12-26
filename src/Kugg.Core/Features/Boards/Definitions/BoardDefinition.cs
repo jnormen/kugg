@@ -16,8 +16,6 @@ internal sealed record BoardLayout(string Id, string Name, string Start, IReadOn
 {
     /// <summary>The board's own colour: what its row is tinted with when several boards are shown together.</summary>
     public string? Color { get; init; }
-    public List<string> SuccessfulStates { get; init; } = [];
-    public string? SyncCheckoutOn { get; init; }
 }
 
 public sealed class BoardColumn
@@ -326,8 +324,11 @@ internal sealed partial class BoardDefinition
     /// <summary><c>board.yaml</c> as it is written: its columns name the files of their steps.</summary>
     internal sealed class Manifest
     {
-        public List<string> SuccessfulStates { get; set; } = [];
-        public string? SyncCheckoutOn { get; set; }
+        // Old routes and cards refer to these names. Keep them only when reading a saved board.
+        [YamlMember(Alias = "successfulStates")]
+        public List<string> LegacyEndings { get; set; } = [];
+        // Accept old board snapshots without exposing or persisting their retired setting.
+        public string? SyncCheckoutOn { set { } }
         public string? QuestionColumn { get; set; }
         public string? ResumeAfterQuestion { get; set; }
         public string Id { get; set; } = "";
@@ -355,6 +356,10 @@ internal sealed partial class BoardDefinition
     internal static bool IsQuestionReport(string outcome) => outcome is Ask or ExplicitAsk;
     internal static string OwnerQuestion(IEnumerable<string> outcomes) =>
         outcomes.Contains(Ask, StringComparer.OrdinalIgnoreCase) ? ExplicitAsk : Ask;
+
+    // A saved route must still end in its original column, even after an approval or restart.
+    private IReadOnlySet<string>? LegacyEndings { get; init; }
+    internal bool EndsSuccessfully(string stage) => Succeeded(stage) || LegacyEndings?.Contains(stage) == true;
 
     // A successful terminal state says nothing about repository changes.
     internal static bool Succeeded(string stage) => BoardCompatibility.Defaults.SuccessfulStates.Contains(stage);

@@ -1,5 +1,3 @@
-using Kugg.Features.Boards.Definitions;
-
 namespace Kugg.Features.Repositories;
 
 /// <summary>
@@ -17,7 +15,6 @@ public sealed record RepoConfig
         - stallTimeoutMinutes: {DefaultStallTimeoutMinutes}
         - repeatLimit: {DefaultRepeatLimit}
         - agentTools: all
-        - syncCheckoutOn: {DefaultSyncCheckoutOn}
 
         ## Out of scope
         List what this board must never build, one bullet each. Intake turns down a request that is on the list.
@@ -35,10 +32,6 @@ public sealed record RepoConfig
     /// <summary>Identical calls in a row before an agent is stopped as going in circles. High enough
     /// for an agent that polls a slow command; an agent that is stuck passes it within minutes.</summary>
     public const int DefaultRepeatLimit = 12;
-
-    /// <summary>Terminal state that requests a personal checkout update. Use none to opt out.</summary>
-    public static string DefaultSyncCheckoutOn => BoardCompatibility.Defaults.SyncCheckoutOn;
-    public string? SyncCheckoutOn { get; init; } = DefaultSyncCheckoutOn;
 
     /// <summary>The items under <c>## Test commands</c>.</summary>
     public required IReadOnlyList<string> TestCommands { get; init; }
@@ -73,12 +66,6 @@ public sealed record RepoConfig
             TestCommands = ReadList(markdown, "Test commands"),
             ProtectedPaths = ReadList(markdown, "Protected paths"),
             Solutions = ReadList(markdown, "Solutions"),
-            SyncCheckoutOn = ReadSetting(markdown, "syncCheckoutOn") switch
-            {
-                null => DefaultSyncCheckoutOn,
-                "" or "none" => null,
-                var state => state,
-            },
             StallTimeout = TimeSpan.FromMinutes(Number("stallTimeoutMinutes") is int minutes and > 0 ? minutes : DefaultStallTimeoutMinutes),
             StallWarningSeconds = Number("stallWarningSeconds") is int seconds and > 0 ? seconds : DefaultStallWarningSeconds,
             RepeatLimit = Number("repeatLimit") is int limit and >= 0 ? limit : DefaultRepeatLimit,

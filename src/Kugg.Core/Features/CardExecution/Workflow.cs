@@ -166,8 +166,7 @@ internal static class Workflow
         if (entering == null)
         {
             job.Ended = DateTimeOffset.Now;
-            job.Successful = definition.Board.SuccessfulStates.Contains(next) || BoardDefinition.Succeeded(next);
-            job.SyncCheckoutOn = definition.Board.SyncCheckoutOn;
+            job.Successful = definition.EndsSuccessfully(next);
             job.CleanupPending = !string.IsNullOrEmpty(job.Branch);
         }
         job.Log(new JobEvent(DateTimeOffset.Now, $"Entered {next}", Workspace: board, StepId: next, Delayed: progress.NotBefore != null));

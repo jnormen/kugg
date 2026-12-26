@@ -283,30 +283,12 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
         lock (_cleanupGate) return _cleanups.TakeFor(runner);
     }
 
-    public async ValueTask CompleteCleanupAsync(Guid id, CheckoutResult? result = null, string? home = null, string? oldWork = null)
+    public async ValueTask CompleteCleanupAsync(Guid id, string? home = null, string? oldWork = null)
     {
         BranchCleanup? item;
-        lock (_cleanupGate) item = _cleanups.Complete(id, result, home);
+        lock (_cleanupGate) item = _cleanups.Complete(id, home);
         if (item is { RunnerId: { } computer, CardDirectory: { } directory })
-        {
             await RecordCleanupAsync(directory, item, computer, oldWork);
-            return;
-        }
-        if (item?.CardDirectory is not { } folder || result == null) return;
-        var board = new BoardStore(folder);
-        bool Matches(Card card) => card.Id == item.CardId && card.Ended != null && (card.Repo == item.Repository || card.OtherRepositories?.Any(other => other.Repo == item.Repository) == true) &&
-            card.Branch == item.Branch && card.StartedBy == item.SyncOwner;
-        if (!(await board.ReadAsync(CancellationToken.None)).Jobs.Exists(Matches)) return;
-        // The cleanup is already acknowledged. Finish its audit entry even if
-        // the HTTP client disconnects, rechecking ownership inside the lock.
-        await board.UpdateAsync(state =>
-        {
-            if (state.Jobs.Find(Matches) is { } job)
-            {
-                job.Log(result.Value.Message());
-                job.Updated = DateTimeOffset.Now;
-            }
-        }, CancellationToken.None);
     }
 
     private static async Task RecordCleanupAsync(string directory, BranchCleanup item, string computer, string? oldWork)

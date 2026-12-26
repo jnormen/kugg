@@ -190,7 +190,6 @@ internal static class SharedIdentity
         if (!team && owners.Length == 0) return false;
         if ((call.Owners ?? []).Any(name => !owners.Contains(name))) return false;
         if ((call.Repositories ?? []).Any(repo => !repos.Contains(repo))) return false;
-        if (call.CheckoutOwners?.Any(pair => !owners.Contains(pair.Value) || !repos.Contains(pair.Key)) == true) return false;
 
         // A caller can distinguish its own machines, but cannot address another subject's grant
         // or impersonate the server's local filesystem. Reports omit take-only fields.

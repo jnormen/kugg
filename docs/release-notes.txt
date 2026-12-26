@@ -1,0 +1,2 @@
+[improved] After a hosted merge, you choose when to pull. New jobs still start from the latest target on origin.
+[improved] Board settings no longer ask for custom success IDs. Existing route destinations still work.

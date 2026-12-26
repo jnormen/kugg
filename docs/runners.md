@@ -252,20 +252,13 @@ For a queued Git step with `origin`, the runner fetches the target. A fresh card
 
 [Drafts from a previous step](workspace.md#from-a-draft-to-a-pull-request) travel as card files within the normal transfer limits. A Git step receives the draft directory separately from its worktree. Only reviewed and committed changes belong on the card branch. The Pull request skill inspects the runner’s fetched target and verifies both remote tips before a hosted write.
 
-## Automatic personal checkout updates
-
-After a hosted merge, look in the card events for **Checkout sync requested**. The card is already complete. On its next idle poll your personal runner tries to update the registered checkout. An updated, already current or skipped result appears in the events and the runner log. A direct local run without a server checks its own checkout.
-
-1. The board requests this when a card ends in the state selected by `syncCheckoutOn` in its Board YAML or, when omitted, under `## Settings` in `config.md`. Use `none` to disable it. The default is `merged`. Set `- syncCheckoutOn: none` for a fully remote board. An owner reply that reaches this state can trigger the update, as can a final step without Git. The card must have a repository, base, branch and personal owner. Only choose a state reached after confirmed delivery.
-2. The server saves a separate request across restarts. A personal runner must advertise the card’s repository and the starter’s `git config user.name` for that checkout. The first matching runner takes it. Git names are a routing hint and can match on several computers. Team runners, older runners and other users can still clean up branches. They cannot take personal updates. A card without a starter skips the update.
-3. The runner verifies the owner, origin, checked-out target branch and upstream. For example, `main` must track `origin/main`. It skips tracked changes and ongoing Git operations. Unrelated untracked files can stay. Git refuses a pull that would overwrite a non-ignored untracked file. To opt out on one computer, run `git config --local kugg.syncCheckout false` in that checkout. Undo with `git config --local --unset kugg.syncCheckout`.
-4. The runner runs `git pull --rebase --ff-only --no-autostash --no-recurse-submodules`. A fast-forward updates files without rewriting local commits. Diverged branches require your decision. The runner verifies that the local branch contains the fetched upstream tip. The target may already include newer work.
-
-The runner acknowledges a completed or skipped request through the cleanup endpoint. A lost response or temporary pull failure allows redelivery. A skipped request ends there. Resolve the cause and update manually if needed. Upgrade both the server and personal runner for new deliveries. Cards completed before the upgrade have no pending update.
-
 ## Code handoff and cleanup
 
-For steps using a Git repository, the runner fetches the
+After a hosted merge, pull changes into your personal checkout when you are ready.
+A new job fetches the target branch from `origin` in the runner’s repository and starts
+from that commit even if your local branch is behind.
+
+When resuming published work, the runner fetches the
 card branch from `origin` and verifies the commit accepted by the server. Read-only steps that add
 no commits do not push a branch to `origin`. When a step commits changes, publication requires a
 clean worktree. The runner stages the commit on a temporary

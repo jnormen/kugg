@@ -258,9 +258,7 @@ public sealed partial class CardRunner
                 turn.Dispose();
         }
         if (job.Ended == null) return job;
-        job = await _worktrees.ReleaseAsync(job, Executor != null, Executor);
-        // An answer may finish the card without executing another step.
-        return await _worktrees.SyncCheckoutAsync(job, _configPath, Executor);
+        return await _worktrees.ReleaseAsync(job, Executor != null, Executor);
     }
 
     private (Card Job, BoardDefinition Definition, string Board) TransferBoard(

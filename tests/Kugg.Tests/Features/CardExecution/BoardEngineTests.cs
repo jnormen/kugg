@@ -810,24 +810,10 @@ public sealed class BoardEngineTests : IDisposable
         Assert.False(Directory.Exists(tree));
     }
 
-    [Fact]
-    public async Task CustomSuccessStateCanFinishAndSkipCheckoutSync()
-    {
-        var (runner, store) = await InterruptedShipmentAsync("published", custom: true);
-        var visit = Directory.CreateDirectory(Path.Combine(store.JobDirectory(CardId), "visit-1")).FullName;
-        File.WriteAllText(Path.Combine(visit, "courier.receipt.json"), """{"Id":"courier","Outcome":"SENT","Text":"Confirmed."}""");
-        var result = await Run(runner);
-        Assert.Equal("published", result.Stage);
-        Assert.NotNull(result.Ended);
-        Assert.True(result.Successful);
-        Assert.Equal("none", result.SyncCheckoutOn);
-        Assert.DoesNotContain(result.Events, e => e.Text.StartsWith("Checkout sync"));
-    }
-
     private const string CardId = "001-card";
 
     /// <summary>A snapshot with one member whose receipt survived a restart.</summary>
-    private async Task<(CardRunner Runner, BoardRuntime Store)> InterruptedShipmentAsync(string terminal = "done", string? syncOn = null, bool custom = false)
+    private async Task<(CardRunner Runner, BoardRuntime Store)> InterruptedShipmentAsync()
     {
         var repo = Directory.CreateDirectory(Path.Combine(_folder, "repo")).FullName;
         var git = new GitCli(new ProcessRunner());
@@ -835,9 +821,7 @@ public sealed class BoardEngineTests : IDisposable
             Assert.True((await git.RunAsync(repo, arguments, TestContext.Current.CancellationToken)).Succeeded, arguments);
         var workspace = TestWorkspace.Join(repo);
         var folder = TestWorkspace.CreateEmptyBoard(repo, workspace, "sample");
-        if (syncOn != null)
-            File.WriteAllText(Path.Combine(folder, "config.md"), $"## Settings\n- syncCheckoutOn: {syncOn}\n");
-        File.WriteAllText(Path.Combine(folder, "board.yaml"), $$"""
+        File.WriteAllText(Path.Combine(folder, "board.yaml"), """
             id: sample
             name: Parcels
             start: shipment
@@ -847,9 +831,9 @@ public sealed class BoardEngineTests : IDisposable
               - name: Waiting
                 states: [needs-human, failed, stopped]
               - name: Delivered
-                states: [{{terminal}}]
+                states: [done]
             """);
-        File.WriteAllText(Path.Combine(folder, "steps", "shipment.yaml"), $$"""
+        File.WriteAllText(Path.Combine(folder, "steps", "shipment.yaml"), """
             id: shipment
             name: Dispatch
             agents:
@@ -859,13 +843,12 @@ public sealed class BoardEngineTests : IDisposable
               - outcome: SENT
                 when: The parcel arrived.
                 measurement: { result: neutral, delivery: delivered }
-                to: {{terminal}}
+                to: done
               - outcome: HOLD
                 when: Address unknown.
                 to: shipment
                 approval: { mode: always }
             """);
-        if (custom) File.AppendAllText(Path.Combine(folder, "board.yaml"), "\nsuccessfulStates: [published]\nsyncCheckoutOn: none\n");
         var store = new BoardRuntime(repo, Path.Combine(_folder, "state"), Path.Combine(_folder, "config.md"));
         var version = BoardVersions.Save(repo, "sample");
         Directory.CreateDirectory(store.JobDirectory(CardId));
@@ -917,39 +900,6 @@ public sealed class BoardEngineTests : IDisposable
 
         Assert.Equal(mergedCard ? head : null, released.MergeCommit);
         Assert.False(Directory.Exists(tree));
-    }
-
-    [Theory]
-    [InlineData("merged", null, true)]
-    [InlineData("done", null, false)]
-    [InlineData("done", "done", true)]
-    public async Task RecoveredDeliveryReceiptSyncsPersonalTargetOnlyAtConfiguredTerminalState(
-        string terminal, string? syncOn, bool sync)
-    {
-        var (runner, store) = await InterruptedShipmentAsync(terminal, syncOn);
-        var token = TestContext.Current.CancellationToken;
-        var git = new GitCli(new ProcessRunner());
-        foreach (var command in new[] { "clone --bare . .git/origin.git", "remote add origin .git/origin.git",
-            "fetch origin", "branch --set-upstream-to origin/main", "switch -c incoming", "commit --allow-empty -m delivered",
-            "push origin HEAD:main", "switch main" })
-            Assert.True((await git.RunAsync(store.Root, command, token)).Succeeded, command);
-        store.Board.UpdateJob(CardId, card =>
-        {
-            card.StartedBy = "factory";
-            card.Repo = RepoAddress.Of(store.Root);
-        });
-        var visit = Directory.CreateDirectory(Path.Combine(store.JobDirectory(CardId), "visit-1")).FullName;
-        File.WriteAllText(Path.Combine(visit, "courier.receipt.json"), """{"Id":"courier","Outcome":"SENT","Text":"Confirmed."}""");
-        var target = (await git.RunAsync(store.Root, "rev-parse incoming", token)).Output;
-        var original = (await git.RunAsync(store.Root, "rev-parse HEAD", token)).Output;
-        Assert.NotEqual(target, original);
-
-        var finished = await Run(runner);
-
-        Assert.Equal(terminal, finished.Stage);
-        Assert.Null(finished.MergeCommit);
-        Assert.Equal(sync, finished.Events.Any(entry => entry.Text.Contains("Personal checkout updated")));
-        Assert.Equal(sync ? target : original, (await git.RunAsync(store.Root, "rev-parse HEAD", token)).Output);
     }
 
     [Fact]
