@@ -81,3 +81,13 @@
   .agent-step-icon {flex:none}
   h2 small {margin-left:auto;font-size:13px;font-weight:500;letter-spacing:normal;background:var(--card);border-radius:5px;padding:0 7px}
 }
+
+@media (max-width: 600px) {
+  .be-card-head.be-route-head {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    row-gap:2px;
+    .be-order {grid-area:1/2}
+    .metric-note {grid-column:1/-1;white-space:normal;overflow-wrap:anywhere}
+  }
+}

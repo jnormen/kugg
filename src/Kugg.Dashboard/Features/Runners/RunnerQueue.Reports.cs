@@ -52,11 +52,10 @@ internal sealed partial class RunnerQueue
             var member = step.Agents.Single(a => a.Id == result.Member);
             if (member.Action != null && step.Routes.All(route => route.Outcome != result.Outcome))
                 throw new InvalidDataException($"Invalid action outcome for '{result.Member}'.");
-            if (result.Outcome != BoardDefinition.Ask) StepDelivery.ResultValue(member, result.Report);
+            if (!BoardDefinition.IsQuestionReport(result.Outcome)) StepDelivery.ResultValue(member, result.Report);
         }
         // A sequential step stops at an implicit ASK. Every other delivery must be complete.
-        var paused = step.Execution != "parallel" && !Workflow.DeclaresAsk(step) &&
-            results.LastOrDefault()?.Outcome == BoardDefinition.Ask &&
+        var paused = step.Execution != "parallel" && results.LastOrDefault()?.Outcome == step.QuestionOutcome &&
             results.Select(r => r.Member).SequenceEqual(step.Agents.Take(results.Count).Select(m => m.Id));
         if (missing.Count > 0 && !paused)
             throw new InvalidDataException($"The report lacks {string.Join(", ", missing)}.");

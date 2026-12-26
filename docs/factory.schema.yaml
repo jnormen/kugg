@@ -22,7 +22,7 @@
 #   id, name, start, color, successfulStates, syncCheckoutOn,
 #   successfulStates: [published] adds successful outcomes listed in a column’s states.
 #   syncCheckoutOn: published selects one successful state, none disables sync. Omit to use config.md.
-#   maxVisits, maxCostUsd, instructions, resumeAfterQuestion, questionColumn, columns.
+#   maxVisits, maxCostUsd, instructions, columns.
 #   Omit maxCostUsd to run without a cost limit. With a positive limit, a card
 #   pauses before the next step when the limit is reached or a run omits its cost.
 #   A card keeps its repository across steps and handoffs. Disabled steps never request a checkout.
@@ -38,8 +38,6 @@ name: <string>                   # Required. Display name. Has no execution sema
 
 instructions: <file>             # Optional. Board-relative Markdown shared by every member in this step.
 
-questionColumn: <column name>    # Optional. Overrides where an unanswered agent question is displayed.
-resumeAfterQuestion: <step-id>   # Optional. Inherit from the board when omitted. '@current' resumes the asking step.
 marker:                          # Optional. Customize this step on the card progress line.
   label: <text>                  # Required with marker. Adjacent matching markers in one column share a position.
   icon: <string>                 # Optional. Icon name or emoji. Defaults to the column icon.
@@ -138,6 +136,11 @@ routes:                          # Required. Ordered list of one or more possibl
 # with the question. No route is needed. ASK comes before every route. The
 # card waits, and the answer runs the same step again. In a sequential step
 # the members after the asking agent wait for that run.
+# An existing route named ASK keeps its declared behaviour. Only on those steps,
+# the runner uses @ask for an owner question. Use an ordinary named route for
+# issues another step can resolve. A planned approval keeps its to and onRework.
+# Legacy board questionColumn is a fallback when no column shows needs-human.
+# Step questionColumn and resumeAfterQuestion no longer redirect questions.
 #
 # A step that is off: 'disabled: true' keeps the step, its members and its
 # routes on the board without running them. A card that reaches it, by a

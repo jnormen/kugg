@@ -1,3 +1,4 @@
+using Kugg.Features.Boards.Definitions;
 using Kugg.Features.Boards.Drafts;
 using Kugg.Features.WorkspaceFolders;
 using Kugg.Infrastructure.Home;
@@ -19,9 +20,46 @@ public sealed class BoardHandoffsTests : IDisposable
         var workspace = WorkspaceRepos.WorkspaceOf(_root)!;
         TestWorkspace.CreateEmptyBoard(_root, workspace, "receiver");
         var sender = TestWorkspace.CreateEmptyBoard(_root, workspace, "sender");
-        var step = Path.Combine(sender, "steps", "work.yaml");
-        File.WriteAllText(step, File.ReadAllText(step).Replace("to: done", "to: " + target));
+        var path = Path.Combine(sender, "steps", "work.yaml");
+        var step = BoardDefinition.Parse<StepDefinition>(sender, "./steps/work.yaml", File.ReadAllText(path));
+        step.Routes.Single().To = target;
+        File.WriteAllText(path, BoardYamlWriter.Step(step));
         return new(_root, "receiver");
+    }
+
+    [Fact]
+    public void NewHandoffsRequireAStepEvenWhenEditingYaml()
+    {
+        using var hold = Workspaces.Exclusive();
+        Arrange("done");
+        var sut = new BoardDraft(_root, "sender");
+        var current = sut.Open();
+        var path = "./steps/work.yaml";
+        var yaml = current.Files.Single(f => f.Path == path).Text;
+
+        var draft = sut.SaveText(current.Base, current.Model, path, yaml.Replace("to: done", "to: workspace/receiver"));
+
+        Assert.Contains("workspace/receiver/", draft.Problem);
+        Assert.Throws<InvalidDataException>(() => sut.Publish(draft.Base));
+        var fixedDraft = sut.SaveText(draft.Base, draft.Model, path, yaml.Replace("to: done", "to: workspace/receiver/work"));
+        Assert.Null(fixedDraft.Problem);
+        sut.Publish(fixedDraft.Base);
+        Assert.Equal("work", Assert.Single(BoardHandoffs.Into(_root, "receiver", "other")).Target);
+    }
+
+    [Fact]
+    public void EditingAnotherSettingPreservesAnExistingBoardOnlyHandoff()
+    {
+        using var hold = Workspaces.Exclusive();
+        Arrange("workspace/receiver");
+        var sut = new BoardDraft(_root, "sender");
+        var current = sut.Open();
+
+        var draft = sut.Save(current.Base, current.Model with { Name = "Renamed" });
+
+        Assert.Null(draft.Problem);
+        sut.Publish(draft.Base);
+        Assert.Equal("workspace/receiver", Assert.Single(sut.Open().Model.Steps[0].Step.Routes).To);
     }
 
     [Fact]
@@ -32,7 +70,7 @@ public sealed class BoardHandoffsTests : IDisposable
         Arrange("workspace/receiver/work");
 
         // Act
-        var handoff = Assert.Single(BoardHandoffs.Into(_root, "receiver"));
+        var handoff = Assert.Single(BoardHandoffs.Into(_root, "receiver", "other"));
 
         // Assert
         Assert.Equal(("sender", "work", "completed", "work"), (handoff.Board, handoff.Step, handoff.Outcome, handoff.Target));
@@ -58,16 +96,16 @@ public sealed class BoardHandoffsTests : IDisposable
     }
 
     [Fact]
-    public void Into_IsEmpty_When_TheHandoffLeavesTheStepToTheBoard()
+    public void Into_ProtectsThePublishedTargetOfAnOlderBoardOnlyHandoff()
     {
         // Arrange
         using var hold = Workspaces.Exclusive();
         Arrange("workspace/receiver");
 
         // Act
-        var handoffs = BoardHandoffs.Into(_root, "receiver");
+        var handoffs = BoardHandoffs.Into(_root, "receiver", "work");
 
         // Assert
-        Assert.Empty(handoffs);
+        Assert.Equal("work", Assert.Single(handoffs).Target);
     }
 }

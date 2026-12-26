@@ -27,7 +27,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
     private const int MaxContentChars = 200_000;
 
     [McpServerTool(Name = "list_boards", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Every board on this machine: its ID (use it in the other tools), workspace, name, start step, columns with their steps and the triggers they receive new cards from (create_card needs a column with mcp), and how many cards are in each stage.")]
+    [Description("Visible boards with full IDs, workspace, name, first work step (start), columns, step IDs, triggers and card counts. Any board can receive create_card. The mcp trigger identifies a preferred board when none is specified.")]
     public IReadOnlyList<BoardSummary> ListBoards() => McpErrors.Explained(Boards);
 
     private IReadOnlyList<BoardSummary> Boards()
@@ -39,7 +39,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
         {
             var definition = BoardIndex.Definition(board, out var error);
             return new BoardSummary(
-                board.Id, board.Workspace.Id, definition?.Board.Name ?? board.BoardKey, definition?.Board.Start,
+                board.Id, board.Workspace.Id, definition?.Board.Name ?? board.BoardKey, definition?.McpEntryStep(),
                 [.. definition?.Board.Columns.Select(c => new ColumnSummary(c.Name, c.Steps, c.States, [.. c.Triggers.Select(t => t.Source)])) ?? []],
                 cards[board.Id].GroupBy(c => c.Job.Stage).OrderBy(g => g.Key, StringComparer.Ordinal)
                     .ToDictionary(g => g.Key, g => g.Count()),

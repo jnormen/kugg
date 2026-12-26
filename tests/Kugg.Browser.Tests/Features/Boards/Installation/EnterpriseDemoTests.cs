@@ -21,14 +21,14 @@ public sealed class EnterpriseDemoTests(BrowserFixture browser)
         var preview = await ws.NextStopAsync(question.Workflow.Visit);
         Assert.Equal("present", preview.Workflow!.PausedAt);
         Assert.Equal("ux-factory", preview.Workflow.CurrentWorkspace);
-        Assert.Equal("Approve", preview.Workflow.QuestionColumn);
+        Assert.Equal("Needs you", preview.Workflow.QuestionColumn);
         Assert.DoesNotContain(preview.Steps, s => s.Step is "spec-writer" or "builder" or "checks" or "pr-create" or "merge");
 
         const string board = "demo-workspace/ux-factory";
         await using var context = await browser.NewContextAsync(width: 1440);
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-boards");
-        await page.Locator($"[data-row='{board}'] .lane[aria-label='Approve'] .card [data-reply]").ClickAsync();
+        await page.Locator($"[data-row='{board}'] .lane[aria-label='Needs you'] .card [data-reply]").ClickAsync();
         var images = page.Locator(".card-preview img");
         await Expect(images).ToHaveCountAsync(2);
         await page.WaitForFunctionAsync("() => [...document.querySelectorAll('.card-preview img')].every(i => i.naturalWidth > 0)");

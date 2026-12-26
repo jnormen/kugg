@@ -327,7 +327,7 @@ public sealed class BoardTests : IDisposable
 
         Assert.Contains("misspelled", Assert.Throws<InvalidDataException>(() => BoardDefinition.Load(live)).Message);
         var saved = BoardDefinition.Load(snapshot);
-        Assert.Equal(["ASK", "CHANGES", "PASS"], saved.Steps["review"].Routes.Select(r => r.Outcome));
+        Assert.Equal(["UNCLEAR", "CHANGES", "PASS"], saved.Steps["review"].Routes.Select(r => r.Outcome));
         Assert.Equal("parallel", saved.Steps["review"].Execution);
         Assert.DoesNotContain("misspelled", File.ReadAllText(Path.Combine(snapshot, "steps", "review.yaml")));
         Assert.NotEqual("edited", StepPrompts.Instructions(saved, "./instructions/review.md"));

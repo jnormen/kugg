@@ -7,7 +7,6 @@ spec:
   color: "#54326e"
   start: spec
   instructions: ./instructions.md
-  questionColumn: Needs you
   columns: [needs-you, brief, proposal, critique, approve]
 ---
 kind: Step
@@ -18,7 +17,6 @@ spec:
   name: Preview and feedback
   repository: optional
   retainBranch: false
-  questionColumn: Approve
   agents:
     - id: presenter
       skill: design/preview

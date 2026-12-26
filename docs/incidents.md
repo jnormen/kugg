@@ -4,6 +4,18 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## UX approvals waited outside Needs you
+
+UX Factory placed the preview decision in Approve through a step override. Review also used ASK for an internal handoff. Show waiting cards in the board's waiting column, resume the asking step for new questions and keep approval destinations on their routes. Exercise both an existing ASK route and a question from the same step.
+
+## MCP could ignore the requested destination
+
+The chat skill inferred the workspace from a checkout. The server required an MCP trigger even for an explicit board and ignored unknown step arguments. Ask when the workspace or board is ambiguous and validate the step against the saved board version before creating a card.
+
+## The handoff picker offered the same step twice
+
+The editor listed a board default alongside the named step it pointed to. Changing Start step on the receiving board could redirect a handoff without editing the sending route. Require a board and step for new handoffs in both the picker and YAML editor. Preserve the destinations of older routes.
+
 ## WebKit ran the Code Health fixture without Python
 
 The standalone WebKit job in run 51861442996 skipped the shared test tools. The local push check already installed Python for other suites, masking the missing dependency. In a clean SDK container all three delivery scenarios exited 134 without a report. Installing Python alone made all three pass. Use the same test tools in both browser jobs.

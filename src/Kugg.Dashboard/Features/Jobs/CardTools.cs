@@ -16,10 +16,12 @@ namespace Kugg.Dashboard.Features.Jobs;
 internal sealed class CardTools(McpCards cards, IHttpContextAccessor http)
 {
     [McpServerTool(Name = "create_card", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
-    [Description("Put a new card on a board and start it. The dashboard runs it by itself, in an agent CLI it starts without a window: this session does none of its work. The card enters the board's column whose triggers list mcp.")]
+    [Description("Start a job on any visible board. The dashboard runs it independently. Ask which workspace when several are visible and none was specified, even if a repository matches. Within it use the requested board, the only board or the sole board with an mcp trigger. Otherwise ask which board. Never guess a step.")]
     public Task<CardTurn> CreateCard(
-        [Description("The board's ID from list_boards.")] string board,
         [Description("What the card should achieve, in the person's words. 'bug: …' makes it a bug.")] string request,
+        [Description("Full ID from list_boards (workspace/board), or board ID in the selected workspace. No trigger required. Omit for an unambiguous default.")] string? board = null,
+        [Description("Workspace ID from list_workspaces. A full board ID already specifies it.")] string? workspace = null,
+        [Description("Exact step ID on this board, only when explicitly requested. Omit to start at the first work step in board order.")] string? step = null,
         [Description("The harness (agent CLI) the card's inheriting steps run on: the one this session runs in. Omit for the first eligible runner's advertised tool.")] string? cli = null,
         [Description("The model the card's inheriting steps run on: this session's own model ID. Omit for Automatic.")] string? model = null,
         [Description("Where the request came from: a ticket key or a URL, one word.")] string? reference = null,
@@ -33,7 +35,8 @@ internal sealed class CardTools(McpCards cards, IHttpContextAccessor http)
         McpErrors.ExplainedAsync(() =>
         {
             var verified = SharedIdentity.Starter(http.HttpContext);
-            return cards.CreateAsync(board, request, new(cli, model, reference, team, startedBy, verified) { Attachments = attachments ?? [], OtherRepositories = otherRepositories ?? [] },
+            return cards.CreateAsync(board, request, new(cli, model, reference, team, startedBy, verified)
+                { Workspace = workspace, Step = step, Attachments = attachments ?? [], OtherRepositories = otherRepositories ?? [] },
                 BuildOrigin(repo, baseBranch, verified ?? startedBy), cancellationToken);
         });
 

@@ -100,6 +100,14 @@ internal sealed partial class BoardDefinition
                 Check(IsId(state) && (!States.Contains(state) || Succeeded(state)) && _success.Add(state),
                     $"Invalid or duplicate successful state '{state}'.");
             foreach (var column in board.Columns) ReadColumn(column);
+            // Resolve only in this loaded version. Drafts and snapshots keep the original YAML.
+            var next = "done";
+            foreach (var id in board.Columns.SelectMany(c => c.Steps).Reverse())
+            {
+                foreach (var route in _steps[id].Routes)
+                    if (route.To == RouteDefinition.NextStep) route.To = next;
+                next = id;
+            }
             var outputs = CheckResults();
             foreach (var state in _success)
                 Check(_declaredStates.Contains(state) && !_steps.ContainsKey(state),
@@ -340,7 +348,7 @@ internal sealed partial class BoardDefinition
                     $"{step.SourceFile}: A delayed route must lead to a step on this board. Unknown step '{route.To}'.");
                 Check(route.To is not ("stopped" or "failed"), $"{step.SourceFile}: Stopped and failed are runtime states, not route destinations.");
                 Check(_steps.ContainsKey(route.To) || _declaredStates.Contains(route.To) || RouteDefinition.Handoff(route.To) != null,
-                    $"{step.SourceFile}: Unknown destination '{route.To}'. Use a step, a declared state, workspace/<board> or workspace/<board>/<step>.");
+                    $"{step.SourceFile}: Unknown destination '{route.To}'. Use a step, a declared state or workspace/<board>/<step>.");
                 Check(route.Approval?.OnRework is not { } rework || _steps.ContainsKey(rework), $"{step.SourceFile}: Unknown rework step.");
             }
         }

@@ -292,7 +292,7 @@ public sealed class SharedBoardTests : IDisposable
         Assert.Equal("always", ready.Approval?.Mode);
         Assert.Equal("propose", ready.Approval?.OnRework);
         Assert.Equal(destination, ready.To);
-        Assert.Equal("Approve", board.Steps["present"].WaitingColumn(board.Board));
+        Assert.Equal("Needs you", board.Steps["present"].WaitingColumn(board.Board));
         Assert.DoesNotContain(board.Board.Columns, c => c.Name == "Done");
         Assert.All(board.Steps.Values, step =>
         {

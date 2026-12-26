@@ -11,9 +11,9 @@ internal sealed record BoardHandoff(string Board, string BoardName, string Step,
 /// <summary>The steps of a board that other boards in the workspace depend on.</summary>
 internal static class BoardHandoffs
 {
-    /// <summary>Every route that names a step on <paramref name="key"/>. A board that does not load is left
+    /// <summary>Include older board-only routes at their existing destination. A board that does not load is left
     /// out: its own editor reports the problem.</summary>
-    public static IReadOnlyList<BoardHandoff> Into(string repo, string key)
+    public static IReadOnlyList<BoardHandoff> Into(string repo, string key, string legacyStart)
     {
         var handoffs = new List<BoardHandoff>();
         foreach (var other in BoardFolders.List(repo).Where(other => other != key))
@@ -23,8 +23,8 @@ internal static class BoardHandoffs
             catch (Exception e) when (e is InvalidDataException or IOException) { continue; }
             foreach (var step in board.Steps.Values)
                 foreach (var route in step.Routes)
-                    if (RouteDefinition.Handoff(route.To) is { Step: { } target } handoff && handoff.Board == key)
-                        handoffs.Add(new(other, board.Board.Name, step.Id, step.Name, route.Outcome, target));
+                    if (RouteDefinition.Handoff(route.To) is { } handoff && handoff.Board == key)
+                        handoffs.Add(new(other, board.Board.Name, step.Id, step.Name, route.Outcome, handoff.Step ?? legacyStart));
         }
         return handoffs;
     }

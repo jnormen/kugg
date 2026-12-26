@@ -56,7 +56,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         {
             reports.Add(await RunAgentAsync(new(definition, job, step, member, visit), token));
             // The rest of the step waits for the owner's answer too.
-            if (reports[^1].Outcome == BoardDefinition.Ask && !DeclaresAsk(step)) break;
+            if (reports[^1].Outcome == step.QuestionOutcome) break;
         }
         return reports;
     }
@@ -187,7 +187,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             StepDelivery.CheckRepair(StepDelivery.PendingApproval(job.Steps, member.Id, MemberRun(job, step, member)), delivered.Outcome);
             if (delivered.Id != member.Id || Chosen(step, delivered.Outcome) != delivered.Outcome)
                 throw new InvalidDataException($"Invalid receipt for '{member.Id}'.");
-            if (delivered.Outcome != BoardDefinition.Ask) ResultValue(member, delivered.Text);
+            if (!BoardDefinition.IsQuestionReport(delivered.Outcome)) ResultValue(member, delivered.Text);
             await workspace.Board.UpdateJobAsync(job.Id, j => MarkDelivered(j, member.Id, delivered.Outcome), token);
             return delivered;
         }
@@ -283,7 +283,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         var snapshot = delivered.Run.Snapshot();
         KuggTelemetry.AgentEnded(Activity.Current, new(job.Progress.Board, step.Id, member.Id, snapshot, delivered.Outcome, delivered.Model));
         var report = new MemberReport(member.Id, delivered.Outcome, File.ReadAllText(task.Output));
-        if (report.Outcome != BoardDefinition.Ask) ResultValue(member, report.Text);
+        if (!BoardDefinition.IsQuestionReport(report.Outcome)) ResultValue(member, report.Text);
         await workspace.Board.UpdateJobAsync(job.Id, j =>
         {
             j.Running.Remove(member.Id);
@@ -469,7 +469,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     {
         var (definition, job, step, member, _) = task;
         var output = task.Output;
-        if (outcome == BoardDefinition.Ask) return null;
+        if (BoardDefinition.IsQuestionReport(outcome)) return null;
         if (member.RevisionHeading is { Length: > 0 } heading && CardRepository.UsesRepository(step, job))
         {
             var revisions = new[] { job.LocalWork?.Head ?? job.PublishedHead }
@@ -582,7 +582,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     internal static string? Chosen(StepDefinition step, string written)
     {
         var declared = step.Routes.FirstOrDefault(r => r.Outcome.Equals(written, StringComparison.OrdinalIgnoreCase))?.Outcome;
-        if (written.Equals(BoardDefinition.Ask, StringComparison.OrdinalIgnoreCase)) return declared ?? BoardDefinition.Ask;
+        if (written.Equals(step.QuestionOutcome, StringComparison.OrdinalIgnoreCase)) return step.QuestionOutcome;
         return !Chooses(step) && written.Length == 0 ? BoardDefinition.Completed : declared;
     }
 

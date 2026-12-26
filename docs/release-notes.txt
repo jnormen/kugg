@@ -1,0 +1,4 @@
+[improved] Choose the receiving board and step together for new handoffs. Existing handoffs keep their destinations.
+[improved] Send MCP jobs to any accessible board and optionally name a step. Without a step, work starts at the first work step.
+[improved] New routes default to Next step and follow the board order as you move steps and columns. Named destinations stay fixed.
+[improved] Answer agent questions in Needs you and continue at the asking step. Planned approvals still follow their routes, including UX previews.

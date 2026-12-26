@@ -173,6 +173,156 @@ public sealed class McpCardTests : IDisposable
     private static readonly (string, string) Asks = ("Which colour should it be?\n", BoardDefinition.Ask);
     private static readonly (string, string) Passes = ("Blue it is.\n", "PASS");
 
+    [Theory]
+    [InlineData(null, "diagnose")]
+    [InlineData("repair", "repair")]
+    public async Task McpStartsOnTheRequestedBoardWithoutATrigger(string? step, string expected)
+    {
+        await RepositoryAsync("  - outcome: completed\n    to: done\n");
+        var folder = BoardFolders.DirectoryFor(Repo, Key);
+        File.WriteAllText(Path.Combine(folder, "board.yaml"), """
+            id: sample
+            name: Bug Factory
+            start: repair
+            columns:
+              - name: Waiting
+                states: [needs-human]
+              - name: Work
+                steps: [./steps/work.yaml, ./steps/repair.yaml]
+              - name: Finished
+                states: [done, failed, stopped]
+            """);
+        var work = Path.Combine(folder, "steps", "work.yaml");
+        var yaml = File.ReadAllText(work);
+        File.WriteAllText(work, yaml.Replace("id: code", "id: diagnose"));
+        File.WriteAllText(Path.Combine(folder, "steps", "repair.yaml"),
+            yaml.Replace("id: work", "id: repair").Replace("id: code", "id: repair"));
+        var agent = new TestAgent(Completed);
+        await using var dashboard = await McpDashboard.StartAsync(Repo, agent);
+        var args = new Dictionary<string, object?> { ["board"] = BoardId, ["repo"] = Repo, ["request"] = "Production log error" };
+        if (step != null) args["step"] = step;
+
+        var turn = await CallAsync(dashboard.Client, "create_card", args);
+        var job = await EndedAsync(turn.GetProperty("card").GetString()!);
+
+        Assert.Equal("done", job.Stage);
+        Assert.Equal(expected, Assert.Single(agent.Ran).Role);
+        Assert.Equal("work", (await CallAsync(dashboard.Client, "list_boards", new()))[0].GetProperty("start").GetString());
+    }
+
+    [Fact]
+    public async Task McpProductionAlertEntersEnterpriseBugFactoryAtDiagnoseAndKeepsTheRepositoryQuestion()
+    {
+        await RepositoryAsync("  - outcome: completed\n    to: done\n");
+        using var sample = await SampleRepository.FromTemplateAsync("enterprise", "bug-factory");
+        await using var dashboard = await McpDashboard.StartAsync(Repo, workspaces: [sample.Workspace]);
+
+        var turn = await CallAsync(dashboard.Client, "create_card", new()
+            { ["board"] = sample.BoardId, ["request"] = "Investigate the production log error" });
+
+        Assert.Equal(sample.BoardId, turn.GetProperty("board").GetString());
+        var job = Assert.Single(sample.Store.Board.Read().Jobs);
+        Assert.Equal("diagnose", job.AwaitingRepositoryAt);
+        Assert.Empty(CardStore.Runtime(sample.Home, "orchestrator").Board.Read().Jobs);
+    }
+
+    [Fact]
+    public async Task McpUsesTheRequestedWorkspaceEvenWithIdenticalBoardIds()
+    {
+        await RepositoryAsync("  - outcome: completed\n    to: done\n");
+        var root = Directory.CreateDirectory(Path.Combine(_root, "second")).FullName;
+        var other = TestWorkspace.Join(root);
+        TestWorkspace.CreateEmptyBoard(root, other, Key);
+        var agent = new TestAgent(Completed);
+        await using var dashboard = await McpDashboard.StartAsync(Repo, agent, workspaces: [other]);
+        var args = new Dictionary<string, object?> { ["workspace"] = other.Id, ["board"] = BoardId, ["request"] = "Read logs" };
+
+        var mismatch = await dashboard.Client.CallToolAsync("create_card", args, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(mismatch.IsError);
+        args["board"] = $"{other.Id}/{Key}";
+        var turn = await CallAsync(dashboard.Client, "create_card", args);
+        var card = await EndedAsync(turn.GetProperty("card").GetString()!, root);
+
+        Assert.Equal("done", card.Stage);
+        Assert.Equal($"{other.Id}/{Key}", turn.GetProperty("board").GetString());
+        Assert.Equal("worker", Assert.Single(agent.Ran).Role);
+        Assert.Empty(CardStore.Runtime(Repo, Key).Board.Read().Jobs);
+        Assert.Single(CardStore.Runtime(root, Key).Board.Read().Jobs);
+    }
+
+    [Fact]
+    public async Task McpAsksForWorkspaceBeforeChoosingABoardEvenWithAMatchingRepository()
+    {
+        await RepositoryAsync("  - outcome: completed\n    to: done\n");
+        var other = TestWorkspace.Join(Directory.CreateDirectory(Path.Combine(_root, "other")).FullName);
+        var agent = new TestAgent(Completed);
+        await using var dashboard = await McpDashboard.StartAsync(Repo, agent, workspaces: [other]);
+        var args = new Dictionary<string, object?> { ["request"] = "Inspect", ["repo"] = Repo };
+
+        var result = await dashboard.Client.CallToolAsync("create_card", args, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsError);
+        Assert.Contains("workspace", Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
+        Assert.Empty(CardStore.Runtime(Repo, Key).Board.Read().Jobs);
+        args["workspace"] = _workspace!.Id;
+        args["board"] = Key;
+        var turn = await CallAsync(dashboard.Client, "create_card", args);
+        Assert.Equal(BoardId, turn.GetProperty("board").GetString());
+        Assert.Equal("done", (await EndedAsync(turn.GetProperty("card").GetString()!)).Stage);
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    public async Task McpUsesTheOnlyBoardOrTheSoleMcpTriggerOtherwiseAsks(bool several, int triggerCount)
+    {
+        await RepositoryAsync("  - outcome: completed\n    to: done\n");
+        if (several)
+        {
+            var second = TestWorkspace.CreateEmptyBoard(Repo, _workspace!, "other");
+            if (triggerCount == 2) File.AppendAllText(Path.Combine(second, "columns", "work.yaml"), "\ntriggers: [mcp]\n");
+        }
+        if (triggerCount == 0)
+        {
+            var path = Path.Combine(BoardFolders.DirectoryFor(Repo, Key), "board.yaml");
+            File.WriteAllText(path, File.ReadAllText(path).Replace("triggers: [mcp]", ""));
+        }
+        var agent = new TestAgent(Completed);
+        await using var dashboard = await McpDashboard.StartAsync(Repo, agent);
+        var args = new Dictionary<string, object?> { ["request"] = "Inspect", ["repo"] = Repo };
+
+        if (several && triggerCount != 1)
+        {
+            var result = await dashboard.Client.CallToolAsync("create_card", args, cancellationToken: TestContext.Current.CancellationToken);
+            Assert.True(result.IsError);
+            Assert.Contains("board", Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
+            Assert.Empty(CardStore.Runtime(Repo, Key).Board.Read().Jobs);
+            Assert.Empty(CardStore.Runtime(Repo, "other").Board.Read().Jobs);
+            args["board"] = BoardId;
+        }
+        var turn = await CallAsync(dashboard.Client, "create_card", args);
+
+        Assert.Equal(BoardId, turn.GetProperty("board").GetString());
+        Assert.Equal("done", (await EndedAsync(turn.GetProperty("card").GetString()!)).Stage);
+    }
+
+    [Fact]
+    public async Task McpDoesNotCreateACardForAnUnknownStep()
+    {
+        await RepositoryAsync("  - outcome: completed\n    to: done\n");
+        await using var dashboard = await McpDashboard.StartAsync(Repo);
+
+        var result = await dashboard.Client.CallToolAsync("create_card", new Dictionary<string, object?>
+            { ["board"] = BoardId, ["request"] = "Inspect", ["step"] = "absent" },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsError);
+        Assert.Contains("absent", Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
+        Assert.Empty(CardStore.Runtime(Repo, Key).Board.Read().Jobs);
+    }
+
     [Fact]
     public async Task CreateCard_RunsTheCardToItsEnd_WithoutAnotherCall()
     {

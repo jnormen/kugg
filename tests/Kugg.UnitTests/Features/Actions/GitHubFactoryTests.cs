@@ -47,7 +47,7 @@ public sealed class GitHubFactoryTests : IDisposable
         var board = BoardDefinition.Load(BoardFolders.DirectoryFor(_repo, "orchard"));
         TestBoards.AssertDeliveryFlow(board, watch: true);
         var steps = board.Steps;
-        Assert.Contains("ASK", steps["specialists"].Routes.Select(r => r.Outcome));
+        Assert.Contains("UNCLEAR", steps["specialists"].Routes.Select(r => r.Outcome));
         Assert.Equal("origin", steps["build"].Publication);
         Assert.Equal("github-open-checked-change", steps["pr"].Agents.Single().Action);
         var unknown = steps["pr"].Routes.Single(r => r.Outcome == "UNKNOWN");

@@ -97,13 +97,11 @@ internal static class Workflow
 
     private static void PauseForMissingRoute(Card job, BoardDefinition definition, StepDefinition step, StepOutcome decided)
     {
-        // Keep the asking step and the configured destination for the answer on the checkpoint.
+        // A question interrupts the current step. Only a route can send an answer elsewhere.
         var question = string.IsNullOrWhiteSpace(decided.Message)
             ? $"{step.Name} asked for a decision, but its report gave no question. Open the card's Files tab to read the step's reports."
             : decided.Message;
-        // A model is the answer to Kugg's own question, so the step that lacked one tries again.
-        var destination = decided.AsksForModel ? step.Id : step.ResumeTarget(definition.Board);
-        Pause(job, new(step.Id, destination, null, question, step.WaitingColumn(definition.Board)));
+        Pause(job, new(step.Id, step.Id, null, question, step.WaitingColumn(definition.Board)));
     }
 
     private static void PauseForRoute(Card job, RouteScope scope, RoutePause pause)
@@ -166,13 +164,12 @@ internal static class Workflow
     /// any member chose. The message is the reports of the members that chose it.</summary>
     internal static StepOutcome Decide(StepDefinition step, IReadOnlyList<MemberReport> reports)
     {
-        var outcome = reports.Any(r => r.Outcome == BoardDefinition.Ask) && !DeclaresAsk(step) ? BoardDefinition.Ask
+        var question = step.QuestionOutcome;
+        var outcome = reports.Any(r => r.Outcome == question) ? question
             : step.Routes.FirstOrDefault(route => reports.Any(r => r.Outcome == route.Outcome))?.Outcome
             ?? throw new InvalidDataException($"{step.Id} returned no outcome the step has a route for.");
         return new(outcome, string.Join("\n\n", reports.Where(r => r.Outcome == outcome).Select(r => r.Text)));
     }
-    internal static bool DeclaresAsk(StepDefinition step) =>
-        step.Routes.Any(route => route.Outcome.Equals(BoardDefinition.Ask, StringComparison.OrdinalIgnoreCase));
     /// <summary>True when the step's agents choose between outcomes. A step with one automatic exit asks for none.</summary>
     internal static bool Chooses(StepDefinition step) => step.Routes.Any(r => r.Outcome != BoardDefinition.Completed);
     internal static void Pause(Card job, PauseCheckpoint checkpoint, string reason = "unknown")

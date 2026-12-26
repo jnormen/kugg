@@ -316,7 +316,10 @@ public sealed class DisabledStepTests
             new MemberReport(agent.Id, agent == health ? outcome : "PASS", "Observation")).ToList());
 
         Assert.Equal("PASS", Decision("PASS").Outcome);
-        Assert.Equal("ASK", Decision("ASK").Outcome);
+        var waiting = new Card { Id = "002", Title = "Scope", Base = "main", Branch = "other", Stage = id, Workflow = new() };
+        Workflow.FollowRoute(waiting, scope, step, Decision("ASK"));
+        Assert.Equal((Stage.NeedsHuman, step.Id), (waiting.Stage, waiting.Progress.Destination));
+        Assert.Equal("UNCLEAR", Decision("UNCLEAR").Outcome);
         Workflow.FollowRoute(card, scope, step, Decision("CHANGES"));
         Assert.Equal(step.Id + "-decision", card.Stage);
         var summary = board.Steps[card.Stage];

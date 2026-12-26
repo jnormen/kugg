@@ -46,8 +46,8 @@ spec:
       models: [automatic]
       access: read-only
   routes:
-    - outcome: ASK
-      when: Include the blocking question and all known findings for the decision.
+    - outcome: UNCLEAR
+      when: Another reviewer can clarify the evidence.
       to: review-decision
     - outcome: CHANGES
       when: There is a finding the builder can fix, or Code Health found a problem that stops this change.

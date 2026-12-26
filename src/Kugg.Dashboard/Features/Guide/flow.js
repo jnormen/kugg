@@ -327,8 +327,8 @@
         route.approval.onRework && 'Rework → '+title(route.approval.onRework)].filter(Boolean).join(' · ')))
       list.append(item)
     }
-    if (step.agents.some(a => !a.action) && !step.routes.some(r=>r.outcome.toUpperCase()==='ASK')) {
-      list.append(element('li','ASK → wait in '+questionColumn(step)+'. The answer continues at '+title(step.resumeStep || step.id)+'.'))
+    if (step.agents.some(a => !a.action)) {
+      list.append(element('li','Ask owner → wait in '+questionColumn(step)+'. The answer continues at '+title(step.id)+'.'))
     }
     details.insertBefore(list,before)
   }
@@ -445,12 +445,12 @@
         add(route.outcome,()=>takeRoute(step,route))
         if(route.when) details.append(element('small',route.when))
       }
-      if(step.agents.some(a => !a.action) && !step.routes.some(r=>r.outcome.toUpperCase()==='ASK')) {
-        add('ASK',()=>{
-          takeRoute(step,{outcome:'ASK',to:step.resumeStep || step.id,
+      if(step.agents.some(a => !a.action)) {
+        add(step.questionOutcome === '@ask' ? 'Ask owner' : 'ASK',()=>{
+          takeRoute(step,{outcome:step.questionOutcome || 'ASK',to:step.id,
             approval:{mode:'always',question:'An agent is waiting for an answer in '+questionColumn(step)+'.'}})
         })
-        details.append(element('small','An answer continues at '+title(step.resumeStep || step.id)+'.'))
+        details.append(element('small','An answer continues at '+title(step.id)+'.'))
       }
     } else details.append(element('strong','Demo job finished at '+test.step))
     if(test.trail.length) {

@@ -57,6 +57,22 @@ public sealed class FinalReportTests
         Assert.Throws<InvalidDataException>(() => ReportProcessor.Resolve("repository-score", rule + "\n" + rule));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LegacyAskRouteAndOwnerQuestionAreDistinct(bool scored)
+    {
+        // Arrange
+        string[] outcomes = ["ASK", "OK"];
+
+        // Act
+        var sut = FinalReport.Parse("@ask\nWhich region?", outcomes, scored);
+
+        // Assert
+        Assert.Equal(("@ask", "Which region?"), sut);
+        Assert.Throws<InvalidDataException>(() => FinalReport.Parse("@ask\nWhich region?", ["OK"], scored));
+    }
+
     [Fact]
     public void ScoringAcceptsQuestionsButNeverAnAgentVerdict()
     {

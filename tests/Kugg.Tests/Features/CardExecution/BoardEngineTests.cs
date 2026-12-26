@@ -415,15 +415,15 @@ public sealed class BoardEngineTests : IDisposable
             BoardDefinition.DefaultMaxVisits, null, QuestionColumn: "Fruit");
         var step = new StepDefinition { Id = "sort", Name = "Sort", QuestionColumn = "Fruit", ResumeAfterQuestion = "pack" };
         Assert.Equal("Decisions", step.WaitingColumn(board));
-        Assert.Equal("pack", step.ResumeTarget(board));
+        Assert.Equal("ASK", step.QuestionOutcome);
         Assert.Equal("Fruit", step.WaitingColumn(board with { Columns = [board.Columns[0]] }));
     }
 
     [Theory]
     [InlineData(null, null, "review")]
-    [InlineData("intake", null, "intake")]
+    [InlineData("intake", null, "review")]
     [InlineData("intake", "@current", "review")]
-    [InlineData("intake", "build", "build")]
+    [InlineData("intake", "build", "review")]
     public void QuestionWaitsForAHumanAndRecordsWhereTheAnswerBelongs(string? boardResume, string? stepResume, string expected)
     {
         var job = Card("review", 5, Seen);
@@ -431,7 +431,7 @@ public sealed class BoardEngineTests : IDisposable
         step.ResumeAfterQuestion = stepResume;
         step.QuestionColumn = stepResume == null ? null : "Review queue";
         Workflow.FollowRoute(job, new(Definition(boardResume, "Team questions"), "sample", new HashSet<string>()), step, new(BoardDefinition.Ask, "Which scope?"));
-        Assert.Equal(stepResume == null ? "Team questions" : "Review queue", job.Progress.QuestionColumn);
+        Assert.Equal("Team questions", job.Progress.QuestionColumn);
         Assert.Equal((Stage.NeedsHuman, "review", expected, "Which scope?"),
             (job.Stage, job.Progress.PausedAt, job.Progress.Destination, job.Note));
     }

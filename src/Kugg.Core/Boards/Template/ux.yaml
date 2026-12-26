@@ -7,7 +7,6 @@ spec:
   color: "#54326e"
   start: intake
   instructions: ./instructions.md
-  questionColumn: Needs you
   columns: [needs-you, intake, brief, proposal, critique, approve, approved]
 ---
 kind: File
@@ -70,7 +69,7 @@ spec:
   color: var(--attn)
   background: "#513906"
   highlight: true
-  states: [failed, stopped, rejected]
+  states: [needs-human, failed, stopped, rejected]
 ---
 kind: Column
 board: ux-factory
@@ -182,7 +181,6 @@ spec:
   name: Preview and feedback
   repository: optional
   retainBranch: false
-  questionColumn: Approve
   agents:
     - id: presenter
       skill: design/preview

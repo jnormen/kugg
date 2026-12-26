@@ -43,6 +43,16 @@ const editableBoards = () => {
 const stepsOf = model => model.steps.map(entry => entry.step)
 const findStep = id => editor.model.steps.find(entry => entry.step.id === id)
 const stepName = id => findStep(id)?.step.name || id
+const NEXT_STEP = '@next'
+function routeTarget(step, route) {
+  if (route.to !== NEXT_STEP) return route.to
+  const order = editor.model.columns.flatMap(column => column.steps)
+  return order[order.indexOf(step.id) + 1] || 'done'
+}
+function routeLabel(step, route) {
+  const target = routeTarget(step, route)
+  return route.to === NEXT_STEP && target === 'done' ? 'Done' : destinationName(target, true)
+}
 const declaredStates = () => editor.model.columns.flatMap(column => column.states)
 const csv = value => value.split(/[\s,]+/).filter(Boolean)
 const orNull = value => value.trim() ? value : null
@@ -558,7 +568,7 @@ function drawCanvas() {
   const lanes = model.columns.map((column, index) => {
     const steps = column.steps.map(id => stepCard(id, column, id === bad)).join('')
     const body = (testLane === index ? `<div class="be-test-card">${card({job: testJob(), repo: testRepo(), live: testLive()}, column)}</div>` : '')
-      + (column.states.length ? `<div class="lane-empty">Holds the cards that are ${column.states.map(esc).join(', ')}</div>`
+      + (column.states.length ? `<div class="lane-empty">Holds the cards that are ${column.states.map(statusName).map(esc).join(', ')}</div>`
         : steps + `<button type="button" class="be-add" data-add-step="${index}">${actionIcon('plus')}<span>Add step</span></button>`)
     const graphic = column.icon && (Object.hasOwn(ICON, column.icon) ? icon(column.icon) : esc(column.icon))
     return `<section class="lane${column.highlight ? ' emphasis' : ''}${column.background || model.color ? ' tinted' : ''}" style="--lc:${esc(column.color || 'currentColor')}${column.background || model.color ? ';--tint:' + esc(column.background || model.color) : ''}" aria-label="${esc(column.name)}">
@@ -665,12 +675,11 @@ function stepCard(id, column, bad) {
   const inputs = (step.inputs || []).map(k => k.startsWith('result:') ? k.slice(7) : findStep(k)?.step.name || k)
   const summary = (label, names) => names.length
     ? `<span class="be-handoff"><small>${label}</small><span>${esc(names.join(', '))}</span></span>` : ''
-  const start = id === editor.model.start
   // The badge is neutral: on the board its colour says what kind of card it is.
   const membersRun = step.agents.length > 1 ? (step.execution === 'sequential' ? 'in turn' : 'together') : ''
-  const routeLine = route => `<li><b>${esc(route.outcome || '?')}</b> → ${esc(destinationName(route.to, true))}${route.delaySeconds ? ' · wait ' + esc(route.delaySeconds) + 's' : ''}${route.approval?.mode === 'trial' ? ' · Trial' : route.approval ? ' · asks you' : ''}${step.disabled && route === skipRoute(step) ? ' · followed while off' : ''}</li>`
-  return `<button type="button" class="card be-step${bad ? ' tone-stop' : ''}${now ? ' be-now' : ''}${step.disabled ? ' be-off' : ''}" style="--tc:${start ? 'var(--accent)' : 'var(--muted)'}" data-sel="step:${esc(id)}" draggable="true">
-    <span class="c-head"><span class="c-type">${configuredIcon(stepIconOf(step, column))}${start ? 'Start' : 'Step'}</span><span class="c-id">${esc(id)}</span>
+  const routeLine = route => `<li><b>${esc(route.outcome || '?')}</b> → ${esc(routeLabel(step, route))}${route.delaySeconds ? ' · wait ' + esc(route.delaySeconds) + 's' : ''}${route.approval?.mode === 'trial' ? ' · Trial' : route.approval ? ' · asks you' : ''}${step.disabled && route === skipRoute(step) ? ' · followed while off' : ''}</li>`
+  return `<button type="button" class="card be-step${bad ? ' tone-stop' : ''}${now ? ' be-now' : ''}${step.disabled ? ' be-off' : ''}" style="--tc:var(--muted)" data-sel="step:${esc(id)}" draggable="true">
+    <span class="c-head"><span class="c-type">${configuredIcon(stepIconOf(step, column))}Step</span><span class="c-id">${esc(id)}</span>
       <span class="c-state">${step.disabled ? 'off' : membersRun}</span></span>
     <span class="c-title">${esc(step.name || id)}</span>
     <span class="c-crew"><small>${!step.agents.length ? '' : actionFor(step) ? esc(actionFor(step).name) : step.agents.length === 1 ? '1 agent' : step.agents.length + ' agents'}</small>${actionFor(step) ? '' : members || '<i>choose work</i>'}</span>
@@ -727,6 +736,7 @@ function keepTestOnBoard() {
 function chooseOutcome(route) {
   const test = editor.test, step = findStep(test.stage).step
   test.visits.at(-1).outcome = route.outcome
+  if (route.to === NEXT_STEP) route = {...route, to: routeTarget(step, route)}
   const next = findStep(route.to)?.step
   test.pending = test.routes.decide(editor.board, step, route, next, test.automatic)
   if (!test.pending) enterStep(route.to)
@@ -749,10 +759,7 @@ const testLive = () => !testFinished() && !editor.test.pending && !editor.test.p
 function testColumn() {
   const test = editor.test, columns = editor.model.columns
   if (!test.pending) return columns.findIndex(c => c.steps.includes(test.stage) || c.states.includes(test.stage))
-  const waiting = columns.findIndex(c => c.states.includes('needs-human'))
-  if (waiting >= 0) return waiting
-  const fallback = findStep(test.pending.from)?.step.questionColumn || editor.model.questionColumn
-  const index = columns.findIndex(c => c.name === fallback)
+  const index = columns.findIndex(c => c.name === questionColumnName())
   return index >= 0 ? index : columns.findIndex(c => c.steps.includes(test.pending.from))
 }
 
@@ -798,7 +805,7 @@ function drawTestBar() {
   else if (test.problem) html += `<span>${esc(test.problem)}</span>`
   else if (step) html += `<span>in <b>${esc(step.name)}</b>: choose the outcome its agents return</span>
     ${step.routes.map(route => choice(route.outcome, route.when || '', 'primary')).join('')}
-    ${step.agents.some(a => !a.action) && !step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? choice('ASK', 'Pause for an answer, then follow the configured resume step.') : ''}`
+    ${step.agents.some(a => !a.action) ? choice(questionChoice(step), 'Pause for an answer, then resume this step.') : ''}`
   else html += `<span>${test.stage.startsWith('workspace/') ? 'Handed over to ' + esc(destinationName(test.stage)) : 'Finished in <b>' + esc(test.stage) + '</b>'}.</span>`
   const auto = stepsOf(editor.model).some(s => s.routes.some(r => r.approval?.mode === 'unless-auto'))
   html += `<span class="be-test-end">${auto ? `<label class="be-check"><input type="checkbox" data-test-auto ${test.automatic ? 'checked' : ''}> Run as with --auto</label>` : ''}
@@ -814,9 +821,8 @@ function onTestAction(label) {
     const answer = $('be-answer')
     if (!answer.value.trim()) { answer.setCustomValidity('Write a demo answer first.'); answer.reportValidity(); return }
     enterStep(label === 'Send answer' ? test.pending.to : test.pending.rework)
-  } else if (label === 'ASK' && !step?.routes.some(r => r.outcome.toUpperCase() === 'ASK')) {
-    const target = step?.resumeAfterQuestion || editor.model.resumeAfterQuestion
-    chooseOutcome({outcome: 'ASK', to: target && target !== '@current' ? target : test.stage, approval: {mode:'always'}})
+  } else if (step && label === questionChoice(step)) {
+    chooseOutcome({outcome: label === 'ASK' ? 'ASK' : '@ask', to: test.stage, approval: {mode:'always'}})
   }
   else if (step) chooseOutcome(step.routes.find(r => r.outcome === label))
   if (editor.view !== 'board') editor.view = 'board'
@@ -990,9 +996,6 @@ function boardForm() {
     ${field('Name', model.name, v => { model.name = v })}
     ${field('Colour', model.color, v => { model.color = orNull(v) }, {color: true, placeholder: 'none', hint: 'Tints every column of the board. A column with a background of its own keeps that.'})}
     ${taskField(model, 'Board instructions', 'board-instructions', INTENT_HINT)}
-    ${resumeField(model, true)}
-    ${field('Start step', model.start, v => { model.start = v }, {options: [...stepsOf(model).map(s => [s.id, s.name || s.id]),
-      ...(stepsOf(model).some(s => s.id === model.start) ? [] : [[model.start, model.start + ' (unknown)']])], hint: 'Used when a handoff chooses the board default. A handoff can also name a specific step. New jobs enter through their source trigger.'})}
     <div class="be-row">${field('Ask you after (step visits)', model.maxVisits, v => { model.maxVisits = Number(v) || 0 }, {type: 'number', hint: 'Stops a card that goes round.'})}
       ${field('Enable cost limit', model.maxCostUsd != null, on => { model.maxCostUsd = on ? 0 : null }, {type: 'checkbox', hint: 'Pause before the next step if spending reaches the limit or a cost is unknown.'})}</div>
     ${model.maxCostUsd == null ? '' : field('Cost limit (USD)', model.maxCostUsd || '', v => { model.maxCostUsd = Number(v) }, {type: 'number', placeholder: 'Enter a positive amount'})}
@@ -1012,20 +1015,16 @@ function boardForm() {
 const INTENT_HINT = 'Every agent reads this file. Describe the board’s purpose, what counts as done and when to ask someone for a decision.'
 const INTENT_PLACEHOLDER = 'This board handles … for …\nIn scope: …\nOut of scope: …\nDone means: …'
 
-function resumeField(settings, board = false) {
-  const inherited = editor.model.resumeAfterQuestion
-  const options = [['', board ? 'Step that asked' : 'Board default · ' + (inherited && inherited !== '@current' ? stepName(inherited) : 'step that asked')],
-    ...(!board ? [['@current', 'Step that asked']] : []), ...stepsOf(editor.model).map(s => [s.id, s.name || s.id])]
-  const waiting = editor.model.columns.find(c => c.states.includes('needs-human'))
-  const fallback = 'Column of the step that asked'
-  const placement = waiting
-    ? `<p class="note">Questions wait in ${esc(waiting.name)}, the column for <code>needs-human</code>.</p>`
-    : field('Wait for an answer in', settings.questionColumn || '', v => { settings.questionColumn = orNull(v) },
-      {options: [['', board ? fallback : 'Board default · ' + (editor.model.questionColumn || fallback)],
-        ...editor.model.columns.map(c => [c.name, c.name])], hint: 'Used when no column holds needs-human.'})
-  return placement + field('Resume after a question', (board && settings.resumeAfterQuestion === '@current' ? '' : settings.resumeAfterQuestion) || '', v => { settings.resumeAfterQuestion = orNull(v) },
-    {options, hint: 'The selected step receives the answer and continues the work.'})
+function questionColumnName() {
+  const model = editor.model
+  return model.columns.find(c => c.states.includes('needs-human'))?.name || model.questionColumn || 'Needs you'
 }
+
+const statusNames = new Map([['needs-human', 'Waiting for you'], ['failed', 'Failed'], ['stopped', 'Stopped'],
+  ['rejected', 'Rejected'], ['merged', 'Merged'], ['done', 'Done']])
+const statusName = id => statusNames.get(id) || id
+
+const questionChoice = step => step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? 'Ask owner' : 'ASK'
 
 async function openSelectionYaml() {
   const {board, selection, view} = editor
@@ -1056,7 +1055,7 @@ async function openSelectionYaml() {
 
 function columnForm(index) {
   const columns = editor.model.columns, column = columns[index]
-  const states = pickList('States', 'State', [...new Set([...editor.choices.states,...(editor.model.successfulStates||[])])], column.states, list => setStates(column, list))
+  const states = stateList([...new Set([...editor.choices.states,...(editor.model.successfulStates||[])])], column.states, list => setStates(column, list))
   const move = by => () => { columns.splice(index + by, 0, ...columns.splice(index, 1)); editor.selection = {kind: 'column', id: index + by}; changed({inspector: true}) }
   return `<div class="be-title"><h2>${esc(column.name || 'Column')} <small>column</small></h2><span class="be-order">${index > 0 ? act('', move(-1), {symbol: 'left', title: 'Move column left'}) : ''}${index < columns.length - 1 ? act('', move(1), {symbol: 'right', title: 'Move column right'}) : ''}${act('', () => deleteColumn(index), {symbol: 'trash', tone: 'danger', title: 'Delete column'})}</span></div>
     ${column.file ? act(column.file.slice(2), openSelectionYaml, {title: 'Edit this column’s YAML'}) : ''}
@@ -1068,7 +1067,7 @@ function columnForm(index) {
     ${!column.states.length ? taskField(column, 'Column instructions', column.name, 'Read by every agent in every step in this column.') : ''}
     ${column.steps.length ? `<p class="metric-note">Holds ${column.steps.length} ${column.steps.length === 1 ? 'step' : 'steps'}: select one on the board to edit it.</p>`
       : `${states}
-        <p class="metric-note">The end and waiting states whose cards are shown here. A column holds either steps or states: with no state, add a step to it on the board.</p>`}
+        <p class="metric-note">${column.states.includes('needs-human') ? 'Waiting for you includes questions and approvals from every step.' : 'Choose which cards appear here. Leave this list empty to add steps.'}</p>`}
     <details class="be-agent-options be-appearance"><summary>Appearance</summary>
       <div class="be-row">${iconField(column.icon, v => { column.icon = orNull(v) })}
         ${field('Icon colour', column.color || '', v => { column.color = orNull(v) }, {options: colorOptions(column.color), color: true, hint: 'Click the swatch for a custom colour.'})}</div>
@@ -1114,6 +1113,7 @@ async function deleteColumn(index) {
     html: `<p><b>${esc(name)}</b> is removed from the draft${held ? `, with its steps: ${held}` : ''}. The board changes when you publish.</p>`})) return
   editor.model.steps = editor.model.steps.filter(entry => !column.steps.includes(entry.step.id))
   editor.model.columns.splice(editor.model.columns.indexOf(column), 1)
+  keepLegacyStart(editor.model)
   editor.selection = {kind: 'board'}
   changed({inspector: true})
 }
@@ -1133,7 +1133,6 @@ function referencesTo(steps, column = null, states = column?.states || []) {
   const lost = states.filter(state => !model.columns.some(other => other !== column && other.states.includes(state)))
   const gone = [...steps, ...lost]
   const questions = column && states === column.states && !model.columns.some(other => other !== column && other.name === column.name) ? column.name : null
-  if (steps.includes(model.start)) add('board', 'Board settings', 'Start step → ' + stepName(model.start))
   for (const owner of [model, ...stepsOf(model).filter(step => !steps.includes(step.id))]) {
     const place = owner === model ? ['board', 'Board settings'] : ['step:' + owner.id, owner.name || owner.id]
     for (const route of owner.routes || []) {
@@ -1180,7 +1179,7 @@ function refuseLostStates(column, states, name) {
   const lost = Object.keys(ENGINE_STATES).filter(state => states.includes(state) && !(state === 'needs-human' && editor.model.questionColumn) &&
     !editor.model.columns.some(other => other !== column && other.states.includes(state)))
   if (!lost.length) return false
-  const codes = listed(lost.map(state => `<code>${esc(state)}</code>`), 'and'), whole = states === column.states
+  const codes = listed(lost.map(state => esc(statusName(state))), 'and'), whole = states === column.states
   confirmAction({title: name + ' cannot be ' + (whole ? 'deleted' : 'removed'),
     html: `<p>Jobs come here when they ${listed(lost.map(state => ENGINE_STATES[state]), 'or')}. Every board needs a place for them.</p>
       <p>${whole ? `You can rename or move the column. To delete it, first give ${codes} to another column.` : 'Add it to another column first.'}</p>`})
@@ -1188,7 +1187,7 @@ function refuseLostStates(column, states, name) {
 }
 
 function setStates(column, list) {
-  const lost = column.states.filter(state => !list.includes(state)), name = listed(lost, 'and')
+  const lost = column.states.filter(state => !list.includes(state)), name = listed(lost.map(statusName), 'and')
   if (refuseLostStates(column, lost, name) || refuseReferenced(name, referencesTo([], column, lost))) return
   column.states = list
 }
@@ -1246,7 +1245,7 @@ function workChoice(step) {
     changed({inspector: true})
   })).join('')
   return `<h3 class="be-h">What should this step do?</h3><div class="be-work-list">${agent}${actions}</div>
-    <p class="metric-note">For a human decision, choose “Ask me before it moves on” on the route that needs approval.</p>`
+    <p class="metric-note">For a human decision, choose “Require my approval before continuing” on the route that needs approval.</p>`
 }
 
 const resultKey = name => 'result:' + name
@@ -1310,7 +1309,7 @@ function connection(step, choices) {
   const sources = [...new Set(choices.filter(c => step.inputs?.includes(c.key)).map(c => c.source))]
   if (sources.length !== 1 || sources[0].disabled) return ''
   const from = sources[0], route = from.routes[0]
-  if (from.routes.some(r => r.to === step.id)) {
+  if (from.routes.some(r => routeTarget(from, r) === step.id)) {
     const canEnd = from.routes.length === 1 && route.outcome === 'completed' && !route.approval &&
       !route.measurement && !route.delaySeconds && declaredStates().includes('done')
     const disconnect = async () => {
@@ -1324,7 +1323,7 @@ function connection(step, choices) {
   }
   if (from.routes.length !== 1 || route.outcome !== 'completed' || route.to !== 'done' ||
       route.approval || route.measurement || route.delaySeconds || step.id === editor.model.start ||
-      stepsOf(editor.model).some(other => other.routes.some(r => r.to === step.id))) return ''
+      stepsOf(editor.model).some(other => other.routes.some(r => routeTarget(other, r) === step.id))) return ''
   return `<div class="be-connect">
     <p>${esc(from.name)} currently ends the job. Continue here instead?</p>
     ${act('Connect from ' + from.name, () => { route.to = step.id; changed({inspector:true}) }, {symbol:'right'})}
@@ -1358,7 +1357,7 @@ function stepOverview(step, action) {
     ${row('Uses',inputs.join(', ') || (action ? (action.requiresInputs ? 'Choose an input' : 'Card') : 'Card and recent work'))}
     ${row('Returns',step.agents.map(m=>m.output || 'Report').join(', '))}
     <dt>Next</dt><dd>${routes.map(r => '<div><b>'+esc(r.outcome || '?')+'</b> → '+
-      esc(r.to ? destinationName(r.to,true) : 'Choose a destination')+
+      esc(r.to ? routeLabel(step, r) : 'Choose a destination')+
       (r.approval?.mode === 'trial' ? ' · Trial' : r.approval ? ' · asks you' : r.delaySeconds ? ' · '+esc(r.delaySeconds)+'s' : '')+'</div>').join('')}</dd></dl>`
 }
 
@@ -1379,13 +1378,13 @@ function stepForm(step) {
     ${step.agents.length ? resultInputs(step, action) : ''}
     ${field('Run this step', !step.disabled, on => { step.disabled = !on; changed({inspector: true}) }, {type: 'checkbox', hint: 'When off, the card follows a route without running this step.'})}
     ${action || !step.agents.length ? '' : repositoryField(step)}
-    ${step.disabled && step.routes.length > 1 ? field('While off, cards follow', step.whenDisabled || '', v => { step.whenDisabled = orNull(v); changed() }, {options: [...(step.routes.some(r => r.outcome === step.whenDisabled) ? [] : [['', 'choose an outcome']]), ...step.routes.filter(r => r.outcome).map(r => [r.outcome, `${r.outcome} → ${destinationName(r.to)}`])], hint: 'The card moves on as if the step had returned this outcome.'}) : ''}
-    ${!agentStep ? '' : `<details class="be-agent-options"${!step.agents.length ? ' open' : ''}><summary>Agent settings and instructions</summary>${task ? taskField(step, 'Shared step instructions', step.id + '-shared', 'Read by every agent in this step.') : ''}${step.routes.some(r => r.outcome.toUpperCase() === 'ASK') ? '' : resumeField(step)}
+    ${step.disabled && step.routes.length > 1 ? field('While off, cards follow', step.whenDisabled || '', v => { step.whenDisabled = orNull(v); changed() }, {options: [...(step.routes.some(r => r.outcome === step.whenDisabled) ? [] : [['', 'choose an outcome']]), ...step.routes.filter(r => r.outcome).map(r => [r.outcome, `${r.outcome} → ${destinationName(routeTarget(step, r))}`])], hint: 'The card moves on as if the step had returned this outcome.'}) : ''}
+    ${!agentStep ? '' : `<details class="be-agent-options"${!step.agents.length ? ' open' : ''}><summary>Agent settings and instructions</summary>${task ? taskField(step, 'Shared step instructions', step.id + '-shared', 'Read by every agent in this step.') : ''}<p class="note">If an agent needs your answer, the card waits in ${esc(questionColumnName())}. Your reply goes back to this step.</p>
       ${step.agents.map((agent, i) => agentDetails(step, agent, i, !!task)).join('')}</details>`}
     <h3 class="be-h be-routes-title">Routes ${handbookHelp('routes')}</h3>
-    ${action || !step.agents.length || step.routes.length === 1 && step.routes[0].outcome === 'completed' ? '' : `<p class="metric-note">An agent picks one outcome by its description. The first route in the list wins when agents disagree. Any agent can also ask you (ASK) without a route. A single route named <code>completed</code> needs no choice.</p>`}
+    ${action || !step.agents.length || step.routes.length === 1 && step.routes[0].outcome === 'completed' ? '' : `<p class="metric-note">The first matching route wins. If only you can decide, the card waits in ${esc(questionColumnName())} without a route.</p>`}
     ${step.routes.map((route, i) => routeForm(step, route, i)).join('')}
-    ${action ? '' : `<div class="be-actions">${act('Route', () => { step.routes.push({outcome: step.routes.length ? '' : 'completed', when: null, to: '', approval: null}); changed({inspector: true}) }, {symbol: 'plus'})}</div>`}
+    ${action ? '' : `<div class="be-actions">${act('Route', () => { step.routes.push({outcome: step.routes.length ? '' : 'completed', when: null, to: NEXT_STEP, approval: null}); changed({inspector: true}) }, {symbol: 'plus'})}</div>`}
     <h3 class="be-h">Step settings</h3>
     ${field('Ask before repeating after this many visits', step.askAfterVisits ?? '', v => { step.askAfterVisits = v ? Number(v) : null }, {type: 'number', hint: 'Leave blank for the board limits alone. Counts visits to this step in this job.'})}
     ${iconField(step.marker?.icon, v => { const icon = orNull(v), label = step.marker?.label ?? null
@@ -1464,17 +1463,17 @@ function uniqueTaskFile(base) {
 
 // Several of a known set (a member's skills and tools, a column's states), edited as a list like a step's
 // routes: each chosen one is a row with its choice and a bin, and the button adds the next free one.
-function pickList(legend, noun, names, chosen, set, stepId) {
+function stateList(names, chosen, set) {
   if (!names.length) return ''
   const free = names.filter(name => !chosen.includes(name))
   const rows = chosen.map((name, i) => {
-    const options = [name, ...free].map(n => [n, n])
+    const options = [name, ...free].map(n => [n, statusName(n)])
     const n = formFields.push(v => { set(chosen.map((c, at) => at === i ? v : c)); changed({inspector: true}) }) - 1
-    return `<div class="be-card be-pick"><div class="be-card-head"><select data-f="${n}" id="be-f${n}" aria-label="${esc(noun)}">${options.map(([key, text]) => `<option value="${esc(key)}" ${key === name ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select>
-      <span class="be-order">${stepId ? skillLink(name,stepId,true) : ''}${act('', () => { set(chosen.filter((_, at) => at !== i)); changed({inspector: true}) }, {symbol: 'trash', tone: 'danger', title: 'Remove ' + noun.toLowerCase()})}</span></div></div>`
+    return `<div class="be-card be-pick"><div class="be-card-head"><select data-f="${n}" id="be-f${n}" aria-label="Status">${options.map(([key, text]) => `<option value="${esc(key)}" ${key === name ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select>
+      <span class="be-order">${act('', () => { set(chosen.filter((_, at) => at !== i)); changed({inspector: true}) }, {symbol: 'trash', tone: 'danger', title: 'Remove status'})}</span></div></div>`
   }).join('')
-  return `<h3 class="be-h">${esc(legend)}</h3>${rows || `<p class="metric-note">None added.</p>`}
-    ${free.length ? `<div class="be-actions">${act(noun, () => { set([...chosen, free[0]]); changed({inspector: true}) }, {symbol: 'plus'})}</div>` : ''}`
+  return `<h3 class="be-h">Cards shown here</h3>${rows || `<p class="metric-note">None added.</p>`}
+    ${free.length ? `<div class="be-actions">${act('Add status', () => { set([...chosen, free[0]]); changed({inspector: true}) }, {symbol: 'plus'})}</div>` : ''}`
 }
 
 function skillLink(skill, step, compact = false) {
@@ -1484,14 +1483,16 @@ function skillLink(skill, step, compact = false) {
 
 function routeForm(step, route, index) {
   const model = editor.model
-  const targets = [['', 'choose where it goes'],
+  const targets = [...(route.to ? [] : [['', 'choose where it goes']]), [NEXT_STEP, 'Next step'],
     ...stepsOf(model).map(s => [s.id, destinationName(s.id)]),
-    ...declaredStates().filter(s => !['failed', 'stopped'].includes(s)).map(s => [s, 'State · ' + s]),
+    ...declaredStates().filter(s => !['failed', 'stopped'].includes(s)).map(s => [s, 'State · ' + statusName(s)]),
     ...editor.choices.boards.flatMap(to => {
       const board = routeBoard(to.slice(10))
       const steps = (board?.columns || []).flatMap(column => column.steps || [])
-      return [to, ...steps.map(id => to + '/' + id)].map(value => [value, destinationName(value)])
+      return steps.map(id => to + '/' + id).map(value => [value, destinationName(value)])
     })]
+  // Only an existing route may keep its old board-only destination.
+  if (editor.choices.boards.includes(route.to)) targets.push([route.to, destinationName(route.to)])
   if (route.to && !targets.some(([key]) => key === route.to)) targets.push([route.to, route.to + ' (unknown)'])
   const remove = () => { if (step.whenDisabled === route.outcome) step.whenDisabled = null; step.routes.splice(index, 1); changed({inspector: true}) }
   const move = by => () => { step.routes.splice(index + by, 0, ...step.routes.splice(index, 1)); changed({inspector: true}) }
@@ -1504,13 +1505,14 @@ function routeForm(step, route, index) {
     else delete m[key]
     if (!Object.values(m).some(Boolean)) route.measurement = null
   }
+  const followsOrder = route.to === NEXT_STEP
   const back = stepIndex(route.to) >= 0 && stepIndex(route.to) < stepIndex(step.id)
-  return `<div class="be-card"><div class="be-card-head"><b>${esc(route.outcome || 'New outcome')}</b><span class="metric-note">→ ${esc(destinationName(route.to))}${back ? ' · sends the card back' : ''}</span>
+  return `<div class="be-card"><div class="be-card-head be-route-head"><b>${esc(route.outcome || 'New outcome')}</b><span class="metric-note">${followsOrder ? '' : '→ ' + esc(destinationName(route.to))}${back ? ' · sends the card back' : ''}</span>
       <span class="be-order">${index > 0 ? act('', move(-1), {symbol: 'up', title: 'Earlier: wins over the routes below'}) : ''}${index < step.routes.length - 1 ? act('', move(1), {symbol: 'down', title: 'Later'}) : ''}${actionFor(step) ? '' : act('', remove, {symbol: 'trash', tone: 'danger', title: 'Remove route'})}</span></div>
     ${actionFor(step) ? '' : field('Outcome', route.outcome, rename, {mono: true, placeholder: 'PASS, CHANGES, …'})}
-    ${field('Leads to', route.to, v => { route.to = v }, {options: targets})}
+    ${field('Leads to', route.to, v => { route.to = v }, {options: targets, hint: followsOrder ? 'Next step → ' + routeLabel(step, route) : ''})}
     ${route.outcome === 'completed' ? '' : actionFor(step) ? `<p class="metric-note">${esc(route.when)}</p>` : field('When', route.when, v => { route.when = orNull(v) }, {rows: 2, hint: 'What the agent reads to choose this outcome.'})}
-    ${field('Ask me before it moves on', !!approval, on => { route.approval = on ? {mode: 'always', question: null, onRework: null} : null; changed({inspector: true}) }, {type: 'checkbox'})}
+    ${field('Require my approval before continuing', !!approval, on => { route.approval = on ? {mode: 'always', question: null, onRework: null} : null; changed({inspector: true}) }, {type: 'checkbox'})}
     ${approval ? `<div class="be-row">${field('When to ask', approval.mode, v => { approval.mode = v }, {options: [['always', 'always'], ['unless-auto', 'only on a manual run'], ['trial', 'Trial · show recommendation and wait']]})}
       ${field('On “request changes”, go to', approval.onRework || '', v => { approval.onRework = orNull(v) }, {options: [['', 'no change requests'], ...stepsOf(model).map(s => [s.id, s.name || s.id])]})}</div>
       ${approval.mode === 'trial' ? '<p class="metric-note">The current step runs. You see the proposed move and decide before the next step starts, even on automatic runs.</p>' : ''}
@@ -1571,6 +1573,11 @@ function moveStep(step, from, to) {
   changed({inspector: true})
 }
 
+// Older YAML still needs a valid start ID. Incoming routes protect their targets from deletion.
+function keepLegacyStart(model) {
+  if (!findStep(model.start)) model.start = model.columns.find(c => c.steps.length)?.steps[0] || ''
+}
+
 async function deleteStep(step) {
   const model = editor.model, name = step.name || step.id
   if (refuseReferenced(name, referencesTo([step.id]))) return
@@ -1578,6 +1585,7 @@ async function deleteStep(step) {
     html: `<p><b>${esc(name)}</b> is removed from the draft. The board changes when you publish.</p>`})) return
   model.steps = model.steps.filter(entry => entry.step !== step)
   for (const column of model.columns) column.steps = column.steps.filter(s => s !== step.id)
+  keepLegacyStart(model)
   editor.selection = {kind: 'board'}
   changed({inspector: true})
 }
@@ -1589,11 +1597,10 @@ function uniqueId(base, taken) {
 function addStep(columnIndex) {
   const model = editor.model, column = model.columns[columnIndex]
   const id = uniqueId('step', stepsOf(model).map(s => s.id))
-  const all = model.columns.flatMap(c => c.steps), after = column.steps.at(-1) ?? all.filter(s => stepIndex(s) < columnIndex).at(-1)
-  const next = all[all.indexOf(after) + 1]
   model.steps.push({file: null, step: {id, instructions: null, name: 'New step', inputs: [], repository: 'none', marker: null, execution: 'parallel', disabled: false, whenDisabled: null, agents: [], skills: [], models: [],
-    routes: [{outcome: 'completed', when: null, to: next || declaredStates().find(s => s === 'done') || '', approval: null}]}})
+    routes: [{outcome: 'completed', when: null, to: NEXT_STEP, approval: null}]}})
   column.steps.push(id)
+  if (!model.start) model.start = id
   editor.selection = {kind: 'step', id}
   changed({inspector: true})
   if (innerWidth <= 1100) $('be-inspector').scrollIntoView({block:'start'})

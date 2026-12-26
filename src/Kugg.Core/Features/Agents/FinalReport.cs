@@ -7,7 +7,7 @@ namespace Kugg.Features.Agents;
 /// <summary>The CLI supplies data. Only the runner chooses the two delivery paths.</summary>
 internal static class FinalReport
 {
-    internal static string Instruction(bool scored) =>
+    internal static string Instruction(bool scored, IReadOnlyList<string> outcomes) =>
         " IMPORTANT delivery override for this run. Kugg writes your report and outcome files. " +
         "Do not create those files yourself. Return only the following final response, without fences or preamble. " +
         (scored
@@ -17,7 +17,7 @@ internal static class FinalReport
               "including commit, plan token and all evidence. Include repository from KUGG_REPOSITORIES if commits repeat. " +
               "Checks must cover ONLY production and test IDs, exactly once. For every other ID provide an exclusions entry with file, kind and reason. " +
               "For checks use a short exact anchor unique to one line in the file. OMIT line in checks, Kugg locates it. " +
-              "Keep exact line numbers for findings. Kugg runs the packaged scorer on stdin. Only if blocked return ASK on line 1 and explain on subsequent lines."
+              $"Keep exact line numbers for findings. Kugg runs the packaged scorer on stdin. If you need the owner, return {BoardDefinition.OwnerQuestion(outcomes)} on line 1 and explain on subsequent lines."
             : "Line 1 must contain just the exact outcome ID from the instructions. From line 2 give the full report.");
 
     internal static (string Outcome, string Body) Parse(string? text, IReadOnlyList<string> outcomes, bool scored)
@@ -27,7 +27,8 @@ internal static class FinalReport
         var line = text.IndexOf('\n');
         var outcome = text[..line].Trim();
         var body = text[(line + 1)..].Trim();
-        if (body.Length == 0 || outcome != BoardDefinition.Ask &&
+        var question = outcome == BoardDefinition.Ask || outcome == BoardDefinition.OwnerQuestion(outcomes);
+        if (body.Length == 0 || !question &&
             (scored ? outcome != "EVIDENCE" : !outcomes.Contains(outcome)))
             throw new InvalidDataException("Missing evidence, unknown outcome or empty report.");
         return (outcome, body);
@@ -37,7 +38,7 @@ internal static class FinalReport
     {
         var path = options.ReportFile ?? throw new InvalidDataException("No report destination.");
         var (outcome, body) = Parse(text, options.Outcomes, options.Processor != null);
-        if (options.Processor is { } processor && outcome != BoardDefinition.Ask)
+        if (options.Processor is { } processor && outcome == "EVIDENCE")
             (outcome, body) = await processor.VerifyAsync(options, body, runner, token);
         token.ThrowIfCancellationRequested();
         AtomicFile.Write(path, body + "\n");

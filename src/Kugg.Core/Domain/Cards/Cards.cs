@@ -59,11 +59,13 @@ internal sealed record CardRequest(string Root, string Workspace, string Job)
 /// the request came from and the trigger that receives it.</summary>
 internal sealed record NewCard(string Root, string Workspace, string Request)
 {
-    /// <summary>The trigger the card comes in by (<see cref="ColumnTrigger.Active"/>): the board's
-    /// column that lists it receives the card. Set by the caller, never by what a client sends.</summary>
+    /// <summary>The source is set by the caller, never by what a client sends.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string Source { get; init; } = "";
     internal string? TriggerId { get; init; }
+    internal string? McpStep { get; init; }
+    internal string EntryStep(BoardDefinition definition) => Source == ColumnTrigger.Mcp
+        ? definition.McpEntryStep(McpStep) : definition.EntryStep(Source, TriggerId);
     internal IntakeReceipt? Intake { get; init; }
 
     /// <summary>Repositories the card works in besides the one it starts in. Each is connected to the workspace.</summary>
@@ -107,7 +109,7 @@ internal static class Cards
     private const int ExitNeedsHuman = 2;
 
     private sealed record CardSetup(
-        BoardRuntime State, BoardDefinition Definition, string Version,
+        BoardRuntime State, BoardDefinition Definition, string Version, string Entry,
         string? Type, string Title, string? Reference, CardRepository.Origin? Origin)
     {
         internal List<JobRepository> Others { get; init; } = [];
@@ -127,8 +129,7 @@ internal static class Cards
         return tool;
     }
 
-    /// <summary>Put a new card on the board, in the column whose triggers list its source, at the board's
-    /// current version, and return its id.</summary>
+    /// <summary>Put a new card at its entry step on the current board version and return its ID.</summary>
     public static async Task<string> CreateAsync(NewCard card, CancellationToken cancellationToken)
     {
         var live = ValidateNewCard(card);
@@ -138,6 +139,7 @@ internal static class Cards
         // The card runs on the board as it is now: later changes reach new cards only.
         var version = BoardVersions.Save(card.Root, card.Workspace);
         var definition = BoardDefinition.Load(BoardVersions.FolderOf(card.Root, card.Workspace, version));
+        var entry = card.EntryStep(definition);
         var origin = await ResolveOriginAsync(card, cancellationToken);
         var others = OtherRepositories(card, origin);
         var (type, title) = JobType.SplitPrefix(card.Request, definition);
@@ -148,7 +150,7 @@ internal static class Cards
                 throw new InvalidOperationException("The board moved or was removed. Refresh and try again.");
             card.RecheckIntake?.Invoke();
             var state = CardStore.Runtime(card.Root, card.Workspace);
-            var setup = new CardSetup(state, definition, version, type, title, source, origin) { Others = others };
+            var setup = new CardSetup(state, definition, version, entry, type, title, source, origin) { Others = others };
             return SaveNewCard(card, setup, attached);
         }, cancellationToken);
         // The card has its own copies. A leftover upload expires by itself.
@@ -179,7 +181,7 @@ internal static class Cards
         if (!ColumnTrigger.Active.Contains(card.Source) &&
             !(card.Source == ColumnTrigger.Reference && card.Intake != null && TriggerDefinition.ValidId(card.TriggerId)))
             throw new InvalidOperationException($"A new card needs its source: {string.Join(", ", ColumnTrigger.Active)}.");
-        live.EntryStep(card.Source, card.TriggerId);
+        card.EntryStep(live);
         // Includes and skill references are resolved when a prompt is put together: a broken one
         // must refuse the card here, not fail it at the step that uses it.
         foreach (var member in live.Steps.Values.SelectMany(step => step.Agents))
@@ -242,7 +244,7 @@ internal static class Cards
 
     private static Card BuildNewCard(string id, string jobDir, NewCard card, CardSetup setup)
     {
-        var entry = setup.Definition.EntryStep(card.Source, card.TriggerId);
+        var entry = setup.Entry;
         var first = setup.Definition.Steps[entry];
         var usesRepository = setup.Origin != null && !first.Disabled && first.UsesRepository(setup.Origin.Repo);
         var worktree = usesRepository

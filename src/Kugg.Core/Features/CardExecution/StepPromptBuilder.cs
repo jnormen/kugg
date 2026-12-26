@@ -116,13 +116,13 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
         var outcomes = Chooses(step)
             ? $"Choose exactly one outcome and write only its ID in {report}.outcome:\n{string.Join('\n', step.Routes.Select(r => $"{r.Outcome}: {r.When}"))}\n"
             : "";
-        var ask = AskNote(definition, step, report);
+        var ask = AskNote(step, report);
         var format = task.Member.Format == "object"
-            ? $"Deliver '{task.Member.Output}' as a single JSON object with unique keys, without Markdown fences. For ASK write the question as text."
+            ? $"Deliver '{task.Member.Output}' as a single JSON object with unique keys, without Markdown fences. For {step.QuestionOutcome} write the question as text."
             : "If you hit an environment, credential, tool or skill problem that blocked or degraded this run, note it briefly under a `## Harness issues` heading in your report.";
         var workLocation = WorkLocationNote(definition, job) + RevisionNote(task.Member.AllowedTools, cleanHeads);
         var resumeNote = unfinishedWork != null
-            ? $"\nUnfinished changes from an earlier interrupted run are on disk ({unfinishedWork.TrimEnd('.')}). Run `git status` and `git diff` first to inspect them: continue from what is usable, fix or clean up what is broken, or return {BoardDefinition.Ask} if you need a decision from the owner before touching them."
+            ? $"\nUnfinished changes from an earlier interrupted run are on disk ({unfinishedWork.TrimEnd('.')}). Run `git status` and `git diff` first to inspect them: continue from what is usable, fix or clean up what is broken, or return {step.QuestionOutcome} if you need a decision from the owner before touching them."
             : "";
         return $"""
 
@@ -187,10 +187,10 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
             $"- {i.Step} / {i.Report.Id} (Id, Outcome, Text): {i.Path.Replace('\\', '/')}\n"));
     }
 
-    private static string AskNote(BoardDefinition definition, StepDefinition step, string report) =>
-        DeclaresAsk(step)
-            ? ""
-            : $"If you cannot go on without a decision from the owner, write {BoardDefinition.Ask} in {report}.outcome and open your report with the question and the options you see. The card then waits for the answer, and resumes at {step.ResumeTarget(definition.Board)} with it.\n";
+    private static string AskNote(StepDefinition step, string report) =>
+        "Check available evidence and earlier answers first. If a listed outcome lets another step resolve the issue, use it and include the question and all findings. " +
+        $"If only the owner can decide or supply missing information, do not guess. Write {step.QuestionOutcome} in {report}.outcome and open your report with the question and options. Keep any findings in the report. " +
+        $"The card waits for the answer and resumes at {step.Id} with it.\n";
 
     internal static string RevisionNote(IReadOnlyList<string> tools, IReadOnlyDictionary<string, string>? heads) =>
         heads is not { Count: > 0 } || tools.Count == 0 || tools.Contains("Bash", StringComparer.OrdinalIgnoreCase)

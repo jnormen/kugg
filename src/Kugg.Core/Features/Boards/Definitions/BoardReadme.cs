@@ -43,9 +43,14 @@ internal sealed partial class BoardReadme
             .AppendLine($"[Explore the interactive flow map]({guideUrl}) with `kugg start` running.")
             .AppendLine().AppendLine("Choose **Test this board** to move a demo card through the configured outcomes and approvals. Select a step and switch **Configuration** to a job to inspect its saved instructions, referenced skills and recorded runs.")
             .AppendLine();
-        foreach (var column in _board.Columns.Where(c => c.Triggers.Count > 0))
-            _doc.AppendLine($"New cards from {Text(string.Join(", ", column.Triggers.Select(t => t.Source)))} enter **{Text(column.Name)}**.").AppendLine();
-        _doc.AppendLine($"A handoff to this board defaults to **{Text(Name(_board.Start))}**. A route can also name a specific step here.").AppendLine();
+        foreach (var column in _board.Columns)
+        {
+            var sources = column.Triggers.Select(t => t.Source).Where(source => source != ColumnTrigger.Mcp);
+            if (string.Join(", ", sources) is { Length: > 0 } names)
+                _doc.AppendLine($"New cards from {Text(names)} enter **{Text(column.Name)}**.").AppendLine();
+        }
+        _doc.AppendLine($"MCP jobs start at **{Text(Name(_definition.McpEntryStep()))}** unless you specify another step.").AppendLine();
+        _doc.AppendLine("For a handoff, select this board and the step that should receive the card.").AppendLine();
         if (_board.Instructions != null) _doc.AppendLine($"Every agent first reads what the board is for, in `{Text(_board.Instructions)}`.").AppendLine();
     }
 

@@ -398,6 +398,30 @@ public sealed class ModelChoiceTests
         Assert.Equal(["gpt-5.5", "absent-x", "gpt-5.5"], agent.Tried);
     }
 
+    [Theory]
+    [InlineData("parallel", 3)]
+    [InlineData("sequential", 1)]
+    public async Task LegacyRouteStillAllowsOwnerQuestionsAndResumesTheAskingStep(string execution, int started)
+    {
+        // Arrange
+        var (sample, card) = await ReviewCardAsync(execution, "gpt-5.5");
+        using var _ = sample;
+        var agent = new Reviewers("@ask");
+
+        // Act
+        await RunAsync(sample, card, agent);
+        var waiting = sample.Card(card);
+        var resumed = new Reviewers("ASK");
+        await RunAsync(sample, card, resumed, "Use European addresses.");
+
+        // Assert
+        Assert.Equal((Stage.NeedsHuman, "work", "work"), (waiting.Stage, waiting.Progress.PausedAt, waiting.Progress.Destination));
+        Assert.Equal(started, agent.Started.Count);
+        Assert.Contains("code", resumed.Started);
+        Assert.Contains("lead", resumed.Started);
+        Assert.Equal("done", sample.Card(card).Stage);
+    }
+
     [Fact]
     public async Task Card_FollowsTheAskRoute_When_AnAgentChoseIt()
     {

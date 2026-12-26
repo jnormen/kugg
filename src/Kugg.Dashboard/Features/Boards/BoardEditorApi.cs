@@ -40,12 +40,12 @@ internal sealed class BoardEditorApi(DashboardContext context)
         try
         {
             var state = new BoardDraft(board.Repo.Path, board.Key).Open();
-            return EditorJson(new { State = state, Choices = BoardChoices(board.Repo.Path, board.Key) });
+            return EditorJson(new { State = state, Choices = BoardChoices(board.Repo.Path, board.Key, state.Model.Start) });
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or YamlDotNet.Core.YamlException) { return Text(422, e.Message); }
     }
 
-    private static object BoardChoices(string repo, string key)
+    private static object BoardChoices(string repo, string key, string legacyStart)
     {
         SkillCatalog.EnsureGlobalSkills();
         var folder = BoardFolders.DirectoryFor(repo, key);
@@ -76,7 +76,7 @@ internal sealed class BoardEditorApi(DashboardContext context)
             TaskTexts = taskTexts,
             BoardDefinition.States,
             Boards = BoardFolders.List(repo).Where(b => b != key).Select(b => "workspace/" + b),
-            Incoming = BoardHandoffs.Into(repo, key),
+            Incoming = BoardHandoffs.Into(repo, key, legacyStart),
         };
     }
 

@@ -228,12 +228,15 @@ internal sealed partial class LiveChecks
         await Expect(testCardLane).ToHaveAttributeAsync("aria-label", "Intake");
         await Click("[data-sel='step:intake']");
         await Click("#be-form .be-agent-options > summary");
-        await Expect(Find("#be-form")).ToContainTextAsync("Questions wait in Needs you");
-        await EditorField("Resume after a question").SelectOptionAsync("approve");
+        await Expect(Find("#be-form")).ToContainTextAsync("Your reply goes back to this step");
+        await Expect(EditorField("Resume after a question")).ToHaveCountAsync(0);
         await Act("ASK");
         await Expect(testCardLane).ToHaveAttributeAsync("aria-label", "Needs you");
-        await Find("#be-answer").FillAsync("Proceed to approval");
+        await Find("#be-answer").FillAsync("Continue with intake");
         await Act("Send answer");
+        await Expect(testCardLane).ToHaveAttributeAsync("aria-label", "Intake");
+        foreach (var outcome in new[] { "ACCEPT", "READY_TO_BUILD", "PASS", "completed", "PASS", "PASS", "TEXT", "PASS" })
+            await Act(outcome);
         await Expect(Find("#be-test")).ToContainTextAsync("in Approval");
         await Act("ASK");
         await Expect(testCardLane).ToHaveAttributeAsync("aria-label", "Needs you");

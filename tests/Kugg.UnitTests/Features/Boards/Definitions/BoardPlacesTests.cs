@@ -60,6 +60,22 @@ public sealed class BoardPlacesTests : IDisposable
         Assert.Null(error);
     }
 
+    [Fact]
+    public void QuestionsUseTheBoardWaitingColumnEvenOnOlderBoards()
+    {
+        // Arrange
+        var sut = Board("done, failed, stopped, rejected", "questionColumn: Rest\nresumeAfterQuestion: work\n");
+        var step = new StepDefinition { Id = "sort", QuestionColumn = "Work", ResumeAfterQuestion = "work" };
+
+        // Act
+        var place = step.WaitingColumn(sut.Board);
+        var question = step.QuestionOutcome;
+
+        // Assert
+        Assert.Equal("Rest", place);
+        Assert.Equal("ASK", question);
+    }
+
     public static TheoryData<string> ShippedBoards => [.. BoardTemplate.Ids];
 
     [Theory]
@@ -75,6 +91,7 @@ public sealed class BoardPlacesTests : IDisposable
         // Assert
         Assert.Null(error);
         AssertRejectionAsks(sut);
+        AssertQuestions(sut);
     }
 
     [Fact]
@@ -91,6 +108,18 @@ public sealed class BoardPlacesTests : IDisposable
         Assert.NotEmpty(boards);
         Assert.Empty(errors);
         Assert.All(boards, AssertRejectionAsks);
+        Assert.All(boards, AssertQuestions);
+    }
+
+    private static void AssertQuestions(BoardDefinition sut)
+    {
+        var waiting = Assert.Single(sut.Board.Columns, column => column.States.Contains("needs-human"));
+        Assert.All(sut.Steps.Values, step =>
+        {
+            Assert.Equal(waiting.Name, step.WaitingColumn(sut.Board));
+            Assert.Null(step.QuestionColumn);
+            Assert.DoesNotContain(step.Routes, route => route.Outcome == BoardDefinition.Ask);
+        });
     }
 
     /// <summary>An agent may suggest a rejection. The owner decides, and an answer sends the job back to the same step.</summary>

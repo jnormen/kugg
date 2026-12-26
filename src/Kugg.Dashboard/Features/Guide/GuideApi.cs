@@ -152,7 +152,7 @@ internal sealed class GuideApi(DashboardContext context)
         definition.Steps.Values.Select(step => new
         {
             step.Id, step.Name, File = step.SourceFile, step.Marker, step.Execution, step.Disabled, step.WhenDisabled, step.RetainBranch, step.Repository, step.Publication, step.ExclusiveTarget, step.AskAfterVisits, step.Inputs, step.Instructions, step.Skills, step.Harness, step.Models, step.Routes,
-            QuestionColumn = step.WaitingColumn(definition.Board), ResumeStep = step.ResumeTarget(definition.Board),
+            QuestionColumn = step.WaitingColumn(definition.Board), QuestionOutcome = step.QuestionOutcome,
             Agents = step.Agents.Select(agent =>
             {
                 var skills = embedded || agent.Action != null ? [] : StepPrompts.ReferencedSkills(definition, agent, includes);

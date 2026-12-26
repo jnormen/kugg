@@ -200,7 +200,7 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         var instruction = JobInstruction(Tool, options.PromptFile, environment);
         var reply = options.Processor != null || Tool == "copilot" && run.Access == "read-only"
             && options.ReportFile != null && options.Outcomes.Count > 0 && !options.AllowedTools.Contains(CardTypeDecision.Capability);
-        if (reply) instruction += FinalReport.Instruction(options.Processor != null);
+        if (reply) instruction += FinalReport.Instruction(options.Processor != null, options.Outcomes);
         if (options.Processor != null)
         {
             environment["KUGG_REVIEW_CONTEXT"] = Convert.ToHexString(

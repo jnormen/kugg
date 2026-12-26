@@ -289,7 +289,7 @@ switch (role)
             || greeting == GreetingCase.Issue && !File.Exists("docs/review.md");
         if (title == "Conflicting review findings" && needsFix && !OwnerSays("Use a period."))
         {
-            Require(PreviousOutcome("security") == "ASK" && PreviousOutcome("test") == "CHANGES", "Lost a finding");
+            Require(PreviousOutcome("security") == "UNCLEAR" && PreviousOutcome("test") == "CHANGES", "Lost a finding");
             Outcome("ASK");
             report = "Which ending? The punctuation correction is still open.";
             break;
@@ -439,7 +439,7 @@ switch (role)
         await WaitUntilAsync(() => reviewers.All(r => File.Exists(Path.Combine(visit, r + ".started"))), 20);
         if (title == "Conflicting review findings" && File.ReadAllText("greeting.txt") != "Hello.\n" && role is "security" or "test")
         {
-            Outcome(role == "security" ? "ASK" : "CHANGES");
+            Outcome(role == "security" ? "UNCLEAR" : "CHANGES");
             report = role == "security" ? "Which ending?" : "Correct the punctuation.";
             break;
         }
@@ -460,7 +460,7 @@ void RequirePanel(string step)
     foreach (var reviewer in new[] { "security", "code", "test", "observability", "health" })
     {
         Require(prompt.Contains($"- {step} / {reviewer} (Id, Outcome, Text)"), $"Missing input from {reviewer}");
-        Require(PreviousOutcome(reviewer) is "PASS" or "CHANGES" or "ASK", $"Missing outcome from {reviewer}");
+        Require(PreviousOutcome(reviewer) is "PASS" or "CHANGES" or "UNCLEAR", $"Missing outcome from {reviewer}");
     }
 }
 

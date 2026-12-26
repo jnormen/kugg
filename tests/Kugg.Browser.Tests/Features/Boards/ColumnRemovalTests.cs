@@ -30,8 +30,8 @@ public sealed class ColumnRemovalTests(BrowserFixture browser)
         await Expect(dialog).ToContainTextAsync("Needs you cannot be deleted");
         await Expect(dialog.Locator("[value=yes]")).ToHaveCountAsync(0);
         await dialog.GetByText("Close").ClickAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Remove state" }).First.ClickAsync();
-        await Expect(dialog).ToContainTextAsync("needs-human cannot be removed");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Remove status" }).First.ClickAsync();
+        await Expect(dialog).ToContainTextAsync("Waiting for you cannot be removed");
         await dialog.GetByText("Close").ClickAsync();
 
         // A step that others point at stays until they point elsewhere.
@@ -48,12 +48,12 @@ public sealed class ColumnRemovalTests(BrowserFixture browser)
         await Column("Work").ClickAsync();
         await remove.ClickAsync();
         await Expect(dialog).ToContainTextAsync("Work cannot be deleted yet");
-        await Expect(dialog).ToContainTextAsync("Board settings");
+        await Expect(dialog).Not.ToContainTextAsync("Board settings");
+        await Expect(dialog).ToContainTextAsync("completed → Work");
         await BrowserLayout.CheckAsync(page, "column still in use", allSizes: true);
         await dialog.Locator("li", new() { HasText = "Sort" }).GetByText("Open step").ClickAsync();
         await Expect(page.Locator("#be-form h2").First).ToContainTextAsync("Sort");
         await page.GetByRole(AriaRole.Combobox, new() { Name = "Leads to", Exact = true }).SelectOptionAsync("done");
-        await page.EvaluateAsync("() => { editor.model.start = 'sort'; changed() }");
         await Column("Work").ClickAsync();
         await remove.ClickAsync();
         await Expect(dialog.Locator("h2")).ToHaveTextAsync("Delete column?");

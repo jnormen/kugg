@@ -246,7 +246,7 @@ internal sealed class BoardDraft(string repo, string key)
         if (stored.Base != fingerprint)
             throw new InvalidOperationException("The board's files changed after this draft was started. Discard the draft to edit the board as it is now.");
         var changes = Render(stored.Model, live);
-        return (changes, Validate(changes));
+        return (changes, Validate(changes, live.Model));
     }
 
     public void Discard(string revision)
@@ -268,7 +268,7 @@ internal sealed class BoardDraft(string repo, string key)
             var work = new StepDefinition
             {
                 Id = "work", Name = "Work", Repository = StepDefinition.RepositoryNone, Agents = [new StepMember { Id = "worker", Instructions = "./instructions/work-task.md" }],
-                Routes = [new RouteDefinition { Outcome = BoardDefinition.Completed, To = "done" }],
+                Routes = [new RouteDefinition { Outcome = BoardDefinition.Completed, To = RouteDefinition.NextStep }],
             };
             List<BoardColumn> columns =
             [
@@ -312,7 +312,7 @@ internal sealed class BoardDraft(string repo, string key)
             model = model with { Instructions = path, Texts = new(model.Texts) { [path] = intent } };
         }
         var changes = draft.Render(model, live);
-        draft.Validate(changes);
+        draft.Validate(changes, live.Model);
         WorkspaceDocuments.Export(WorkspaceRepos.Join(repo), key, changes);
         return true;
     }
@@ -339,7 +339,7 @@ internal sealed class BoardDraft(string repo, string key)
         {
             stepFiles = StepFiles(model, live);
             rendered = Render(model, live, stepFiles);
-            Validate(rendered);
+            Validate(rendered, live.Model);
         }
         catch (Exception e) when (e is InvalidDataException or IOException)
         {
@@ -363,12 +363,19 @@ internal sealed class BoardDraft(string repo, string key)
 
     private string Plain(Exception e) => e.Message.Replace(Folder + ": ", "").Replace(Folder, ".");
 
-    private BoardDefinition Validate(Dictionary<string, string?> changes)
+    private BoardDefinition Validate(Dictionary<string, string?> changes, BoardModel published)
     {
         var board = BoardDefinition.LoadChanged(Folder, changes);
         if (board.Board.Id != key) throw new InvalidDataException($"Board ID must match '{key}'.");
         board.CheckPlaces();
-        foreach (var handoff in BoardHandoffs.Into(repo, key))
+        // Keep published board-only routes readable without offering that shorthand for new routes.
+        foreach (var step in board.Steps.Values)
+            foreach (var route in step.Routes)
+                if (RouteDefinition.Handoff(route.To) is { Step: null } target &&
+                    !published.Steps.Any(s => s.Step.Id == step.Id &&
+                        s.Step.Routes.Any(r => r.Outcome == route.Outcome && r.To == route.To)))
+                    throw new InvalidDataException($"Choose a board and step for '{step.Name}' → '{route.Outcome}'. Use workspace/{target.Board}/<step>.");
+        foreach (var handoff in BoardHandoffs.Into(repo, key, published.Start))
             if (!board.Steps.ContainsKey(handoff.Target))
                 throw new InvalidDataException($"The step '{handoff.StepName}' on the board {handoff.BoardName} sends jobs to '{handoff.Target}', which this board no longer has.");
         ConnectionStore? store = null;

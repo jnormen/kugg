@@ -141,7 +141,7 @@ internal static class StepDelivery
                 if (run?.Status != StepStatus.Done || path == null || ReadReceipt(path) is not { } report ||
                     report.Id != member.Id || report.Outcome != run.Outcome || string.IsNullOrWhiteSpace(report.Text))
                     throw new InvalidOperationException($"Incomplete input '{source}' from '{member.Id}' at visit {latest}.");
-                if (named && report.Outcome == BoardDefinition.Ask)
+                if (named && BoardDefinition.IsQuestionReport(report.Outcome))
                     throw new InvalidOperationException($"'{member.Output}' is waiting for an answer.");
                 yield return new(source, latest, path, report, named ? member.Output : null,
                     named ? ResultValue(member, report.Text) : report.Text);

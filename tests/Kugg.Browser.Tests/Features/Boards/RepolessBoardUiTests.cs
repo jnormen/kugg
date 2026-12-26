@@ -72,11 +72,14 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await BrowserLayout.CheckAsync(page, "board editor (repo-less)", allSizes: true);
 
         var form = page.Locator("#be-form");
+        await Assertions.Expect(form.GetByLabel("Leads to")).ToHaveValueAsync("@next");
+        await Assertions.Expect(form).ToContainTextAsync("Next step → Done");
         var resultName = form.GetByLabel("Result name");
         await resultName.FillAsync("Research notes");
         await resultName.PressAsync("Tab");
         await Assertions.Expect(work).ToContainTextAsync("Research notes");
         await page.Locator("[data-add-step='1']").ClickAsync();
+        await Assertions.Expect(form.GetByLabel("Leads to")).ToHaveValueAsync("@next");
         await form.GetByRole(AriaRole.Button, new() { Name = "Open or reuse GitHub PR" }).ClickAsync();
         await Assertions.Expect(resultName).ToHaveValueAsync("Pull request");
         await Assertions.Expect(form).ToContainTextAsync("KUGG_GITHUB_PR_REPOSITORY");
@@ -118,7 +121,8 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await Assertions.Expect(remove).ToHaveCountAsync(0);
         await sources.SelectOptionAsync("result:Research notes");
         var connect = form.GetByRole(AriaRole.Button, new() { Name = "Connect from Work", Exact = true });
-        await connect.ClickAsync();
+        await Assertions.Expect(form).ToContainTextAsync("Connected from Work");
+        await Assertions.Expect(connect).ToHaveCountAsync(0);
         var disconnect = form.GetByRole(AriaRole.Button, new() { Name = "Disconnect from Work" });
         await disconnect.ClickAsync();
         await dialog.GetByText("Cancel").ClickAsync();
@@ -126,7 +130,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Disconnect" }).ClickAsync();
         await connect.ClickAsync();
         await page.SetViewportSizeAsync(390, 844);
-        var approval = form.GetByLabel("Ask me before it moves on");
+        var approval = form.GetByLabel("Require my approval before continuing");
         await approval.CheckAsync();
         await Assertions.Expect(form.GetByLabel("When to ask")).ToHaveValueAsync("always");
         await form.GetByLabel("When to ask").SelectOptionAsync("trial");
@@ -139,7 +143,7 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await chooseAgent.ClickAsync();
         await form.GetByLabel("Task instructions", new() { Exact = true }).FillAsync("Check the selected research and give a recommendation.");
         await sources.SelectOptionAsync("result:Combined report");
-        await form.GetByRole(AriaRole.Button, new() { Name = "Connect from Summary", Exact = true }).ClickAsync();
+        await Assertions.Expect(form).ToContainTextAsync("Connected from Summary");
         var unlink = form.GetByRole(AriaRole.Button, new() { Name = "Disconnect from Summary" });
         await Assertions.Expect(unlink).ToBeVisibleAsync();
         Assert.True(await unlink.EvaluateAsync<bool>("el => { const r = document.createRange(); r.selectNodeContents(el.querySelector('span')); return r.getClientRects().length === 1 }"));

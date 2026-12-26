@@ -4,6 +4,7 @@ using Kugg.Features.Boards.Drafts;
 using Kugg.Features.Actions;
 using Kugg.Features.WorkspaceFolders;
 using Kugg.Infrastructure.Home;
+using Kugg.Infrastructure.Storage;
 
 namespace Kugg.UnitTests.Features.Boards.Drafts;
 
@@ -183,6 +184,59 @@ public sealed class BoardDraftTests : IDisposable
         Id = "triage", Name = "Triage", Agents = [new StepMember { Id = "intake", Skill = "workflow/intake" }],
         Routes = [new RouteDefinition { Outcome = BoardDefinition.Completed, To = to }],
     };
+
+    [Fact]
+    public void NextStepFollowsTheSavedOrderWhileExplicitRoutesAndEarlierVersionsStayFixed()
+    {
+        using var hold = Workspaces.Exclusive();
+        var folder = TestWorkspace.CreateEmptyBoard(_repo, WorkspaceRepos.Join(_repo), "fresh");
+        var sut = new BoardDraft(_repo, "fresh");
+        var opened = sut.Open();
+        var model = opened.Model;
+        var work = model.Steps.Single().Step;
+        Assert.Equal("@next", work.Routes.Single().To);
+        Assert.Equal("done", BoardDefinition.Load(folder).Steps["work"].Routes.Single().To);
+        StepDefinition Step(string id) => new()
+        {
+            Id = id, Name = id, Agents = work.Agents, Repository = "none",
+            Routes = [new() { Outcome = "completed", To = "@next" }]
+        };
+        var check = Step("inspect");
+        check.Routes = [
+            new() { Outcome = "clear", When = "Checks passed", To = "@next", Approval = new() { Mode = "always" } },
+            new() { Outcome = "redo", When = "Try again", To = "next" },
+            new() { Outcome = "finish", When = "Nothing left", To = "done" }
+        ];
+        model = WithStep(model, "Work", check);
+        // The Done column sits between two work columns. The literal step ID "next" stays addressable.
+        model.Columns.Add(new() { Name = "Later" });
+        model = WithStep(model, "Later", Step("next"));
+        model = WithStep(model, "Later", Step("pack"));
+        var draft = sut.Save(opened.Base, model);
+        Assert.Null(draft.Problem);
+        sut.Publish(draft.Base);
+        var snapshot = BoardVersions.FolderOf(_repo, "fresh", BoardVersions.Save(_repo, "fresh"));
+        var edit = sut.Open();
+        Assert.Equal("@next", edit.Model.Steps.Single(s => s.Step.Id == "inspect").Step.Routes[0].To);
+        edit.Model.Columns.Single(c => c.Name == "Work").Steps.Reverse();
+        var later = edit.Model.Columns.Single(c => c.Name == "Later");
+        edit.Model.Columns.Remove(later);
+        edit.Model.Columns.Insert(0, later);
+
+        var moved = sut.Save(edit.Base, edit.Model);
+        Assert.Null(moved.Problem);
+        sut.Publish(moved.Base);
+
+        var old = BoardDefinition.Load(snapshot).Steps;
+        Assert.Equal("inspect", old["work"].Routes.Single().To);
+        Assert.Equal("next", old["inspect"].Routes[0].To);
+        Assert.Equal("done", old["pack"].Routes.Single().To);
+        var current = BoardDefinition.Load(folder).Steps;
+        Assert.Equal("inspect", current["pack"].Routes.Single().To);
+        Assert.Equal(["work", "next", "done"], current["inspect"].Routes.Select(r => r.To));
+        Assert.Equal("always", current["inspect"].Routes[0].Approval?.Mode);
+        Assert.Equal("done", current["work"].Routes.Single().To);
+    }
 
     [Fact]
     public void Open_ShowsTheBoardWithoutChangesOrProblems_When_NoDraftExists()

@@ -1,5 +1,6 @@
 using Kugg.Dashboard.Infrastructure.Hosting;
 using Kugg.Features.Agents;
+using Kugg.Features.WorkspaceFolders;
 using Kugg.Infrastructure.Home;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -16,7 +17,7 @@ internal sealed class McpDashboard(DashboardServer server, CancellationTokenSour
     /// <param name="agents">What runs the cards' agents. Left out, a card that starts fails: a test
     /// never starts an agent CLI installed on the machine.</param>
     /// <param name="runnerLease">With a value, runners do the cards' work and keep a step this long without a pulse.</param>
-    public static async Task<McpDashboard> StartAsync(string root, Kugg.Features.Agents.IAgentRunner? agents = null, TimeSpan? runnerLease = null, bool? ownRunner = null, int firstLook = 0, TimeProvider? runnerClock = null, ILoggerProvider? logs = null, TextWriter? output = null, int? port = null, Guid? localSession = null)
+    public static async Task<McpDashboard> StartAsync(string root, Kugg.Features.Agents.IAgentRunner? agents = null, TimeSpan? runnerLease = null, bool? ownRunner = null, int firstLook = 0, TimeProvider? runnerClock = null, ILoggerProvider? logs = null, TextWriter? output = null, int? port = null, Guid? localSession = null, IReadOnlyList<WorkspaceInfo>? workspaces = null)
     {
         // Capture the owning test before the server starts work on background threads.
         // xUnit includes this transcript in its failure report even for simulated card failures.
@@ -24,6 +25,7 @@ internal sealed class McpDashboard(DashboardServer server, CancellationTokenSour
         DashboardServer Create(int candidate) => new(candidate, root)
         {
             RegisteredRepositories = () => [],
+            AllWorkspaces = () => workspaces ?? [],
             LocalSession = localSession ?? DashboardServer.ConfiguredSession,
             // A runner can finish a poll with only a cleanup. Never pick up work from another test's queue.
             CleanupDirectory = Path.Combine(Kugg.Infrastructure.Home.KuggHome.Directory, "test-cleanups", Guid.NewGuid().ToString("N")),

@@ -529,6 +529,40 @@ public sealed partial class RunnerQueueTests
     }
 
     [Fact]
+    public async Task RemoteOwnerQuestionInterruptsSequentialWorkEvenWithAnExistingAskRoute()
+    {
+        // Arrange
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var step = Path.Combine(BoardFolders.DirectoryFor(sample.Repo, SampleRepository.Key), "steps", "work.yaml");
+        File.WriteAllText(step, """
+            id: work
+            name: Sort
+            execution: sequential
+            agents:
+              - id: first
+                instructions: ./instructions/work.md
+              - id: second
+                instructions: ./instructions/work.md
+            routes:
+              - outcome: ASK
+                when: Check with the next team.
+                to: done
+            """);
+        await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
+        var card = await NewCardAsync(dashboard, sample);
+        var taken = (await TakeAsync(dashboard, Claude)).Body;
+
+        // Act
+        var sut = await RunnerAsync(dashboard, "report", new RunnerCall(Assignment: taken.GetProperty("assignment").GetString(),
+            LeaseId: taken.GetProperty("leaseId").GetString(), Results: [new("first", "@ask", "Which region?")]));
+
+        // Assert
+        Assert.True(sut.Status == HttpStatusCode.OK, sut.Text);
+        var waiting = await UntilAsync(sample, card, job => job.Stage != "work");
+        Assert.Equal((Stage.NeedsHuman, "work", "Which region?"), (waiting.Stage, waiting.Progress.Destination, waiting.Note));
+    }
+
+    [Fact]
     public async Task Card_AsksItsOwnerForAModel_When_ARemoteRunnerSendsTheQuestion()
     {
         // Arrange: the step has an ASK route of its own, and the runner has its own Kugg folder.

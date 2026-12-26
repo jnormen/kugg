@@ -9,6 +9,25 @@ namespace Kugg.UnitTests.Features.CardExecution;
 
 public sealed class BoardAgentTests : IDisposable
 {
+    [Theory]
+    [InlineData("UNCLEAR", "ASK")]
+    [InlineData("ASK", "@ask")]
+    public void OnlyTheOwnerQuestionInterruptsIndependentRoutes(string internalOutcome, string question)
+    {
+        // Arrange
+        var step = new StepDefinition { Id = "sort", Routes = [new() { Outcome = internalOutcome, To = "pack" }] };
+        var first = new MemberReport("one", internalOutcome, "Check the evidence");
+        var second = new MemberReport("two", question, "Which region?");
+
+        // Act
+        var sut = Workflow.Decide(step, [first, second]);
+
+        // Assert
+        Assert.Equal(question, StepRunner.Chosen(step, question));
+        Assert.Equal(new StepOutcome(question, second.Text), sut);
+        Assert.Equal(internalOutcome, Workflow.Decide(step, [first]).Outcome);
+    }
+
     private string? _repo;
     public void Dispose()
     {

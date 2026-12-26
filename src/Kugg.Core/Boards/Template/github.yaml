@@ -195,8 +195,8 @@ spec:
       models: [automatic]
       access: read-only
   routes:
-    - outcome: ASK
-      when: A question or missing evidence prevents a reliable assessment. Include the question and all findings.
+    - outcome: UNCLEAR
+      when: Another reviewer can clarify the evidence.
       to: review
     - outcome: CHANGES
       when: A correction is needed or Code Health found a problem that stops this change.

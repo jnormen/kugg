@@ -42,7 +42,7 @@ public sealed class SpecialistIntakeTests
         else
         {
             Assert.Equal("present", card.Workflow!.PausedAt);
-            Assert.Equal("Approve", card.Workflow.QuestionColumn);
+            Assert.Equal("Needs you", card.Workflow.QuestionColumn);
             Assert.Equal(HttpStatusCode.Accepted, await ws.SubmitAsync(board.Id, card));
             var approved = await ws.SettledAsync(board.Id, card.Id);
             Assert.Equal("done", approved.Stage);
@@ -71,7 +71,8 @@ public sealed class EnterpriseDeliveryTests
         var reports = waiting.Steps.Where(s => s.WorkspaceRun?.StepId == "specialists").ToList();
         Assert.Equal(5, reports.Count);
         Assert.Contains(reports, s => s.Outcome == "CHANGES");
-        Assert.Contains(reports, s => s.Outcome == "ASK");
+        Assert.Contains(reports, s => s.Outcome == "UNCLEAR");
+        Assert.DoesNotContain(reports, s => s.Outcome == "ASK");
         var decision = Assert.Single(waiting.Steps, s => s.Step == "reviewer");
         Assert.All(reports, s => Assert.True(s.Ended <= decision.Started));
         Assert.Contains("punctuation", waiting.Note);

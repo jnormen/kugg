@@ -99,14 +99,15 @@ public sealed class StepMarker
 public sealed class StepDefinition
 {
     internal string? SourceFile { get; set; }
+    // Retain legacy YAML when editing older definitions. New questions belong to their asking step.
     public string? QuestionColumn { get; set; }
     public string? ResumeAfterQuestion { get; set; }
     internal string? WaitingColumn(BoardLayout board) =>
         board.Columns.FirstOrDefault(c => c.States.Contains("needs-human"))?.Name
-        ?? QuestionColumn ?? board.QuestionColumn
+        ?? board.QuestionColumn
         ?? board.Columns.FirstOrDefault(c => c.Steps.Contains(Id))?.Name;
-    internal string ResumeTarget(BoardLayout board) =>
-        (ResumeAfterQuestion ?? board.ResumeAfterQuestion) is { } target && target != "@current" ? target : Id;
+    // Older workflows used ASK as an ordinary outcome. @ cannot occur in a route ID.
+    internal string QuestionOutcome => BoardDefinition.OwnerQuestion(Routes.Select(r => r.Outcome));
     public string? Instructions { get; set; }
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
@@ -237,6 +238,8 @@ public sealed class StepMember
 
 public sealed class RouteDefinition
 {
+    internal const string NextStep = "@next";
+
     internal static (string Board, string? Step)? Handoff(string destination) => destination.Split('/') switch
     {
         ["workspace", var board] when BoardDefinition.IsId(board) => (board, null),
@@ -341,6 +344,11 @@ internal sealed partial class BoardDefinition
 
     /// <summary>The outcome every agent can return without a route: it has a question for the owner.</summary>
     public const string Ask = "ASK";
+    internal const string ExplicitAsk = "@ask";
+    // Legacy ASK reports can also contain a question instead of the member's structured result.
+    internal static bool IsQuestionReport(string outcome) => outcome is Ask or ExplicitAsk;
+    internal static string OwnerQuestion(IEnumerable<string> outcomes) =>
+        outcomes.Contains(Ask, StringComparer.OrdinalIgnoreCase) ? ExplicitAsk : Ask;
 
     // A successful terminal state says nothing about repository changes.
     internal static bool Succeeded(string stage) => BoardCompatibility.Defaults.SuccessfulStates.Contains(stage);
@@ -392,8 +400,15 @@ internal sealed partial class BoardDefinition
     private Dictionary<string, CardTypeDefinition>? _cardTypes;
     internal IReadOnlyDictionary<string, CardTypeDefinition> CardTypes => _cardTypes ??= CardTypeDefinition.LoadAll(this);
 
-    /// <summary>The step a new card from <paramref name="source"/> enters: the first step of the column
-    /// whose triggers list it. There is no default: a board takes cards only from the sources it names.</summary>
+    /// <summary>An addressed MCP job starts at the named step or the first work step in board order.</summary>
+    internal string McpEntryStep(string? step = null)
+    {
+        if (step == null) return Board.Columns.SelectMany(c => c.Steps).First();
+        if (Steps.ContainsKey(step)) return step;
+        throw new InvalidDataException($"No step '{step}' on board '{Board.Id}'. Choose a step ID from list_boards.");
+    }
+
+    /// <summary>The first step of the column that receives a trigger.</summary>
     public string EntryStep(string source, string? triggerId = null) =>
         Board.Columns.FirstOrDefault(c => c.Triggers.Any(t => t.Source == source &&
             (source != ColumnTrigger.Reference || t.Settings == triggerId)))?.Steps[0]

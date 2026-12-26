@@ -60,6 +60,8 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
     internal sealed record LaunchOptions(string? Cli, string? Model, string? Reference, bool Team,
         string? StartedBy = null, string? VerifiedStarter = null)
     {
+        internal string? Workspace { get; init; }
+        internal string? Step { get; init; }
         internal IReadOnlyList<string> Attachments { get; init; } = [];
         internal IReadOnlyList<string> OtherRepositories { get; init; } = [];
 
@@ -75,10 +77,40 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
 
     internal sealed record AnswerOptions(bool Rework = false, int? Visit = null, string? AnsweredBy = null);
 
-    public async Task<CardTurn> CreateAsync(string boardId, string request, LaunchOptions options, CardRepository.Origin? source,
+    private BoardSource Destination(string? workspace, string? board)
+    {
+        if (board?.Contains('/') == true)
+        {
+            var target = BoardLayout(board);
+            if (workspace != null && target.Workspace.Id != workspace)
+                throw new InvalidDataException($"Board '{board}' does not belong to workspace '{workspace}'.");
+            return target;
+        }
+        if (workspace == null)
+        {
+            var visible = index.Workspaces();
+            if (visible.Count == 0) throw new InvalidDataException("No visible workspace. Check list_workspaces.");
+            if (visible.Count > 1) throw new InvalidDataException("Ask which workspace to use. Offer the choices from list_workspaces.");
+            workspace = visible[0].Id;
+        }
+        if (board != null) return BoardLayout($"{workspace}/{board}");
+
+        var choices = index.All().Where(b => b.Workspace.Id == workspace).ToList();
+        if (choices.Count == 0) throw new InvalidDataException($"No visible board in workspace '{workspace}'. Check list_boards.");
+        if (choices.Count == 1) return choices[0];
+        var preferred = choices.Where(b =>
+        {
+            var definition = BoardIndex.Definition(b, out var error) ?? throw new InvalidDataException(error);
+            return definition.Board.Columns.Any(c => c.Triggers.Any(t => t.Source == ColumnTrigger.Mcp));
+        }).ToList();
+        if (preferred.Count == 1) return preferred[0];
+        throw new InvalidDataException($"Ask which board to use in workspace '{workspace}'. Offer the choices from list_boards.");
+    }
+
+    public async Task<CardTurn> CreateAsync(string? boardId, string request, LaunchOptions options, CardRepository.Origin? source,
         CancellationToken token)
     {
-        var board = BoardLayout(boardId);
+        var board = Destination(options.Workspace, boardId);
         var starter = options.Starter(source);
         var origin = await ResolveOriginAsync(board, source, starter, token);
         var root = board.Workspace.RepositoryRoot ?? board.Workspace.Folder;
@@ -86,15 +118,15 @@ internal sealed class McpCards(BoardIndex index, CardRuns runs, string url, Card
         var id = await Cards.CreateAsync(new(root, board.BoardKey, request.Trim())
         {
             Model = options.Model, Tool = tool, Reference = options.Reference, VerifiedStarter = options.VerifiedStarter, RequestedBy = starter,
-            Source = ColumnTrigger.Mcp, SourceCli = options.Cli, TeamRuns = options.Team, Runners = host.ExternalRunnersOnly, Origin = origin,
+            Source = ColumnTrigger.Mcp, McpStep = options.Step, SourceCli = options.Cli, TeamRuns = options.Team, Runners = host.ExternalRunnersOnly, Origin = origin,
             Attachments = options.Attachments, OtherRepositories = options.OtherRepositories,
         }, token);
         // A card without its repository waits for the answer; there is nothing to run yet.
         if (CardStore.Runtime(root, board.BoardKey).Board.Find(id)?.AwaitingRepositoryAt == null)
-            await StartAsync(Find(boardId, id), new(root, board.BoardKey, id) { Agents = host.Agents, Steps = host.Steps });
+            await StartAsync(Find(board.Id, id), new(root, board.BoardKey, id) { Agents = host.Agents, Steps = host.Steps });
         // A card that fails or asks at once (a model its agent CLI does not have, a first question) says
         // so in this answer: a session that cannot be woken later would otherwise never hear of it.
-        return await WaitAsync(boardId, id, FirstLook, token);
+        return await WaitAsync(board.Id, id, FirstLook, token);
     }
 
     // A board can be read through any checkout in the workspace. Only the caller

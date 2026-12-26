@@ -28,7 +28,7 @@ Use the **?** beside an editor heading to open the relevant instructions in a ne
 
 **Which skill will I change?** Check the source and file path in **Skills**. For a change on one board, choose **Edit skill** and select the board under **Save to** when a shared copy is active.
 
-**Why did my new card start in a different column?** Each active source enters the column that lists it under **Triggers**. The board's start step applies to handoffs without a specific destination. See [where new cards come in](#where-new-cards-come-in).
+**Why did my new card start in a different column?** Dashboard jobs enter the column marked **Dashboard**. MCP jobs enter the chosen step or the first work step. A handoff follows the board and step selected by the sending route. See [where new cards come in](#where-new-cards-come-in).
 
 **Will a Jira or Azure DevOps rule create jobs?** External rules currently preview matching IDs on request. [Connection FAQ](#connection-faq) covers permissions, empty results and removing a connection.
 
@@ -233,7 +233,7 @@ paths, atomic persistence and verified source publication. It does not impose PR
 CI, risk, approval or release policy on a step. Architecture changes must satisfy the
 [factory contract for contributors](../AGENTS.md) and its regression tests.
 
-A runner reports each assigned member once, with non-blank report text and the outcome ID declared by the step or the built-in `ASK`. A sequential step may stop early at an implicit `ASK`. The server checks the results before preparing a publication or accepting a direct delivery. A rejected report can be corrected on the same active lease. Each follow-up question has a separate visit ID so a replayed reply cannot approve another question.
+A runner reports each assigned member once, with non-blank report text and the outcome ID declared by the step or the built-in `ASK`. On steps with an existing `ASK` route, the runner uses `@ask` for the owner. A sequential step may stop early for an owner question. The server checks the results before preparing a publication or accepting a direct delivery. A rejected report can be corrected on the same active lease. Each follow-up question has a separate visit ID so a replayed reply cannot approve another question.
 
 Each agent invocation gets its own `attemptId` when it starts. Progress and the final result update that same entry, even without tracing. A retry or model change starts another entry. Insights adds the reported costs and counts runs without a price separately. Older entries keep their original step and start time. A server restart preserves the active attempt while the same runner holds the lease. A new lease closes unfinished attempts on the old one. A rejected pulse does not extend the lease. A runner reports progress without replacing server-owned limits, routing or ownership.
 
@@ -501,7 +501,7 @@ Choose **New job**, or start a card from an agent CLI. Only **Orchestrator** acc
 
 A question can show a card-local PNG on a separate Markdown line such as `![Before at phone width](previews/before-390.png)`. Save the file in the card’s `previews` directory. Use a unique filename for each revision. The dashboard resolves the current card and accepts only local PNGs up to 8 MiB.
 
-Open the card under **Approve → Conversation**. Select an image for full size. Use **Request changes** to explain what to revise. The designer updates the proposal and returns it for another decision. Auto cannot skip approval. Write your feedback and choose **Approve** to accept the displayed version. Enterprise passes the same card, images, feedback and notes to **Dark Factory → Plan**. The writer turns the approved design into acceptance criteria. **Build & test** implements and checks the screen and any supporting endpoint. Standalone UX shows the result under **Approved**.
+Open the card under **Needs you → Conversation**. Select an image for full size. Use **Request changes** to explain what to revise. The designer updates the proposal and returns it for another decision. Auto cannot skip approval. Write your feedback and choose **Approve** to accept the displayed version. Enterprise passes the same card, images, feedback and notes to **Dark Factory → Plan**. The writer turns the approved design into acceptance criteria. **Build & test** implements and checks the screen and any supporting endpoint. Standalone UX shows the result under **Approved**.
 
 [![Comparison in the decision on a UX card](screenshots/ux-preview.png)](screenshots/ux-preview.png)
 
@@ -656,7 +656,7 @@ Run `kugg checkout` in the same folder as your chat. A project with no remote us
 | Tool | What it returns |
 | --- | --- |
 | `list_workspaces` | Workspaces and their attached repositories. The bundled `/factory` asks you to choose a workspace when several are available, then a board. Outside Git it starts without a repository and relays the question when a step needs one. |
-| `list_boards` | Every board: its ID (`<workspace-id>/<board-id>`), repository, name, start step, columns with their steps and triggers, and how many cards are in each stage. |
+| `list_boards` | Every board: its ID (`<workspace-id>/<board-id>`), repository, name, first work step, columns with their steps and triggers, and how many cards are in each stage. |
 | `list_cards` | The cards on one board, newest first, with the question a card waits on. |
 | `get_card` | One card: request, stage, note, branch, the actions it allows, its latest events and its report files. |
 | `get_insights` | Costs, tokens and flow for one board or all visible boards. A card moving between boards counts once. |
@@ -676,7 +676,7 @@ If a workspace fails to load, look for the warning on the Workspaces page or in 
 | --- | --- | --- |
 | Ask before moving a card | Put `approval` on the relevant route. Set `mode: always` and optionally `question`. | When that outcome is selected, the card waits with the question. **Send answer** saves the reply and continues to the route's `to`. |
 | Offer a way to send work back | Set `approval.onRework` to a step ID on the same board. | **Request changes** sends the feedback to that step. |
-| Let an agent ask a question | Nothing. | Any agent can return `ASK` instead of an outcome. The card waits with the agent's question, and the answer resumes the configured step (by default, the one that asked). |
+| Let an agent ask a question | Nothing. | Any agent can return `ASK` instead of an outcome. The card waits with the agent's question, and the answer resumes the step that asked. |
 | Resume or cancel an interrupted run | In the waiting column’s YAML, include `stopped` in the column's `states` to choose where it appears. | The engine supplies the valid actions for the card. Renaming the column keeps those actions available. |
 | Test a route before running a job | Use the existing `start`, `routes` and `approval` fields. | **Test a job** in the board editor moves a demo card through the draft. **Test this board** in the flow map does the same on the published board and follows handoffs to other boards. |
 | See which skills were configured when a job ran | Assign the agent's primary `skill` or add to its `skills` list. | The job records the board version it ran on. The inspector combines that version with recorded visits, outcomes and reports. |
@@ -689,7 +689,7 @@ To test the published board and follow handoffs, use the flow map:
 
 1. Select your board and click **Test this board**. The demo card starts in the column with the `dashboard` trigger. **Use automatic approvals where allowed** lets you test an `unless-auto` route. An `always` route still pauses.
 2. Pick a declared outcome at each step. In the [sensitive handoff example](#let-simple-jobs-proceed-and-stop-on-risky-ones), choosing `SENSITIVE` displays the configured question. **Request changes** returns the demo card to `check-issue`. Choose `SENSITIVE` again and **Continue** takes it to `handoff`. The demo card's history shows both paths.
-3. Choose an outcome that sends the card to another board. For example, `to: workspace/brownfield/review` takes the demo card directly to `review` on the Brownfield board. With `to: workspace/brownfield` it enters at that board's configured start. **Exit test** returns to your original board.
+3. Choose an outcome that sends the card to another board. For example, `to: workspace/brownfield/review` takes the demo card directly to `review` on the Brownfield board. **Exit test** returns to your original board.
 
 You supply the outcome that a live agent would return. This tests the YAML routing without spending tokens, running checks, creating a job or merging code.
 
@@ -708,7 +708,7 @@ Open this handbook from a terminal with `kugg dashboard` and select **Guide**. U
 | Understand what the engine does and what the files do | [How the pieces fit](#how-the-pieces-fit) |
 | Build your first board and follow a card through it | [Create or copy a board](#create-or-copy-a-board) · [Build a board that asks for help](#build-a-board-that-asks-for-help) |
 | Create or change a board without writing YAML | [Edit a board in the dashboard](#edit-a-board-in-the-dashboard) |
-| Change the layout, start step, colors or progress line | [Board and column fields](#board-and-column-fields) · [Choose an icon](#choose-an-icon) |
+| Change the layout, colors or progress line | [Board and column fields](#board-and-column-fields) · [Choose an icon](#choose-an-icon) |
 | Add a skill, pick models or run several agents | [Step and agent fields](#step-and-agent-fields) · [Add a reviewer to Dark Factory](#add-a-reviewer-to-dark-factory) |
 | Skip a step, send work back or ask a person | [Route and approval fields](#route-and-approval-fields) |
 | Change the checks, the acceptance rules or what approval means | [How the Dark Factory board is configured](#how-the-dark-factory-board-is-configured) · [Board settings](#board-settings) |
@@ -752,9 +752,9 @@ Make a **Discovery** board that turns customer notes into a recommendation. You 
 1. Choose **New workspace → Global → Empty workspace**, or open a workspace you can edit. Go to **Settings → Boards → New board**. Name it **Discovery**, keep the suggested ID and select **One step and its end states**. Choose **Create board**.
 2. Select the **Work** step. Leave **Repository** at **None · job folder**. Replace **Task instructions** with “Read the notes on the card. List the problems customers reported and quote the evidence for each. Flag anything that needs clarification.” Set **Result name** to **Research notes** and keep the text format.
 3. In the same column choose **Add step → Agent**. Name it **Recommend**. Set **Repository** to **None**. In **Task instructions**, write “Read Research notes. Recommend one change, explain which evidence supports it and name the biggest uncertainty.” To reuse your own method, [assign a skill](#assign-skills-and-edit-their-source) under **Members**.
-4. In **Recommend → Inputs → Use result from**, choose **Research notes**. Select **Connect from Work**. The input selects the evidence. The route makes the card move. If the shortcut is missing, open **Work → Routes** and set the destination of `completed` to **Recommend**. Check that **Recommend** leads to **Done**.
-5. For a human decision, check **Ask me before it moves on** on the final route. Choose **Always** and send change requests back to **Recommend**. The decision belongs to this route. You can use the same skill elsewhere without the pause.
-6. Select the **Work column** and enable **Dashboard** under **Triggers**. Confirm that **Work** is the start step. Choose **Test a job** to trace both approval and rework. This previews routing without calling an agent or opening a PR. Choose **Publish → Yes, publish**. Existing cards keep their original board version.
+4. In **Recommend → Inputs → Use result from**, choose **Research notes**. The input selects the evidence. Check that **Work → Routes** shows **Next step → Recommend** and that **Recommend** leads to **Done**.
+5. For a human decision, check **Require my approval before continuing** on the final route. Choose **Always** and send change requests back to **Recommend**. The decision belongs to this route. You can use the same skill elsewhere without the pause.
+6. Select the **Work column** and enable **Dashboard** under **Triggers**. Confirm that **Work** is the first step in that column. Choose **Test a job** to trace both approval and rework. This previews routing without calling an agent or opening a PR. Choose **Publish → Yes, publish**. Existing cards keep their original board version.
 
 When you are ready for real work, choose **New job** on **Discovery** and include the notes in the request. A connected runner and a working agent CLI are needed for agent steps. Open the card’s **Files** to read the reports. If the board is missing from New job, check the Dashboard trigger and publish the draft.
 
@@ -812,7 +812,7 @@ Choose the item, check its ID or folder in the dialog and type the displayed nam
 - **Delete board** appears next to **Edit board** and in the board inspector. Kugg archives the board, cards and draft, removes the board from the manifest and removes its definitions from the workspace YAML. In a repo workspace, review the resulting Git diff. Remove incoming handoffs and resolve cards shared between boards first. Deleting an inherited board stops updates for that board. The other boards keep their own settings.
 - **Agents › Delete** removes the agent, its schedule and its run history from the list. You can also delete it in the agent editor.
 - Open a job and choose **Archive job**. Read it later under **Jobs › Archived**. Its job files, branch and worktree stay on disk. Kugg keeps old job numbers reserved.
-- **Delete column** and **Delete step** in the board editor are draft changes. The editor refuses while something still points there, such as a route, the start step, an input, a card field or another board. It lists each place with a button that opens it. The column for waiting, failed, stopped and cancelled jobs stays until another column shows those states. If jobs are in the deleted column or can still reach it, publishing names them and archives them after you confirm. Stop a job that an agent is working on first.
+- **Delete column** and **Delete step** in the board editor are draft changes. The editor refuses while something still points there, such as a route, an input, a card field or another board. It lists each place with a button that opens it. The column for waiting, failed, stopped and cancelled jobs stays until another column shows those states. If jobs are in the deleted column or can still reach it, publishing names them and archives them after you confirm. Stop a job that an agent is working on first.
 
 Kugg has no undo button for archived items. **Delete instruction file** in the board editor is a draft change. You can discard it before publishing. Replace any remaining references to the file before you publish.
 
@@ -878,7 +878,7 @@ The outline around **Orchestrator** means the board is selected. Choose the **In
 
 | Part | What you set |
 | --- | --- |
-| Board settings | Name, start step, the step visits and the spend after which a card stops for you. |
+| Board settings | Name, the step visits and the spend after which a card stops for you. |
 | Column | Click a column heading or any blank space in the column to edit its name, appearance and shared instruction file. The step cards and **Add step** have their own actions. Drag it by its heading to move it, or use the arrows in the panel; delete it there. |
 | Step | Name, ID, repository mode, whether its members run together or one after another, whether the step runs at all, and model preferences. Uncheck **Run this step** to switch it off: its card on the board gets a dashed frame and reads **off**, and a card that reaches it moves straight on by the route you choose under **While off, cards follow**. Each member has its own instructions, skills, models and icon. Its routes: outcome, when, where it leads, and whether to ask you first. Drag it within its column or to another one, or use the arrows and the column menu in the panel; delete it there. |
 
@@ -946,7 +946,7 @@ spec:
   triggers: [mcp, dashboard]
 ```
 
-`triggers` makes this the column that receives new cards: from `/factory` in an agent CLI and from the dashboard. See [Where new cards come in](#where-new-cards-come-in).
+Here `dashboard` sets the receiving column for Jobs and `mcp` marks the board as a preferred destination for `/factory`. See [Where new cards come in](#where-new-cards-come-in).
 
 **Column waiting**
 
@@ -1007,7 +1007,7 @@ spec: |
 
 Restart the server to load files written by hand. Open `kugg dashboard`, select **Neighborhood** and open **Jobs**. Check that the destination shows **Neighborhood support**, enter “Check whether this timeout is a known issue” and select **Create**. Use **Copy CLI command** to take over the card.
 
-The step has one route, and it describes a work outcome. Asking needs no route. The runner tells every agent that it may write `ASK` as its outcome when it cannot go on without a decision from the owner. The card then waits in the column that holds `needs-human`, and the agent's report is the question. Your answer runs `check-issue` again with the response. Earlier versions of this example declared an `ASK` route to `needs-human`. That route is no longer needed. A step that still declares an `ASK` route takes over the name: the runner then treats `ASK` as an ordinary outcome of that step and follows the route.
+Asking needs no route. The runner tells the agent to check the available evidence and earlier answers first. If another step can resolve the issue, the agent can choose the corresponding **When**. If only you can decide, the agent returns `ASK` and opens the report with the question. The card waits in **Needs you**. Your answer runs `check-issue` again with the response.
 
 An agent can send a short assistant message such as `Phase: Verify totals` during an attempt. The dashboard keeps the last 20 distinct consecutive labels per attempt, up to 80 characters each. Use an ordinary progress message. A phase costs no additional Kugg invocation and cannot move a card or satisfy an acceptance criterion.
 
@@ -1062,7 +1062,8 @@ A **trigger** describes what can start a job. Open **Triggers** to see the avail
 | How a job starts | What to set up | Availability |
 | --- | --- | --- |
 | Someone creates a card in Jobs | Check **Dashboard** on the column. | Built-in |
-| Someone uses `kugg run` or MCP | Check **CLI / MCP** on the column. | Built-in |
+| Someone uses `/factory` or MCP | Name any board and optionally a step. Mark one board **CLI / MCP** to make it the default. | Built-in |
+| Someone uses `kugg run` | Check **CLI / MCP** on the board for the standalone CLI picker. | Built-in |
 | An issue matches a filter | Save a connection and define a trigger. | Manual preview and card draft |
 | A webhook arrives | An incoming endpoint will be needed. | Planned |
 | A schedule fires | A job schedule will be needed. | Planned |
@@ -1257,12 +1258,11 @@ The following tables cover the YAML keys the loader accepts. Use the exact spell
 | `id` | ID, required | The board's stable identifier. Use the same ID in the resource header and spec, e.g. `neighbor`. |
 | `name` | Text, required | Display name in the board selector, e.g. `Neighborhood support`. |
 | `color` | Text, optional | Tints the background of every column, e.g. `"#6f93c4"`, so boards shown together are told apart. A column with a `background` of its own keeps that. Omit for no tint. Set both with the colour picker in the board editor. |
-| `start` | Step ID, required | Default step for a handoff that names only this board (`to: workspace/<this board>`). It must be defined in one of the columns. New cards enter at the column whose `triggers` list their source instead: see [Where new cards come in](#where-new-cards-come-in). |
+| `start` | Step ID, required | The editor keeps this ID for older routes that named only a board. It must refer to an existing step. New handoffs specify both board and step. For new jobs, see [Where new cards come in](#where-new-cards-come-in). |
 | `columns` | List of column IDs, required | One entry such as `build-and-test` per column, left to right. Existing inline column definitions still load. |
 | `maxVisits` | Positive integer, default `60` | How many step visits a card may make before it stops and asks you. This bounds a loop between steps that has no exit of its own. Your answer grants the same allowance again. A clean run of the shipped board makes seven visits. |
 | `maxCostUsd` | Positive number, no default | Select **Enable cost limit** and enter a positive USD amount. Without it, unknown costs never stop a card. With it, the card pauses before another step when the reported total reaches the threshold or an agent run has no reported cost. The amount shown is a lower bound. Your answer covers only the unknown runs shown. |
-| `questionColumn` | Column name, optional | Fallback for boards without a column holding `needs-human`. Name one or the other. |
-| `resumeAfterQuestion` | Step ID, optional | After an agent asks, send the answer to this step. Defaults to the asking step. |
+| `questionColumn` | Legacy column name | A fallback for older boards without a column showing `needs-human`. In new boards select **Waiting for you** under **Cards shown here**. |
 | `instructions` | Path to a Markdown file, optional | What the board is for, e.g. `./instructions.md`. Every agent on the board reads it first. See [Say what the board is for](#say-what-the-board-is-for). |
 
 ### Column spec
@@ -1282,40 +1282,40 @@ See the [Dark Factory column files](../src/Kugg.Core/Boards/Template/). The flow
 | `instructions` | Markdown file, optional | Every agent in this column reads it after the board instructions. Set it in **Column instructions**. |
 | `highlight` | Boolean, default `false` | Set to `true` to emphasize the heading and card outlines. Cards needing attention strengthen the highlight. |
 | `compact` | Boolean, default `false` | Set on a working column to hide the progress line on its cards. The steps still execute. |
-| `triggers` | List of sources, optional | Use `mcp` or `dashboard` to receive new cards. Use `trigger: pos-bugs` to link a saved source for preview or explicit local receipt. A new card enters the column's first step. A column without triggers gets cards only by a route. See [Where new cards come in](#where-new-cards-come-in). |
+| `triggers` | List of sources, optional | Use `dashboard` for the receiving column and `mcp` for the preferred board. Use `trigger: pos-bugs` to link a saved source for preview or explicit local receipt. See [Where new cards come in](#where-new-cards-come-in). |
 
 ### Where new cards come in
 
-A workspace determines which boards are available on the page. A board’s `triggers` determine the entry column for each source. Each active source may appear on several boards in one workspace, but only once within each board. External previews can have multiple distinct rules. A card enters the column’s first step and follows the configured routes. The two built-in sources are `dashboard` and `mcp`. Local intake also accepts a named trigger linked to one published column.
+Dashboard jobs enter the first step of the column marked `dashboard`. Local intake uses its named trigger link. For [MCP jobs](mcp.md), choose any accessible workspace and board, with an optional step. When several workspaces are visible, `/factory` asks which one unless you specify it. Within the workspace it uses your chosen board, the only board or the sole board marked `mcp`. Otherwise it asks. Without a step, MCP starts at the first work step in board order, skipping state columns. Each subsequent move follows a saved route.
 
 ```yaml
 # Column intake, inside spec
 name: Intake
 steps: [intake]
 triggers:
-  - mcp          # /factory in Claude Code, Codex or Copilot, over MCP
+  - mcp          # preferred board for /factory
   - dashboard    # New job in the dashboard
 ```
 
 | Rule | What happens |
 | --- | --- |
-| No column lists a source | A card from that source is refused, with the line to add. There is no default column. |
+| No column lists a source | Dashboard needs its trigger. MCP can address any board directly. |
 | Two columns list the same source | The board does not load. Keep the trigger on one column. |
 | A column with triggers has no step | The board does not load: a states column cannot receive new cards. |
-| You move the triggers to another column | New cards enter there. Cards already on the board stay where they are. |
+| You move the Dashboard trigger | New Dashboard jobs enter there. Existing jobs stay where they are. |
 
-To start every new card in Spec instead of Intake, move the `triggers` lines to the `spec` Column document. In the board editor, select the receiving column, check the source under **Triggers** and confirm the move. Uncheck a source to remove its link.
+To start new Dashboard jobs in Spec instead of Intake, move the `dashboard` trigger to the `spec` Column document. In the board editor, select the receiving column, check the source under **Triggers** and confirm the move. Uncheck a source to remove its link.
 
 #### How a trigger works
 
-For the built-in sources, the caller identifies the source when it creates a card. Kugg looks up the column that lists it. [Workspace triggers](#manage-workspace-triggers) are separate definitions for previewing external items.
+Kugg resolves the entry step when creating the card. [Workspace triggers](#manage-workspace-triggers) are separate definitions for previewing external items.
 
 ```mermaid
 flowchart TD
     Page["New job in the selected workspace"] -- "POST /api/workspace/run (JSON)" --> Dash["source: dashboard"]
     CLI["/factory or kugg run<br/>Full board ID"] -- "MCP: POST /mcp, tools/call create_card" --> Mcp["source: mcp"]
     Dash --> Entry{"Which column lists<br/>this source under triggers?"}
-    Mcp --> Entry
+    Mcp --> Direct["Selected step or first work step on the chosen board"]
     Entry -- "one column" --> Card["New card at that column's first step"]
     Entry -- "none" --> Refused["Refused: add triggers: [source]<br/>to the column that should"]
 ```
@@ -1500,7 +1500,7 @@ Every file referenced by a column's `steps` list has the same structure. Pick a 
 1. Select **Add step** and name the work. Choose **Agent** to write a task or assign a skill, **Combine reports** for a Markdown report, or **Open or reuse GitHub PR** for a published change. An empty board starts with an agent in the card folder. New agent steps start there too. Existing boards keep their repository settings.
 2. Give the source a **Result name**, such as **Research notes**. In the next step choose it under **Use result from**. **All reports** includes every member of that step. A named result selects one member. On a step with multiple members, name results on the individual members.
 3. Check how the card gets there. If the source simply ends the job, choose **Connect from** to continue to the new step. **Disconnect** can return that route to Done. Changing the route keeps the input. For branching flows use **Routes → Leads to**. Selecting an input alone never schedules work.
-4. Use **Ask me before it moves on** on the route that needs a decision. To approve an external write before it happens, choose the route leading into that action.
+4. Use **Require my approval before continuing** on the route that needs a decision. To approve an external write before it happens, choose the route leading into that action.
 5. Check the draft, then publish. Change the step ID in the editor to update links. Removing or disabling a source leaves its input invalid until you replace or remove the link. Removing the last input restores the usual history for an agent.
 
 For a UX proposal, use the card folder for sketches and return alternatives in the member reports. For an inventory of an existing system, give the reader a read-only skill and an independently restricted data source. For outcome analysis, ask the source to report the period, coverage and gaps. Inputs provide references. They grant no credentials and impose no file access boundary. Access to a running system still depends on the configured tool and its account.
@@ -1556,8 +1556,6 @@ For an older step with ID `share`, `inputs: [share]` still links all its receipt
 | --- | --- | --- |
 | `id` | ID, required | Key used by `start` and incoming routes. Use a unique ID across the board. The six runtime state names are reserved. |
 | `name` | Text, required | Human-readable step name in progress and run history. |
-| `questionColumn` | Column name, optional | Override the board’s fallback for this step only if no column holds `needs-human`. The answer follows the configured route. |
-| `resumeAfterQuestion` | Step ID or `'@current'`, optional | Override the board's destination after a question. `'@current'` resumes the step that asked. |
 | `instructions` | Board-relative Markdown file, optional | Every agent in the step receives this text after the column instructions and before its own assignment. |
 | `marker` | Object, optional | Customizes the symbol for this step. |
 | `marker.label` | Text, required inside `marker` | Short marker label. The board card displays the step name and counts each enabled step separately. |
@@ -1875,13 +1873,17 @@ The new reviewer uses the same `CHANGES` and `PASS` routes as the other reviewer
 
 Routes describe work outcomes: what the step found or produced, and where the card goes next. A question for the owner is not a route. Any agent can ask at any step.
 
+**Leads to** defaults to **Next step** on new steps and routes. The line below shows the current destination. The card goes down the column, then to the first step of the next work column, skipping state columns. After the last work step it goes to **Done**.
+
+Moving a step or column updates these destinations in the draft. Select a named step to keep a route fixed. Each **When** can have its own destination. Publishing keeps jobs already in progress on their original board version.
+
 ### One entry under `routes`
 
 | Field | Type and default | What it controls |
 | --- | --- | --- |
 | `outcome` | ID, required | Exact result that selects this route. Each outcome is unique within the step. For an agent decision, choose names that describe your process, e.g. `CLASSIFIED` and `SENSITIVE`.|
 | `when` | Text, required for every outcome except `completed` | For an agent decision, describes when to choose this ID. Write an instruction in ordinary language.|
-| `to` | Step ID, declared destination state, or a cross-board destination, required | Moves directly to that step or state. Use `workspace/<board>/<step>` for a specific step in the same workspace or `workspace/<board>` for its configured start. An approval on the route takes place before the move. |
+| `to` | Required | Use `to: '@next'` for **Next step**, a step ID or a declared state for a fixed destination, or `workspace/<board>/<step>` for a handoff. An approval on the route takes place before the move. |
 | `delaySeconds` | Integer from 1 to 86400, optional | Earliest start of a step on this board, measured from route selection. The card stores the UTC deadline across server restarts. An owner checkpoint may delay it further. Requesting rework clears the deadline. The wait holds no agent or runner assignment. Each actual visit counts towards limits. Omit for immediate execution. |
 | `measurement.result` | Optional | `passed` or `failed` for a check, `neutral` for ordinary progress or a planned wait, `unknown` for an inconclusive check. Omission leaves the decision unclassified. |
 | `measurement.rework` | Boolean, default false | Start tracking corrective work after this decision. |
@@ -1896,9 +1898,9 @@ Routes describe work outcomes: what the step found or produced, and where the ca
 
 * **A task with one automatic exit.** Use a single route `{ outcome: completed, to: done }` and omit `when`. After a successful report, an absent or empty outcome means `completed`. Explicit `completed` and `ASK` are accepted. Any other outcome on this automatic route gets one retry, then the card fails at this step. A skill whose only job is “write a summary” can use this form.
 * **An agent deciding between named outcomes.** The runner adds the configured outcome IDs, their `when` text and the return format to the prompt. The agent writes its report and the chosen ID in a separate `.outcome` file. Your skill can focus on how to check the issue. The runner matches the ID without regard to case. An agent that finishes without a valid ID gets one more run with the format repeated. The report it wrote stays in place for that run, so it only has to finish it. A second miss fails the step.
-* **An agent asking the owner.** The agent writes `ASK` as its outcome and opens its report with the question and the options it sees. No route is needed. The card waits, and **Send answer** continues at the step chosen under **Resume after a question** with the response. The step inherits the board setting and can override it. The default is the step that asked. In a sequential step, the members after the asking agent wait for that run.
-* **A step with its own `ASK` route.** Declaring a route named `ASK` turns the built-in question off for that step. The runner lists `ASK` with the other outcomes, gives it no priority and follows its route like any other. Kugg's own question about a missing model still goes to the owner.
-* **Several members deciding.** The runner waits for all the results. A question comes first: if any agent asks, the card waits for the answer. Otherwise the runner checks routes from top to bottom and follows the first one that any member returned. In Dark Factory review the order is `CHANGES`, `PASS`. If three reviewers pass and the fourth returns `CHANGES`, `CHANGES` wins. The reports of the members that chose the winning outcome supply the explanation. This rule works in either execution mode. Put the outcome that must win first.
+* **An agent asking the owner.** The agent checks existing answers and available evidence first. An issue that another step can resolve follows the matching route. When the owner needs to decide or provide information, the agent writes `ASK` and opens the report with the question and options. **Send answer** runs the asking step again with your reply. In a sequential step, later agents wait. A planned approval follows its route instead.
+* **An existing route named `ASK`.** The route keeps its condition, priority, destination and approval. For this step the runner supplies `@ask` for questions to the owner. Kugg handles the distinction automatically. For a new internal route, pick a descriptive outcome such as `UNCLEAR` and write its **When** in plain language.
+* **Several members deciding.** Parallel agents finish their reports. A question for the owner takes priority. Otherwise the first route in list order chosen by any member wins. In the full Dark Factory review, `UNCLEAR`, `CHANGES` and `PASS` all reach Review decision. That step reads every finding and sends any unresolved owner decision to **Needs you**.
 
 The `when` text is guidance for an agent. The runner never evaluates it.
 
@@ -2038,9 +2040,9 @@ Hover over the icon before a card title to see where the job started. The board 
 
 **Needs you** is the first column on Kugg’s own boards. Boards that follow a template get this order on upgrade. A board you edit yourself keeps its order. Drag the column header in the board editor to move it.
 
-**When does a card move to Needs you?** A question, an approval checkpoint or a pull request requiring human action moves the card to **Needs you**. Use **Open pull request** for a decision on the provider. A pull request waiting only for automated checks stays in **Approve**. After you answer a question, the board’s route or resume step determines where the card goes next.
+**When does a card move to Needs you?** A question, an approval checkpoint or a pull request requiring human action moves the card to **Needs you**. Use **Open pull request** for a decision on the provider. A pull request waiting only for automated checks stays in **Approve**. Answering an agent resumes that step. Approving follows the route. **Request changes** follows its rework destination.
 
-On custom boards, the column whose `states` include `needs-human` collects requests, even for an already paused card. If no column holds that state, Kugg uses the step’s `questionColumn`, then the board’s, then the asking step’s own column. Placement does not change the answer destination.
+In the board editor, **Cards shown here** controls which cards a column displays. **Waiting for you** corresponds to `needs-human`. Earlier boards without that state use the board’s `questionColumn`. Kugg still reads older files with a step-level `questionColumn` or `resumeAfterQuestion` for compatibility. These settings no longer redirect new questions or replies. A card already waiting keeps its saved answer destination.
 
 An accepted card needs verifiable criteria. A small change can carry them directly from intake. A failed check or a change request goes back for correction. Documentation that creates a commit returns to checks so the resulting revision is tested, accepted, published to the same PR and reviewed before approval.
 
@@ -2229,27 +2231,27 @@ Agents discover build and test commands in the repository selected for the card.
 1. Publish the draft from the board editor, or save the YAML documents in a local workspace and restart the service. Select the workspace and board in the dashboard. Check column order and labels before starting a job.
 2. Create a card “Check a known issue” on `neighbor` from **Jobs** and take it over from your CLI. Open it to inspect the actual agent runs, reports, events and destination. Exercise a second request that needs a decision to check your question and answer path.
 3. For a YAML error, use the reported path to check the field and its nesting. For `Unknown start` or `Unknown destination`, compare the value with the step IDs loaded by `columns` and the declared state names. For a file error, resolve the `./` reference from the board's folder.
-4. If a column stays empty, verify that an incoming route or `start` points to one of its step IDs.
+4. If a column stays empty, verify that an incoming route points to a step in the column or the column accepts the relevant trigger.
 
 ## Move a card to another board
 
 In **Settings → Boards**, select the sending board and click the step the card will leave. Under **Routes**, find the outcome that should send it on. In **Leads to**, choose **Board name / Step name**, then **Publish**. New cards follow that route when the step produces that outcome. For example, if Support and Delivery both have a Review step, choosing **Delivery / Review** sends the card directly to Review on Delivery.
 
-Both boards must belong to the same workspace. If you need a destination board, create it with **New board**. To configure the same rule in YAML, set `to` on the sending step's route. This example follows the receiving board's default:
+Both boards must belong to the same workspace. If you need a destination board, create it with **New board**. To configure the same rule in YAML, set `to` on the sending step's route. For example, send the card to Review on Brownfield.
 
 ```yaml
 - outcome: EXISTING_SYSTEM
   when: The request changes an existing service that needs the Brownfield workflow.
-  to: workspace/brownfield
+  to: workspace/brownfield/review
 ```
 
-`brownfield` is the destination board's ID: its folder under the workspace's `boards/`. The destination must be in the same workspace. In the **Leads to** list, choose **Board name / Step name** to enter a particular step, including one in the middle of a column. For example, `to: workspace/brownfield/review` goes directly to `review`. The **(board default)** choice keeps the shorter form above and follows the configured start of the receiving board. Both forms bypass new-card triggers. The same form works with `outcome: completed` on a single unconditional route, and with the usual `approval` fields. `approval.onRework` names a step on the sending board.
+`brownfield` is the destination board's ID: its folder under the workspace's `boards/`. The destination must be in the same workspace. In the **Leads to** list, choose **Board name / Step name** to enter a particular step, including one in the middle of a column. For example, `to: workspace/brownfield/review` goes directly to `review`. Existing routes saved as `workspace/brownfield` keep using the receiving board’s saved `start` until you replace them. Handoffs bypass new-card triggers. The same form works with `outcome: completed` on a single unconditional route, and with the usual `approval` fields. `approval.onRework` names a step on the sending board.
 
 The card appears once, on the receiving board. Its event history records the move and its reports and human answers travel with it. The receiving board's `maxVisits` and `maxCostUsd` apply from the move. A receiving board can have its own card with the same number and slug. For an incoming card, use the reference returned by MCP, for example `001-update~dark-factory`. The suffix identifies the board where the card originated.
 
 A card runs on a version of each board it visits: the board's YAML, agents, instructions, skills as they were when the card started there. A version is saved once, under the hash of its content, in the board's card store (`cards/<hash>/versions/<version>/`), and the card records only its ID, like a commit. A change to the board reaches new cards; a card that has started keeps its version. A running card reads the board’s current settings and remembered decisions from the board’s folder. If the first handoff encounters a missing or invalid destination, the card stays on the sender with the error. Fix the destination and resume there to retry the handoff. A route that revisits a board during the same uninterrupted run pauses for confirmation.
 
-In **Flow map**, select the outcome leading to **Other workspaces**, then open the destination at its start step.
+In **Flow map**, select the outcome leading to **Other workspaces**, then open the destination at the step named by the route.
 
 Edit a local board in the board editor or edit the YAML documents in the workspace folder and restart the service. Card data, board versions and worktrees live separately in the factory folder. A card that reaches an end state gives its worktree back. Its branch stays when it has commits the base branch lacks, and a worktree with uncommitted changes is kept. A cancelled card keeps both. Resuming an existing card uses its saved board version, even if the dashboard now shows an edited layout.
 
