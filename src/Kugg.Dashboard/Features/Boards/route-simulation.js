@@ -6,8 +6,14 @@ const RouteSimulation = (() => {
     : step.routes.length === 1 ? step.routes[0] : null
 
   function create() {
-    const decisions = new Map(), skipping = new Set()
+    const decisions = new Map(), attempts = new Map(), skipping = new Set()
+    let currentBoard, visits = 0
     function enter(board, step) {
+      if (currentBoard !== board) {
+        currentBoard = board
+        visits = 0
+      }
+      if (step) visits++
       if (!step?.disabled) {
         skipping.clear()
         return {}
@@ -22,7 +28,7 @@ const RouteSimulation = (() => {
 
     // Workflow.FollowRoute counts decisions, including a self-loop, before checking the
     // destination. A skipped step makes no decision. An approval takes precedence.
-    function decide(board, step, route, next, automatic, repeated = false) {
+    function decide(board, step, route, next, automatic, repeated = false, maxVisits) {
       const key = board + '/' + step.id
       if (!step.disabled) decisions.set(key, (decisions.get(key) || 0) + 1)
       const {to, approval} = route
@@ -34,6 +40,21 @@ const RouteSimulation = (() => {
       if (next?.askAfterVisits && !next.disabled && decisions.get(board + '/' + next.id) >= next.askAfterVisits) {
         skipping.clear()
         return {from:step.id, to, question:next.name + ' reached its visit limit. How should it proceed?'}
+      }
+      const destination = board + '/' + to
+      if (next && !next.disabled && !step.disabled && route.measurement?.rework &&
+          next.maxReworkAttempts != null && decisions.has(destination)) {
+        const used = attempts.get(destination) || 0
+        if (used >= next.maxReworkAttempts) {
+          skipping.clear()
+          return {from:step.id, to, question:next.name + ' reached its automatic rework limit. Allow one more attempt?'}
+        }
+        attempts.set(destination, used + 1)
+      }
+      if (next && visits >= maxVisits) {
+        visits = 0
+        skipping.clear()
+        return {from:step.id, to, question:'This card reached the board’s step visit limit. Allow more visits?'}
       }
       return null
     }

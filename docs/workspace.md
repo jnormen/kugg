@@ -115,8 +115,9 @@ Kugg is an engine for user-defined factories. The shipped board is an editable
 example, not a workflow built into the engine. Steps and agents may have any names;
 a factory may omit, replace, reorder or combine the example's work. YAML, models,
 instructions, triggers, outcomes and routes define its strategy.
-Optional route measurements describe the chosen outcome for Insights. They never
-affect routing. Kugg infers no quality result from an ID, column or destination.
+Route measurements describe the chosen outcome for Insights. Mark **Counts as rework**
+on a route that sends work back for correction. The receiving step can limit those
+automatic returns. Kugg infers no quality result from an ID, column or destination.
 
 Runner measurement capabilities are optional diagnostics. A worker can report
 normalized usage, prices and tool observations for any adapter. These fields
@@ -766,7 +767,7 @@ Choose this board for one trusted GitHub repository. Connect the repository, [co
 
 1. **Confirm requirements** preserves a complete request in the assigned fields and copies those sections to `spec.md`. This step supplies the criterion IDs used at merge. Fill in missing details only when needed. Risky work waits for an owner decision.
 2. **Build & test** writes a failing test before changing behaviour. It implements, updates examples and documentation, runs required checks and verifies each criterion. Text uses the same step. Include mutation checks for elevated risk.
-3. **Open PR & check CI** uses the published branch and returns the PR and CI evidence. The board selects `github-open-checked-change`. Pending checks return here after five minutes without a model call. With Auto, a confirmed failure returns to Build for diagnosis on the same branch. Manual runs ask first. The board pauses before a third Build visit, including rework. A cancelled, timed-out or indeterminate check needs a decision. A failure by itself never proves a code defect. Only PASSED reaches Review. The original `github-open-change` remains available for boards that choose their own timing.
+3. **Open PR & check CI** uses the published branch and returns the PR and CI evidence. The board selects `github-open-checked-change`. Pending checks return here after five minutes without a model call. With Auto, a confirmed failure returns to Build for diagnosis on the same branch. Manual runs ask first. Build allows one automatic correction. Another correction requires your decision. A cancelled, timed-out or indeterminate check needs a decision. A failure by itself never proves a code defect. Only PASSED reaches Review. The original `github-open-change` remains available for boards that choose their own timing.
 4. **Review** runs the code, security, test, observability and Code Health agents in parallel on each revision. Each reports its own findings and questions. The decision waits for all five.
 5. **Review decision** reads every report and checks the live PR and each criterion, including that Code Health found nothing that stops the change, unresolved feedback and required approvals. Corrections go back to Build on the same branch. The next review must cover the new revisions. If CI has restarted, `CI_PENDING` returns to the PR action. Use ASK for pending human reviews.
 6. **Merge** checks the receipt, the independent decision and the named Build evidence against the agreed criteria. It rechecks required CI results and strict branch protection, then verifies both parents of the merge commit. The GitHub actions use no model. A failed operation leaves the card stopped for inspection. After a lost response, resume to reconcile the same PR. Changed revisions require fresh verification.
@@ -1260,7 +1261,7 @@ The following tables cover the YAML keys the loader accepts. Use the exact spell
 | `color` | Text, optional | Tints the background of every column, e.g. `"#6f93c4"`, so boards shown together are told apart. A column with a `background` of its own keeps that. Omit for no tint. Set both with the colour picker in the board editor. |
 | `start` | Step ID, required | The editor keeps this ID for older routes that named only a board. It must refer to an existing step. New handoffs specify both board and step. For new jobs, see [Where new cards come in](#where-new-cards-come-in). |
 | `columns` | List of column IDs, required | One entry such as `build-and-test` per column, left to right. Existing inline column definitions still load. |
-| `maxVisits` | Positive integer, default `60` | How many step visits a card may make before it stops and asks you. This bounds a loop between steps that has no exit of its own. Your answer grants the same allowance again. A clean run of the shipped board makes seven visits. |
+| `maxVisits` | Positive integer, default `60` | Safety limit on all step visits, including unmarked loops. The card pauses in Needs you before the next step. Answer to renew the allowance. Existing YAML limits still apply. |
 | `maxCostUsd` | Positive number, no default | Select **Enable cost limit** and enter a positive USD amount. Without it, unknown costs never stop a card. With it, the card pauses before another step when the reported total reaches the threshold or an agent run has no reported cost. The amount shown is a lower bound. Your answer covers only the unknown runs shown. |
 | `questionColumn` | Legacy column name | A fallback for older boards without a column showing `needs-human`. In new boards select **Waiting for you** under **Cards shown here**. |
 | `instructions` | Path to a Markdown file, optional | What the board is for, e.g. `./instructions.md`. Every agent on the board reads it first. See [Say what the board is for](#say-what-the-board-is-for). |
@@ -1570,7 +1571,8 @@ For an older step with ID `share`, `inputs: [share]` still links all its receipt
 | `disabled` | `true` or `false`, default `false` | Switches the step off without removing it. Its members run nothing. A card that reaches it is recorded as skipped and follows the route named by `whenDisabled`, including any approval on that route. |
 | `repository` | `none`, `optional` or `required`. Defaults to `required` | Choose the card folder, use an existing repository when available, or require a checkout. See the [factory contract](#factory-contract). |
 | `exclusiveTarget` | Boolean, default false | When enabled, runs one opted-in step at a time for the same repository and base on this server. |
-| `askAfterVisits` | Positive integer, optional | Ask the owner before automatic routing to this step after this many reported visits on this board and card. A reply permits another visit. |
+| `maxReworkAttempts` | Nonnegative integer, optional | **Maximum automatic rework attempts** per card at this step. Leave blank for no rework limit. Zero pauses before the first marked return. |
+| `askAfterVisits` | Positive integer, older boards | Setting a rework limit replaces this setting. Use only one. Ask the owner before automatic routing to this step after this many reported visits on this board and card. A reply permits another visit. |
 | `retainBranch` | `true` or `false`, default `true` | When enabled, protects the remote card branch once the step starts. Kugg still releases a clean worktree. See the [factory contract](#factory-contract). |
 | `whenDisabled` | One of the step's outcomes, optional | The outcome a card follows while the step is off. Required when a step that is off has several routes. A step with one route follows that route. |
 | `routes` | Nonempty ordered list of route objects, required | Declares the possible exits. The runner follows one route after the step produces its outcome. |
@@ -1886,7 +1888,7 @@ Moving a step or column updates these destinations in the draft. Select a named 
 | `to` | Required | Use `to: '@next'` for **Next step**, a step ID or a declared state for a fixed destination, or `workspace/<board>/<step>` for a handoff. An approval on the route takes place before the move. |
 | `delaySeconds` | Integer from 1 to 86400, optional | Earliest start of a step on this board, measured from route selection. The card stores the UTC deadline across server restarts. An owner checkpoint may delay it further. Requesting rework clears the deadline. The wait holds no agent or runner assignment. Each actual visit counts towards limits. Omit for immediate execution. |
 | `measurement.result` | Optional | `passed` or `failed` for a check, `neutral` for ordinary progress or a planned wait, `unknown` for an inconclusive check. Omission leaves the decision unclassified. |
-| `measurement.rework` | Boolean, default false | Start tracking corrective work after this decision. |
+| `measurement.rework` | Boolean, default false | **Counts as rework** tracks corrective work for Insights and counts toward the receiving step’s automatic rework limit. |
 | `measurement.question` | Optional | Reason if this route pauses for a person. Choose `approval`, `clarification`, `missing-input`, `quality`, `technical` or `unknown`. Active approval checkpoints default to `approval`. |
 | `measurement.delivery` | Optional | Mark the outcome `delivered` or `declined` if it ends the job. |
 | `approval` | Object, optional | Requests a human checkpoint on this route. Without it the runner proceeds unless the destination is `needs-human`, the card has reached a board limit, or the route returns to a workspace the run already visited. |
@@ -2146,7 +2148,9 @@ The optional `guidelines/ai-native-code` skill covers eight principles for findi
 
 ### Quality measurements
 
-Open a step in the board editor and expand **Quality measurements** on each route. For example, a failed test run or a review that requires fixes can use `measurement: { result: failed, rework: true }`. Classify the successful check as `passed`. Each visit contributes one chosen decision regardless of the number of reviewers or individual assertions. Skipped steps contribute none.
+Select **Counts as rework** on each route that sends work back for correction. On the receiving step, set **Maximum automatic rework attempts**. The first run does not count. In Dark Factory, **Build & test** allows two automatic returns across all marked routes, including its own FAIL and CHANGES from Review decision. Before a third return, the card waits in **Needs you**. An answer permits one more run. WAITING, skipped steps, technical retries and returns that require approval do not spend this allowance. The board safety limit still covers unmarked loops.
+
+For other classifications expand **Quality measurements** on each route. For example, a failed test run or a review that requires fixes can use `measurement: { result: failed, rework: true }`. Classify the successful check as `passed`. Each visit contributes one chosen decision regardless of the number of reviewers or individual assertions. Skipped steps contribute none.
 
 `get_insights` and the template optimization agents use these decisions. They count pauses separately from failures, technical errors, retries and owner stops. First pass yield requires a known delivery outcome and counts deliveries without a failed check or rework. Failure averages require fully classified decisions and at least one check. A dash means unknown or inapplicable. Older cards lack this history.
 

@@ -20,7 +20,7 @@ public sealed class NextStepTests(BrowserFixture browser)
         await form.GetByRole(AriaRole.Button, new() { Name = "Route", Exact = true }).ClickAsync();
         await Assertions.Expect(destinations.Last).ToHaveValueAsync("@next");
         await form.GetByLabel("Outcome", new() { Exact = true }).Last.FillAsync("RETRY");
-        await form.GetByLabel("When", new() { Exact = false }).Last.FillAsync("More work needed");
+        await form.GetByRole(AriaRole.Textbox, new() { Name = "When" }).Last.FillAsync("More work needed");
         await destinations.Last.SelectOptionAsync("act");
 
         await Assertions.Expect(destinations.First).ToHaveValueAsync("done");

@@ -151,7 +151,7 @@ internal sealed class GuideApi(DashboardContext context)
     internal static object StructureSteps(BoardDefinition definition, bool embedded = false, Dictionary<string, HashSet<string>>? includes = null) =>
         definition.Steps.Values.Select(step => new
         {
-            step.Id, step.Name, File = step.SourceFile, step.Marker, step.Execution, step.Disabled, step.WhenDisabled, step.RetainBranch, step.Repository, step.Publication, step.ExclusiveTarget, step.AskAfterVisits, step.Inputs, step.Instructions, step.Skills, step.Harness, step.Models, step.Routes,
+            step.Id, step.Name, File = step.SourceFile, step.Marker, step.Execution, step.Disabled, step.WhenDisabled, step.RetainBranch, step.Repository, step.Publication, step.ExclusiveTarget, step.AskAfterVisits, step.MaxReworkAttempts, step.Inputs, step.Instructions, step.Skills, step.Harness, step.Models, step.Routes,
             QuestionColumn = step.WaitingColumn(definition.Board), QuestionOutcome = step.QuestionOutcome,
             Agents = step.Agents.Select(agent =>
             {

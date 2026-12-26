@@ -42,6 +42,9 @@ internal static class Workflow
             Comparison: ReportComparison.Read(decided.Message)));
         ReportMilestones.Record(job, decided.Message);
         job.Progress.NotBefore = route?.DelaySeconds is int delay ? DateTimeOffset.UtcNow.AddSeconds(delay) : null;
+        // Record the first run before evaluating a possible self-loop. A skipped step did no work.
+        if (!skipped && step.MaxReworkAttempts.HasValue)
+            (job.Progress.ReworkAttempts ??= []).TryAdd($"{scope.Board}/{step.Id}", 0);
         if (route == null)
         {
             PauseForMissingRoute(job, scope.Definition, step, decided);
@@ -57,17 +60,35 @@ internal static class Workflow
             return;
         }
         if (scope.Definition.Steps.TryGetValue(route.To, out var nextStep) && !nextStep.Disabled
-            && nextStep.AskAfterVisits is int limit && job.QualityEvents?.Count(
-                item => item.Kind == "decision" && item.Board == scope.Board && item.Step == nextStep.Id) >= limit)
+            && StepLimit(job, scope.Board, nextStep, !skipped && route.Measurement?.Rework == true) is { } reason)
         {
-            Pause(job, new(step.Id, nextStep.Id, null,
-                $"{nextStep.Name} already ran {limit} or more times. How should it proceed?\n\n{decided.Message}",
+            Pause(job, new(step.Id, nextStep.Id, null, $"{reason}\n\n{decided.Message}",
                 step.WaitingColumn(scope.Definition.Board)), "limit");
             return;
         }
         Enter(job, scope.Definition, scope.Board, route.To);
         // How a card ended is what its last step reported.
         if (job.Ended != null) job.Note = decided.Message;
+    }
+
+    // Check only automatic routes. A planned approval already asks the owner. An answer to
+    // either checkpoint enters the destination once without consuming another attempt.
+    private static string? StepLimit(Card job, string board, StepDefinition next, bool rework)
+    {
+        if (next.AskAfterVisits is int visits && job.QualityEvents?.Count(
+                item => item.Kind == "decision" && item.Board == board && item.Step == next.Id) >= visits)
+            return $"{next.Name} already ran {visits} or more times. How should it proceed?";
+
+        var key = $"{board}/{next.Id}";
+        if (rework && next.MaxReworkAttempts is int limit && job.Progress.ReworkAttempts is { } attempts
+            && attempts.TryGetValue(key, out var used))
+        {
+            if (used >= limit)
+                return $"{next.Name} reached its limit of {limit} automatic rework " +
+                    (limit == 1 ? "attempt." : "attempts.") + " Allow one more attempt or cancel the card?";
+            attempts[key] = used + 1;
+        }
+        return null;
     }
 
     /// <summary>What a step that is switched off hands on: the outcome its board names for it, and a
@@ -129,10 +150,12 @@ internal static class Workflow
             return;
         }
         var entering = definition.Steps.GetValueOrDefault(next);
+        // Older saved cards can lack an allowance. Never leave an automatic cycle unbounded.
+        progress.VisitLimit ??= definition.Board.MaxVisits;
         if (entering != null && LimitReached(job) is { } limit)
         {
             progress.PendingUnknownCosts = progress.CostLimit.HasValue ? UnknownCosts(job) : null;
-            Pause(job, new(job.Stage, next, null, limit), "limit");
+            Pause(job, new(job.Stage, next, null, limit, entering.WaitingColumn(definition.Board)), "limit");
             return;
         }
         progress.Visit++;

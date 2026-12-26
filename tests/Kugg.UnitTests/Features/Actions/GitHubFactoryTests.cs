@@ -28,7 +28,11 @@ public sealed class GitHubFactoryTests : IDisposable
                 Workflow = new() { Workspace = board.Board.Id }, AutoBuild = auto, QualityEvents = [] };
             var scope = new RouteScope(board, board.Board.Id, new HashSet<string>());
             for (int i = 0; i < builds; i++)
+            {
+                if (i > 0) Workflow.FollowRoute(card, scope, board.Steps["pr"], new("FAILED", "first failure"));
+                Assert.NotEqual(Stage.NeedsHuman, card.Stage);
                 Workflow.FollowRoute(card, scope, board.Steps["build"], new("PASS", "checked"));
+            }
             Workflow.FollowRoute(card, scope, board.Steps["pr"], new(outcome, "check evidence"));
             Assert.Equal(expected, card.Stage);
             if (expected == Stage.NeedsHuman)
@@ -55,7 +59,7 @@ public sealed class GitHubFactoryTests : IDisposable
         Assert.Equal("pr", unknown.To);
         Assert.Equal("pr", steps["review"].Routes.Single(r => r.Outcome == "CI_PENDING").To);
         Assert.DoesNotContain(steps["review"].Routes, r => r.Outcome == "WAITING");
-        Assert.Equal(2, steps["build"].AskAfterVisits);
+        Assert.Equal(1, steps["build"].MaxReworkAttempts);
         Assert.Equal("github-merge-change", steps["merge"].Agents.Single().Action);
         Assert.Equal(["result:Pull request", "result:Decision", "result:Build evidence"], steps["merge"].Inputs);
         var card = new Card { Id = "001", Title = "Summary", Base = "main", Branch = "topic",

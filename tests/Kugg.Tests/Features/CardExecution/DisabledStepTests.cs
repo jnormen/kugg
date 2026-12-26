@@ -228,6 +228,41 @@ public sealed class DisabledStepTests
     }
 
     [Fact]
+    public async Task PublishedReworkLimitPreservesOlderCardAndOnlyCountsAutomaticReturns()
+    {
+        using var sample = await SampleRepository.CreateAsync(("detour", "weave"), ("weave", "check"), ("check", "detour"));
+        Rewrite(sample, "detour", $"disabled: true\n{OneMember}routes:\n  - outcome: completed\n    to: weave\n    measurement: {{rework: true}}\n");
+        Rewrite(sample, "check", $"{OneMember}routes:\n  - outcome: completed\n    to: weave\n    measurement: {{rework: true}}\n");
+        var work = $"{OneMember}routes:\n  - outcome: completed\n    to: check\n";
+        Rewrite(sample, "weave", "askAfterVisits: 1\n" + work);
+        var original = await NewCardAsync(sample);
+        var first = new Elsewhere();
+        Assert.Equal(2, await RunAsync(sample, original, first));
+        Assert.Equal(["weave", "check"], first.Ran);
+        var history = sample.Card(original).QualityEvents!.ToArray();
+
+        Rewrite(sample, "weave", "maxReworkAttempts: 2\n" + work);
+        var card = await NewCardAsync(sample);
+        var sut = new Elsewhere();
+        Assert.Equal(2, await RunAsync(sample, card, sut));
+
+        Assert.Equal(["weave", "check", "weave", "check", "weave", "check"], sut.Ran);
+        var waiting = sample.Card(card);
+        Assert.Equal(Stage.NeedsHuman, waiting.Stage);
+        Assert.Equal("weave", waiting.Progress.Destination);
+        Assert.Equal("check", waiting.Progress.PausedAt);
+        Assert.Contains("2 automatic rework attempts", waiting.Note);
+        Assert.Equal(history, sample.Card(original).QualityEvents);
+        foreach (var id in new[] { original, card })
+        {
+            var resumed = new Elsewhere();
+            Assert.Equal(2, await RunAsync(sample, id, resumed, "One more pass"));
+            Assert.Equal(["weave", "check"], resumed.Ran);
+            Assert.Equal(Stage.NeedsHuman, sample.Card(id).Stage);
+        }
+    }
+
+    [Fact]
     public async Task RepeatedBypassCountsOnlyDecisionsAtTheDestinationAndAllowsRecovery()
     {
         using var sample = await SampleRepository.CreateAsync(("detour", "weave"), ("weave", "detour"));

@@ -33,6 +33,7 @@ id: build
 spec:
   id: build
   name: Build & test
+  maxReworkAttempts: 2
   retainBranch: false
   instructions: ./instructions/implement.md
   agents:

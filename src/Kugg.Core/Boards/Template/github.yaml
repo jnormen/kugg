@@ -90,7 +90,7 @@ id: build
 spec:
   id: build
   name: Build & test
-  askAfterVisits: 2
+  maxReworkAttempts: 1
   retainBranch: false
   publication: origin
   instructions: ./instructions/implement.md

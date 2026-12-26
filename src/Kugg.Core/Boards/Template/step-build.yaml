@@ -4,6 +4,7 @@ id: build
 spec:
   id: build
   name: Implementation
+  maxReworkAttempts: 2
   marker: { label: build, icon: build }
   retainBranch: false
   agents:

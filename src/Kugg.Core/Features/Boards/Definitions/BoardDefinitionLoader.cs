@@ -217,6 +217,9 @@ internal sealed partial class BoardDefinition
             }
             Check(step.Marker == null || !string.IsNullOrWhiteSpace(step.Marker.Label), $"Missing marker label in {path}.");
             Check(step.AskAfterVisits is null or > 0, $"askAfterVisits must be positive in {path}.");
+            Check(step.MaxReworkAttempts is null or >= 0, $"maxReworkAttempts cannot be negative in {path}.");
+            Check(step.MaxReworkAttempts == null || step.AskAfterVisits == null,
+                $"Use maxReworkAttempts or the older askAfterVisits, not both in {path}.");
             Check(step.Execution is "parallel" or "sequential", $"Invalid execution mode in {path}.");
             Check(step.Agents.Count > 0, $"{path} has no work: list at least one member.");
             Check(step.Skills.All(SkillCatalog.IsSkillId) && step.Skills.Distinct(StringComparer.Ordinal).Count() == step.Skills.Count,

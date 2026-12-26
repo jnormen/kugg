@@ -402,7 +402,7 @@
     const test=simulation
     test.trail.push(model.board.name+' / '+step.name+(step.disabled?' (skipped)':'')+' · '+route.outcome+' → '+route.to)
     const repeated=route.to.startsWith('workspace/') && test.visited.has(handoffBoardId(route.to))
-    test.pending=test.routes.decide(boardId,step,route,steps.get(route.to),test.auto,repeated)
+    test.pending=test.routes.decide(boardId,step,route,steps.get(route.to),test.auto,repeated,model.board.maxVisits)
     if(test.pending) {
       test.pending.column=questionColumn(step)
       showTest()

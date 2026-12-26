@@ -49,7 +49,8 @@ effort: <low | medium | high | max>  # Optional legacy hint. Omit to use the sel
 execution: <parallel | sequential>  # Optional. Default: parallel.
 repository: <none | optional | required>  # Defaults to required. Only required asks for a missing repository.
 exclusiveTarget: <true | false>  # One turn per repo and base on this server. Consecutive eligible steps keep priority. Default false.
-askAfterVisits: <integer>        # Positive. Ask before routing back after this many visits to the step.
+maxReworkAttempts: <integer>     # Optional, zero or more. Maximum automatic marked returns to this step per card.
+# Older steps can use askAfterVisits (positive, counts visits) instead of maxReworkAttempts.
 retainBranch: <true | false>     # Defaults to true. Only explicitly disposable steps permit later branch cleanup.
 disabled: <true | false>         # Optional. Default: false. A step that is off runs no members: a card that reaches it follows whenDisabled at once.
 whenDisabled: <outcome>          # Optional. One of this step's route outcomes: where a card goes while the step is off. Required when a step that is off has several routes.
@@ -77,6 +78,8 @@ routes:                          # Required. Ordered list of one or more possibl
   - outcome: <string>            # Author-chosen result ID. An agent returns this exact value.
     when: <text>                 # Required for named outcomes; omitted for 'completed'.
     to: <destination>            # Step ID, declared state, workspace/<board> or workspace/<board>/<step> in the same workspace.
+    measurement:                 # Optional. Classify the route for Insights.
+      rework: <true | false>     # Counts toward maxReworkAttempts on the receiving step when returning automatically.
     delaySeconds: <integer>      # Optional. Wait 1–86400 seconds before a step on this board. Defaults to immediate.
     approval:                    # Optional on any route. Pause for a human response.
       mode: <always | unless-auto>  # Required if approval is present. When to pause.

@@ -141,6 +141,9 @@ public sealed class StepDefinition
     /// <summary>Ask the owner before routing here again after this many visits on this board.</summary>
     public int? AskAfterVisits { get; set; }
 
+    /// <summary>How many marked returns to this step may proceed automatically on one card.</summary>
+    public int? MaxReworkAttempts { get; set; }
+
     /// <summary>The outcome a card follows through this step while it is off. A step with a single
     /// route needs none.</summary>
     public string? WhenDisabled { get; set; }
@@ -300,8 +303,11 @@ public sealed class WorkflowProgress
     public string? QuestionColumn { get; set; }
     public string? PausedAt { get; set; }
 
-    /// <summary>The visit at which the card next stops for a human. Null on a card without a limit.</summary>
+    /// <summary>The visit at which the card next stops for a human. Older cards inherit the board limit on entry.</summary>
     public int? VisitLimit { get; set; }
+
+    /// <summary>Board/step to automatic returns used. Zero means the step has run once.</summary>
+    public Dictionary<string, int>? ReworkAttempts { get; set; }
 
     /// <summary>The reported spend, in USD, at which the card next stops for a human.</summary>
     public decimal? CostLimit { get; set; }

@@ -309,6 +309,18 @@ public sealed class BoardAgentTests : IDisposable
         Assert.IsType<InvalidDataException>(error);
     }
 
+    [Theory]
+    [InlineData("maxReworkAttempts: -1")]
+    [InlineData("maxReworkAttempts: 2\naskAfterVisits: 1")]
+    public void ReworkLimitRejectsNegativeOrAmbiguousSettings(string setting)
+    {
+        var folder = Workspace();
+        Rewrite(Path.Combine(folder, "steps", "gate.yaml"), "routes:", setting + "\nroutes:");
+
+        var sut = Assert.Throws<InvalidDataException>(() => BoardDefinition.Load(folder));
+        Assert.Contains("maxReworkAttempts", sut.Message);
+    }
+
     [Fact]
     public void Load_ReadsLimits_When_BoardSetsThem()
     {

@@ -170,9 +170,9 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
         var found = definition.Steps.GetValueOrDefault(step)
             ?? throw new McpException($"No step '{step}' on board '{board}'. Steps: {string.Join(", ", definition.Steps.Keys)}.");
         return new StepDetail(
-            found.Id, found.Name, found.Execution, found.Disabled, found.Disabled ? found.SkipOutcome : null, found.RetainBranch, found.Repository, found.Publication, found.ExclusiveTarget, found.AskAfterVisits, found.Inputs,
+            found.Id, found.Name, found.Execution, found.Disabled, found.Disabled ? found.SkipOutcome : null, found.RetainBranch, found.Repository, found.Publication, found.ExclusiveTarget, found.AskAfterVisits, found.MaxReworkAttempts, found.Inputs,
             [.. found.Agents.Select(a => new StepAgent(a.Id, a.Action, a.Output, a.Format, a.Skill, a.Name, a.Description, a.Models.Count > 0 ? a.Models : found.Models, [.. a.SupportingSkills()]))],
-            [.. found.Routes.Select(r => new StepRoute(r.Outcome, r.When, r.To, r.Approval != null, r.DelaySeconds))]);
+            [.. found.Routes.Select(r => new StepRoute(r.Outcome, r.When, r.To, r.Approval != null, r.DelaySeconds, r.Measurement?.Rework == true))]);
     }
 
     /// <summary>A card's ID as the board it is on names it: a card that moved here from another
@@ -202,9 +202,9 @@ internal sealed record CardDiffResult(string Board, string Card, string Range, s
 
 internal sealed record CardEvent(DateTimeOffset At, string Text);
 
-internal sealed record StepDetail(string Id, string Name, string Execution, bool Disabled, string? WhenDisabled, bool RetainBranch, string Repository, string? Publication, bool ExclusiveTarget, int? AskAfterVisits, IReadOnlyList<string> Inputs, IReadOnlyList<StepAgent> Agents, IReadOnlyList<StepRoute> Routes);
+internal sealed record StepDetail(string Id, string Name, string Execution, bool Disabled, string? WhenDisabled, bool RetainBranch, string Repository, string? Publication, bool ExclusiveTarget, int? AskAfterVisits, int? MaxReworkAttempts, IReadOnlyList<string> Inputs, IReadOnlyList<StepAgent> Agents, IReadOnlyList<StepRoute> Routes);
 
 internal sealed record StepAgent(string Id, string? Action, string? Output, string? Format, string? Skill, string? Name, string? Description, IReadOnlyList<string> Models,
     IReadOnlyList<string> Skills);
 
-internal sealed record StepRoute(string Outcome, string? When, string To, bool NeedsApproval, int? DelaySeconds);
+internal sealed record StepRoute(string Outcome, string? When, string To, bool NeedsApproval, int? DelaySeconds, bool Rework);

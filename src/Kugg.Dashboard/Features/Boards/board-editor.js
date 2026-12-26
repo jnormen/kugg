@@ -738,7 +738,7 @@ function chooseOutcome(route) {
   test.visits.at(-1).outcome = route.outcome
   if (route.to === NEXT_STEP) route = {...route, to: routeTarget(step, route)}
   const next = findStep(route.to)?.step
-  test.pending = test.routes.decide(editor.board, step, route, next, test.automatic)
+  test.pending = test.routes.decide(editor.board, step, route, next, test.automatic, false, editor.model.maxVisits)
   if (!test.pending) enterStep(route.to)
 }
 
@@ -996,8 +996,7 @@ function boardForm() {
     ${field('Name', model.name, v => { model.name = v })}
     ${field('Colour', model.color, v => { model.color = orNull(v) }, {color: true, placeholder: 'none', hint: 'Tints every column of the board. A column with a background of its own keeps that.'})}
     ${taskField(model, 'Board instructions', 'board-instructions', INTENT_HINT)}
-    <div class="be-row">${field('Ask you after (step visits)', model.maxVisits, v => { model.maxVisits = Number(v) || 0 }, {type: 'number', hint: 'Stops a card that goes round.'})}
-      ${field('Enable cost limit', model.maxCostUsd != null, on => { model.maxCostUsd = on ? 0 : null }, {type: 'checkbox', hint: 'Pause before the next step if spending reaches the limit or a cost is unknown.'})}</div>
+    ${field('Enable cost limit', model.maxCostUsd != null, on => { model.maxCostUsd = on ? 0 : null }, {type: 'checkbox', hint: 'Pause before the next step if spending reaches the limit or a cost is unknown.'})}
     ${model.maxCostUsd == null ? '' : field('Cost limit (USD)', model.maxCostUsd || '', v => { model.maxCostUsd = Number(v) }, {type: 'number', placeholder: 'Enter a positive amount'})}
     ${field('Additional successful states', (model.successfulStates || []).join(', '), v => {
       model.successfulStates = v.split(',').map(s=>s.trim()).filter(Boolean)
@@ -1361,6 +1360,25 @@ function stepOverview(step, action) {
       (r.approval?.mode === 'trial' ? ' · Trial' : r.approval ? ' · asks you' : r.delaySeconds ? ' · '+esc(r.delaySeconds)+'s' : '')+'</div>').join('')}</dd></dl>`
 }
 
+function reworkLimitHint(step) {
+  const count = step.maxReworkAttempts
+  if (step.askAfterVisits) return `This step pauses after ${step.askAfterVisits} visits. Enter a number to replace that limit with a rework limit.`
+  if (count == null) return 'Leave blank for no rework limit. Only marked routes count.'
+  if (count < 0 || !Number.isInteger(count)) return 'Use a whole number of zero or more.'
+  if (count === 2) return 'The first run doesn’t count. Before a third rework attempt, the card goes to Needs you.'
+  return `The first run doesn’t count. The card goes to Needs you before rework attempt ${count + 1}.`
+}
+
+function reworkRouteHint(step, route) {
+  const target = findStep(routeTarget(step, route))?.step
+  const limit = target?.maxReworkAttempts
+  if (!target) return 'Record corrective work in Insights.'
+  if (limit == null) return 'Select this for corrections. Set the limit on the receiving step.'
+  if (limit === 1) return `Uses the single rework attempt allowed for ${target.name}.`
+  if (limit === 0) return `The card goes to Needs you before ${target.name} redoes the work.`
+  return `Uses one of the ${limit} rework attempts allowed for ${target.name}.`
+}
+
 function stepForm(step) {
   const action = actionFor(step), task = taskEditor(step)
   const model = editor.model, column = model.columns.find(c => c.steps.includes(step.id)) || model.columns[0], position = column.steps.indexOf(step.id)
@@ -1386,7 +1404,10 @@ function stepForm(step) {
     ${step.routes.map((route, i) => routeForm(step, route, i)).join('')}
     ${action ? '' : `<div class="be-actions">${act('Route', () => { step.routes.push({outcome: step.routes.length ? '' : 'completed', when: null, to: NEXT_STEP, approval: null}); changed({inspector: true}) }, {symbol: 'plus'})}</div>`}
     <h3 class="be-h">Step settings</h3>
-    ${field('Ask before repeating after this many visits', step.askAfterVisits ?? '', v => { step.askAfterVisits = v ? Number(v) : null }, {type: 'number', hint: 'Leave blank for the board limits alone. Counts visits to this step in this job.'})}
+    ${field('Maximum automatic rework attempts', step.maxReworkAttempts ?? '', v => {
+      step.maxReworkAttempts = v === '' ? null : Number(v)
+      if (v !== '') step.askAfterVisits = null
+    }, {type: 'number', commit: true, hint: reworkLimitHint(step)})}
     ${iconField(step.marker?.icon, v => { const icon = orNull(v), label = step.marker?.label ?? null
       // A marker needs a label: one made here for its icon is labelled with the step's ID, and goes when it has neither.
       step.marker = icon || label ? {label: label ?? step.id, icon} : null }, {
@@ -1512,6 +1533,7 @@ function routeForm(step, route, index) {
     ${actionFor(step) ? '' : field('Outcome', route.outcome, rename, {mono: true, placeholder: 'PASS, CHANGES, …'})}
     ${field('Leads to', route.to, v => { route.to = v }, {options: targets, hint: followsOrder ? 'Next step → ' + routeLabel(step, route) : ''})}
     ${route.outcome === 'completed' ? '' : actionFor(step) ? `<p class="metric-note">${esc(route.when)}</p>` : field('When', route.when, v => { route.when = orNull(v) }, {rows: 2, hint: 'What the agent reads to choose this outcome.'})}
+    ${field('Counts as rework', route.measurement?.rework, measure('rework'), {type: 'checkbox', hint: reworkRouteHint(step, route)})}
     ${field('Require my approval before continuing', !!approval, on => { route.approval = on ? {mode: 'always', question: null, onRework: null} : null; changed({inspector: true}) }, {type: 'checkbox'})}
     ${approval ? `<div class="be-row">${field('When to ask', approval.mode, v => { approval.mode = v }, {options: [['always', 'always'], ['unless-auto', 'only on a manual run'], ['trial', 'Trial · show recommendation and wait']]})}
       ${field('On “request changes”, go to', approval.onRework || '', v => { approval.onRework = orNull(v) }, {options: [['', 'no change requests'], ...stepsOf(model).map(s => [s.id, s.name || s.id])]})}</div>
@@ -1520,7 +1542,6 @@ function routeForm(step, route, index) {
     ${field('Delay before next step (seconds)', route.delaySeconds ?? '', v => { route.delaySeconds = v === '' ? null : Number(v) }, {type:'number', hint:'Optional, 1–86400 for a step on this board. No agent runs during the delay.'})}
     <details class="be-measure"><summary>Quality measurements</summary>
       ${field('Quality result',route.measurement?.result || '',measure('result'),{options:[['','Unclassified'],['neutral','Neutral · no check'],['passed','Passed'],['failed','Failed'],['unknown','Unknown · check inconclusive']],hint:'For Insights only. Classify decisions on every route for comparable job rates.'})}
-      ${field('Starts rework',route.measurement?.rework,measure('rework'),{type:'checkbox',hint:'Count subsequent work through the next pass of this step.'})}
       ${field('Reason if paused',route.measurement?.question || '',measure('question'),{options:[['','Automatic'],['approval','Planned approval'],['clarification','Clarification'],['missing-input','Missing input'],['quality','Quality issue'],['technical','Technical issue'],['unknown','Unknown']]})}
       ${field('Delivery if this ends the job',route.measurement?.delivery || '',measure('delivery'),{options:[['','Unclassified'],['delivered','Delivered'],['declined','Declined']]})}
     </details></div>`
