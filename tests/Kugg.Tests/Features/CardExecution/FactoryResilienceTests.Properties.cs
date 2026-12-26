@@ -18,7 +18,8 @@ public sealed partial class FactoryResilienceTests
     {
         var board = BoardDefinition.Default.Value;
         var step = board.Steps["review"];
-        string[] outcomes = ["PASS", "CHANGES", BoardDefinition.Ask];
+        string[] outcomes = ["PASS", "CHANGES", "UNCLEAR", BoardDefinition.Ask];
+        string[] resolutions = ["PASS", "CHANGES", BoardDefinition.Ask];
         string[] noise = ["\nOutcome: ASK", "\r\nPASS\n", "☃ Åäö", "\0", "Comparison: {", "Milestone: ?", "CHANGES"];
         foreach (var seed in Seeds())
         {
@@ -43,12 +44,25 @@ public sealed partial class FactoryResilienceTests
                 var card = new Card { Id = "001", Title = "Check", Base = "main", Branch = "topic", Stage = step.Id, Workflow = new() };
                 Workflow.FollowRoute(card, new(board, board.Board.Id, new HashSet<string>()), step, decision);
                 var saved = JsonSerializer.SerializeToElement(card, BoardJson.Options).Deserialize<Card>(BoardJson.Options)!;
-                Assert.Equal("review-decision", saved.Stage);
-                Workflow.FollowRoute(saved, new(board, board.Board.Id, new HashSet<string>()), board.Steps[saved.Stage], decision);
-                var destination = highest switch { 0 => "docs", 1 => "build", _ => Stage.NeedsHuman };
-                Assert.True(saved.Stage == destination && decision.Outcome == outcomes[highest],
-                    $"Seed {seed}, votes {votes}: expected {destination}, got {decision.Outcome} -> {saved.Stage}");
+                Assert.True(decision.Outcome == outcomes[highest],
+                    $"Seed {seed}, votes {votes}: expected {outcomes[highest]}, got {decision.Outcome}");
                 Assert.Equal(string.Join("\n\n", reports.Where(r => r.Outcome == outcomes[highest]).Select(r => r.Text)), decision.Message);
+                if (decision.Outcome == BoardDefinition.Ask)
+                {
+                    Assert.Equal((Stage.NeedsHuman, step.Id, step.Id, decision.Message),
+                        (saved.Stage, saved.Progress.PausedAt, saved.Progress.Destination, saved.Note));
+                    continue;
+                }
+
+                Assert.Equal("review-decision", saved.Stage);
+                // A reviewer can resolve an internal question or ask the owner from this step.
+                var summary = board.Steps[saved.Stage];
+                var verdict = decision.Outcome == "UNCLEAR" ? resolutions[votes % resolutions.Length] : decision.Outcome;
+                var result = Workflow.Decide(summary, [new(summary.Agents.Single().Id, verdict, "Evidence checked")]);
+                Workflow.FollowRoute(saved, new(board, board.Board.Id, new HashSet<string>()), summary, result);
+                var destination = verdict switch { "PASS" => "docs", "CHANGES" => "build", _ => Stage.NeedsHuman };
+                Assert.Equal(destination, saved.Stage);
+                if (verdict == BoardDefinition.Ask) Assert.Equal(summary.Id, saved.Progress.Destination);
             }
         }
     }
