@@ -997,13 +997,7 @@ function boardForm() {
     ${field('Colour', model.color, v => { model.color = orNull(v) }, {color: true, placeholder: 'none', hint: 'Tints every column of the board. A column with a background of its own keeps that.'})}
     ${taskField(model, 'Board instructions', 'board-instructions', INTENT_HINT)}
     ${field('Enable cost limit', model.maxCostUsd != null, on => { model.maxCostUsd = on ? 0 : null }, {type: 'checkbox', hint: 'Pause before the next step if spending reaches the limit or a cost is unknown.'})}
-    ${model.maxCostUsd == null ? '' : field('Cost limit (USD)', model.maxCostUsd || '', v => { model.maxCostUsd = Number(v) }, {type: 'number', placeholder: 'Enter a positive amount'})}
-    <h3 class="be-h">How a change reaches jobs</h3>
-    <ul class="be-notes"><li>Select a column or a step on the board to edit it. Every change is kept as a draft and checked by the rules the engine uses.</li>
-      <li>Click the space between columns for board settings. <b>YAML</b> opens the selected board, column or step.</li>
-      <li><b>Test a job</b> runs a demo job through the draft. <b>Routes</b> shows the draft as a flow map.</li>
-      <li><b>Publish</b> writes the YAML in your checkout: commit it like any other change. A job that already started keeps the version it started with.</li>
-      <li>Every field is described in the <a href="/guide#handbook" target="_blank" rel="noopener">handbook ${actionIcon('external')}</a>.</li></ul>`
+    ${model.maxCostUsd == null ? '' : field('Cost limit (USD)', model.maxCostUsd || '', v => { model.maxCostUsd = Number(v) }, {type: 'number', placeholder: 'Enter a positive amount'})}`
 }
 
 const INTENT_HINT = 'Every agent reads this file. Describe the board’s purpose, what counts as done and when to ask someone for a decision.'

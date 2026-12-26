@@ -43,6 +43,7 @@ public sealed class BoardConfigurationTests(BrowserFixture browser, BoardConfigu
         await Expect(form.GetByLabel("Name", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(form).Not.ToContainTextAsync("Sync personal checkout");
         await Expect(form).Not.ToContainTextAsync("Additional successful states");
+        await Expect(form).Not.ToContainTextAsync("How a change reaches jobs");
         await form.GetByLabel("Name", new() { Exact = true }).FillAsync("Harvest");
         await Expect(page.Locator("#be-status")).ToContainTextAsync("ready to publish");
         var select = page.Locator("#be-canvas [data-sel='step:act']").First;

@@ -1684,9 +1684,6 @@ body.be-resizing iframe {pointer-events:none}
 .be-row-link:hover {border-color:var(--line-strong);background:var(--card-hover)}
 .be-row-link span {display:grid;min-width:0}
 .be-row-link small {font:.6875rem var(--mono);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.be-notes {margin:0;padding-left:18px;font-size:.78125rem;color:var(--muted)}
-.be-notes li {margin:4px 0}
-.be-notes a {color:var(--accent)}
 .skill-editor input.prose,.skill-editor textarea.prose {font-family:inherit}
 @media (max-width:1100px) {
   .be-main {display:block;overflow-y:auto}
