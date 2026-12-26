@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## WebKit ran the Code Health fixture without Python
+
+The standalone WebKit job in run 51861442996 skipped the shared test tools. The local push check already installed Python for other suites, masking the missing dependency. In a clean SDK container all three delivery scenarios exited 134 without a report. Installing Python alone made all three pass. Use the same test tools in both browser jobs.
+
 ## The delivery fixture supplied its own Code Health grades
 
 The full push check caught twelve browser scenarios that still wrote grades directly and one editor check that expected an inherited Security model. The scripted reviewer now plans against the checkout and submits evidence through the CLI stream. The runner must calculate both grades across the repair. The editor check verifies Automatic and High before changing the model.

@@ -189,6 +189,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - *test-tools
       - name: Build dashboard tests
         run: dotnet build tests/Kugg.Browser.Tests/Kugg.Browser.Tests.csproj -c Release
       - name: Install WebKit
