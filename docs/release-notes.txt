@@ -1,1 +1,0 @@
-[improved] Board cost limits have been removed. Jobs continue when a price is missing. Insights still shows available costs.
