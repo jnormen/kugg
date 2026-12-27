@@ -70,3 +70,26 @@
   .wp-save p {flex-basis:100%}
   .wp-pause {width:40px;height:40px;right:2px;top:auto;bottom:2px}
 }
+
+/* Optional workspace setup, using the same dialog, controls and Help as the manual form. */
+.ws-dialog [data-guide=start] {margin-left:auto}
+.ws-dialog .help-heading {gap:8px}
+.ws-dialog .wg [hidden], .ws-dialog .wg[hidden] {display:none!important}
+.ws-dialog .wg :is(h3,legend), .ws-dialog.wg h3 {font-size:.9375rem;font-weight:600;margin:16px 0 7px;padding:0}
+.ws-dialog .wg fieldset {border:0;min-width:0;margin:14px 0;padding:0}
+.ws-dialog .wg-choice, .wg-row, .wg-link {border-top:1px solid var(--line);padding:12px 0;gap:12px;align-items:flex-start;overflow-wrap:anywhere}
+.skill-editor label.wg-choice,.wg-row {display:flex;margin:0}
+.skill-editor label.wg-choice {cursor:pointer;gap:12px}
+.wg-choice input {margin:2px 0 0;width:17px;height:17px;flex:none;accent-color:var(--accent)}
+.wg-row .i,.wg-link .i {flex:none;color:var(--muted);margin:2px 0 0}
+.wg-row.ok .i {color:var(--good)}
+.wg-row.warn .i {color:var(--warn)}
+.wg-row small, .wg-choice small, .wg-link small {margin-top:3px}
+.wg-link {display:grid;grid-template-columns:1fr 18px 1fr}
+.wg-actions {display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.wg footer {flex-wrap:wrap}
+.wg h2:focus {outline:none}
+@media (max-width:500px) {
+  .ws-dialog [data-guide=start], .wg footer .btn {padding-inline:9px}
+  .ws-dialog .help-heading, .wg footer {gap:6px}
+}

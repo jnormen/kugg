@@ -1,0 +1,1 @@
+[new] Choose Guide me in New workspace to combine independent boards, preview Enterprise handoffs and check setup before starting a job.

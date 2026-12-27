@@ -40,7 +40,8 @@ const WorkspacePage = (() => {
     return top(actionIcon('workspace'), esc(ws.name) + ' ' + workspaceOrigin(ws),
       `<p class="wp-note">${esc(workspaceUpdateLabel(ws))}. ${ws.inheritedBoards?.length ? 'Only inherited boards receive future template updates.' : 'Your boards stay as you edit them.'}</p>
       ${ws.workspaceFolder ? '<p class="wp-note mono ws-path">' + esc(ws.workspaceFolder) + '</p>' : ''}`,
-      `<button type="button" class="btn" data-ws-rename="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('edit', 'Edit workspace')}</button>${workspaceRemoveButton(ws, true)}`)
+      `<button type="button" class="btn" data-ws-guide>${buttonLabel('advice','Guide me')}</button>
+      <button type="button" class="btn" data-ws-rename="${esc(ws.id)}" data-name="${esc(ws.name)}">${buttonLabel('edit', 'Edit workspace')}</button>${workspaceRemoveButton(ws, true)}`)
       + workspaceProblem(ws)
       + '<section class="wp-section" data-boards></section>'
       + '<section class="wp-section"><h3>Every board can work in</h3>' + (ws.repositories.length ? '<div class="wp-chips">' + ws.repositories.map(repoItem).join('') + '</div>' : noRepositories) + '</section>'

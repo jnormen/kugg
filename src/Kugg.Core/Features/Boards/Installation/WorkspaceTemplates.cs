@@ -11,12 +11,12 @@ namespace Kugg.Features.Boards.Installation;
 /// <summary>Install a template copy or publish changes to inherited boards and their manifest together.</summary>
 internal static class WorkspaceTemplates
 {
-    internal static void InstallCopy(WorkspaceInfo ws, string template)
+    internal static void InstallCopy(WorkspaceInfo ws, params List<string> templates)
     {
         using var hold = Workspaces.Exclusive();
         if (Workspaces.ListedBoards(ws.Folder).Count != 0)
             throw new InvalidOperationException("A template copy requires a new workspace.");
-        Apply(ws, [template], null);
+        Apply(ws, templates, null);
     }
 
     // When the owner explicitly stops following a board, keep the shared versions

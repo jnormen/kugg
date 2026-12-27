@@ -22,7 +22,7 @@ internal sealed class WorkspacesApi(DashboardContext context, RunnerQueue? queue
 {
     /// <param name="Path">The checkout on this machine: a folder inside a Git repository.</param>
     /// <param name="Remove">True to take the checkout off the workspace instead.</param>
-    private sealed record RepositoryRequest(string Workspace, string? Path = null, bool Remove = false, string? RunnerRepository = null);
+    private sealed record RepositoryRequest(string Workspace, string? Path = null, bool Remove = false, string? RunnerRepository = null, string? RunnerId = null);
 
     private (int, string, byte[])? ManagementError(HttpRequest request)
     {
@@ -89,6 +89,33 @@ internal sealed class WorkspacesApi(DashboardContext context, RunnerQueue? queue
         return Json(new { reply.Base, reply.Version, reply.Text, reply.Branch, link });
     }
 
+    internal (int, string, byte[]) Setup(string id, string? owner)
+    {
+        if (context.Index.Workspaces().FirstOrDefault(w => w.Id == id) is not { } workspace) return Text(404, "Workspace not found.");
+        return queue == null ? Text(503, "Runner status unavailable.") : Json(queue.WorkspaceMachines(workspace, owner));
+    }
+
+    // Read the same packaged step definitions that creation will install, without creating a workspace.
+    internal static (int, string, byte[]) TemplateHandoffs(string template)
+    {
+        if (!BoardTemplate.Sets.ContainsKey(template)) return Text(404, "Template set not found.");
+        var boards = BoardTemplate.Materialize(template, demo: false).ToDictionary(b => b.Board, b =>
+            b.Files.Where(f => f.Key.StartsWith("steps/", StringComparison.Ordinal) && f.Key.EndsWith(".yaml", StringComparison.Ordinal))
+                .Select(f => BoardDefinition.Parse<StepDefinition>(b.Board, f.Key, f.Value)).ToDictionary(s => s.Id));
+        var handoffs = new List<object>();
+        foreach (var (board, steps) in boards)
+        foreach (var step in steps.Values)
+        foreach (var route in step.Routes)
+        {
+            if (RouteDefinition.Handoff(route.To) is not { } target) continue;
+            if (target.Step == null || !boards.TryGetValue(target.Board, out var destinations)
+                || !destinations.TryGetValue(target.Step, out var destination))
+                return Text(422, $"Missing destination for {board} / {step.Name}.");
+            handoffs.Add(new { board, step = step.Name, route.Outcome, target = target.Board, destination = destination.Name });
+        }
+        return Json(handoffs);
+    }
+
     // Older dashboards send Preset for a copy or Mode and Templates for automatic updates.
     private sealed record CreateRequest(string Name, string? CopyFrom = null, string Mode = Workspaces.LocalMode, bool Empty = false, List<string>? Templates = null,
         string? RepositoryFolder = null, bool OpenExisting = false, string? Preset = null, string? Template = null, bool Inherit = false);
@@ -126,12 +153,13 @@ internal sealed class WorkspacesApi(DashboardContext context, RunnerQueue? queue
             }
             var legacy = create.Mode == Workspaces.FollowTemplateMode;
             if (create.Mode is not (Workspaces.LocalMode or Workspaces.FollowTemplateMode) ||
-                legacy && (create.Templates?.Count != 1 || create.Template != null || create.Preset != null || root != null) ||
+                legacy && (create.Templates?.Count != 1 || root != null) ||
+                create.Templates != null && (create.Template != null || create.Preset != null) ||
                 create.Preset != null && (create.Template != null || create.Inherit || !BoardTemplate.Sets.ContainsKey(create.Preset)))
-                return Text(422, "Choose one template and whether to inherit updates.");
-            var template = legacy ? create.Templates![0] : create.Template ?? create.Preset;
+                return Text(422, "Choose a template set or individual factories and whether to inherit updates.");
+            var template = create.Template ?? create.Preset;
             var workspace = await Workspaces.ExclusiveAsync(() =>
-                WorkspaceSetup.Create(create.Name, source, create.Empty, root, template, create.Inherit || legacy), token);
+                WorkspaceSetup.Create(create.Name, source, create.Empty, root, template, create.Inherit || legacy, create.Templates), token);
             return Json(workspace);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or InvalidOperationException or UnauthorizedAccessException or YamlDotNet.Core.YamlException) { return Text(422, e.Message); }
@@ -233,7 +261,7 @@ internal sealed class WorkspacesApi(DashboardContext context, RunnerQueue? queue
                 return await Workspaces.ExclusiveAsync(() =>
                 {
                     if (!edit.Remove)
-                        return queue == null ? Text(409, "No runner queue available.") : Json(queue.AttachRepository(workspace, edit.RunnerRepository));
+                        return queue == null ? Text(409, "No runner queue available.") : Json(queue.AttachRepository(workspace, edit.RunnerRepository, edit.RunnerId));
                     WorkspaceRepos.DetachRunner(workspace, edit.RunnerRepository);
                     return Text(200, "Removed.");
                 }, token);

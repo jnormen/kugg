@@ -56,6 +56,7 @@ public sealed partial class DashboardServer
         ["/harnesses.css"] = ("harnesses.css", "text/css"),
         ["/connections.css"] = ("connections.css", "text/css"),
         ["/dashboard-library.js"] = ("dashboard-library.js", "text/javascript"),
+        ["/workspace-guide.js"] = ("workspace-guide.js", "text/javascript"),
         ["/dashboard-workspaces.js"] = ("dashboard-workspaces.js", "text/javascript"),
         ["/signalr.min.js"] = ("signalr.min.js", "text/javascript"),
         ["/dashboard.js"] = ("dashboard.js", "text/javascript"),
@@ -192,6 +193,8 @@ public sealed partial class DashboardServer
     {
         var workspaces = api.MapGroup("/workspaces");
         workspaces.MapGet("", async (CancellationToken aborted) => Result(await WorkspacesApi.ListAsync(aborted)));
+        workspaces.MapGet("/{id}/setup", (HttpContext http, string id) => Result(WorkspacesApi.Setup(id, SharedIdentity.Starter(http))));
+        workspaces.MapGet("/templates/{template}/handoffs", (string template) => Result(Features.WorkspaceFolders.WorkspacesApi.TemplateHandoffs(template)));
         workspaces.MapPost("/create", async (HttpRequest request) => Result(await WorkspacesApi.CreateAsync(request, token)));
         workspaces.MapPost("/move", async (HttpRequest request) => Result(await WorkspacesApi.MoveAsync(request, token)));
         workspaces.MapPost("/{id}/delete", async (HttpRequest request, string id) => Result(await WorkspacesApi.DeleteAsync(request, id, token)));

@@ -43,16 +43,32 @@ internal sealed partial class RunnerQueue
         return new(id, $"{host} · {id[..6]}");
     }
 
-    internal IReadOnlyList<AgentMachine> PersonalMachines(string workspace, string? owner, IReadOnlyList<string>? connected = null)
+    private RunnerCall[] PersonalCalls(string workspace, string? owner)
     {
         lock (_gate)
             return [.. _presence.Snapshot(_clock.GetUtcNow()).OnlineCalls
                 .Where(call => call.Allows(workspace) && !call.Team && !string.IsNullOrWhiteSpace(call.Home) &&
                     // Shared servers bind ownership to the verified identity.
-                    (owner == null ? call.AllowedWorkspaces == null : call.Owners?.Contains(owner, StringComparer.Ordinal) == true))
-                .Select(call => new AgentMachine(Target(call).Id, Target(call).Name, call.Clis ?? [], call.SkillOpt,
-                    call.SkillOpt && connected != null ? [.. connected.Intersect(call.Repositories ?? [], StringComparer.OrdinalIgnoreCase)] : [], call.SkillScan))
-                .OrderBy(m => m.Name)];
+                    (owner == null ? call.AllowedWorkspaces == null : call.Owners?.Contains(owner, StringComparer.Ordinal) == true))];
+    }
+
+    internal IReadOnlyList<AgentMachine> PersonalMachines(string workspace, string? owner, IReadOnlyList<string>? connected = null) =>
+        [.. PersonalCalls(workspace, owner)
+            .Select(call => new AgentMachine(Target(call).Id, Target(call).Name, call.Clis ?? [], call.SkillOpt,
+                call.SkillOpt && connected != null ? [.. connected.Intersect(call.Repositories ?? [], StringComparer.OrdinalIgnoreCase)] : [], call.SkillScan))
+            .OrderBy(m => m.Name)];
+
+    // Never return the runner's other checkouts or its local home path.
+    internal object WorkspaceMachines(WorkspaceInfo workspace, string? owner)
+    {
+        var connected = WorkspaceRepos.Of(workspace).Select(repo => repo.Identity).ToArray();
+        var personal = PersonalCalls(workspace.Id, owner).Select(call => new
+        {
+            Target(call).Id, Target(call).Name, Clis = call.Clis ?? [],
+            SignedIn = call.Harnesses?.ToDictionary(h => h.Key, h => h.Value.SignedIn),
+            Repositories = connected.Intersect(call.Repositories ?? [], StringComparer.OrdinalIgnoreCase)
+        }).OrderBy(m => m.Name);
+        return new { personal, External = ExternalRunnersOnly };
     }
 
     /// <summary>What each online runner's agent CLIs report, in every workspace.</summary>
@@ -154,20 +170,21 @@ internal sealed partial class RunnerQueue
         }
     }
 
-    internal WorkspaceRepo AttachRepository(WorkspaceInfo workspace, string identity)
+    internal WorkspaceRepo AttachRepository(WorkspaceInfo workspace, string identity, string? runnerId = null)
     {
         if (!ExternalRunnersOnly || string.IsNullOrWhiteSpace(identity) || identity.Any(char.IsControl)
             || identity.IndexOfAny(['?', '#']) >= 0 || RepoAddress.Identity(identity) != identity
-            || !AdvertisesRepository(workspace.Id, identity))
+            || !AdvertisesRepository(workspace.Id, identity, runnerId))
             throw new InvalidOperationException($"Choose an exact repository identity advertised by an online runner for {workspace.Name}.");
         return WorkspaceRepos.AttachRunner(workspace, identity);
     }
 
-    private bool AdvertisesRepository(string workspace, string identity)
+    private bool AdvertisesRepository(string workspace, string identity, string? runnerId)
     {
         lock (_gate)
             return _presence.Snapshot(_clock.GetUtcNow()).OnlineCalls
-                .Any(call => call.Allows(workspace) && call.Repositories?.Contains(identity) == true);
+                .Any(call => call.Allows(workspace) && call.Repositories?.Contains(identity) == true
+                    && (runnerId == null || Target(call).Id == runnerId));
     }
 
     private IReadOnlyList<RunnerTarget> MatchingTargets(string workspace, Card card, bool usesRepository)

@@ -779,6 +779,16 @@ The standalone **Dark Factory** remains an advanced alternative with separate ch
 
 ### Workspaces own the boards
 
+Choose **New workspace › Guide me** for help setting up a workspace. The guide keeps the name and storage you entered. **Back to form** takes you back to the manual options, including opening or copying a workspace.
+
+- **Use templates** lets you [choose one or more factories](#templates-and-updates) and review how jobs move before you create the workspace.
+- **Build my own factory** creates a workspace and opens **New board** with one editable step. Cancel to leave the workspace empty.
+- **Empty workspace** opens Overview. You can add boards later.
+
+**Settings › Overview › Guide me** reopens the setup checks for an existing workspace. An empty workspace opens **New board** instead. Check which boards need a repository, which runners are online and which tools report a sign-in. **Check again** refreshes this information. Unknown means the runner has not confirmed the status. Choosing a runner when connecting a repository checks that it has that checkout. Other eligible runners can still run jobs.
+
+**New job** opens the job form. You choose when to submit it. The guide does not run agents or verify job-specific permissions.
+
 **Edit board** on a board in **Settings › Overview** opens the same editor as **Settings › Boards**. With one board the editor uses the full width and **New board** is in the toolbar. With several boards the editor’s sidebar lets you switch boards and drag them to change their order.
 
 Choose **New workspace › Storage** on the start page. The **GLOBAL** or **REPO** badge shows where the workspace comes from.
@@ -811,6 +821,8 @@ Choose the item, check its ID or folder in the dialog and type the displayed nam
 Kugg has no undo button for archived items. **Delete instruction file** in the board editor is a draft change. You can discard it before publishing. Replace any remaining references to the file before you publish.
 
 ### Templates and updates
+
+In **Guide me**, **Enterprise** installs four linked boards. Review the destinations before creating the workspace. **Choose individual factories** installs each selected board with its own intake. For example, UX Factory can finish after approval and Bug Factory handles its own delivery. Selecting both creates no handoff between them. The update choice applies to all selected boards at creation. Use **Edit workspace** to change which boards follow updates later.
 
 Under **New workspace › Start with**, choose **Enterprise** for the four-board workflow used by the demo or **Dark Factory**, **GitHub Factory**, **Bug Factory** or **UX Factory** for a single board. To start without a template, choose **Empty workspace** or **Copy an existing workspace**. A copy of another workspace is always independent.
 

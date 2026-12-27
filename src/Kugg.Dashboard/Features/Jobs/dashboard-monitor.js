@@ -1143,6 +1143,7 @@ async function renderWorkspaces(force=false) {
   const {side,main}=WorkspacePage.show(host,ws,force)
   playEntrance()
   side.querySelector('[data-ws-board]').onclick=event=>openNewBoard(event.currentTarget)
+  WorkspaceGuide.overview(ws, main, side)
   for(const button of main.querySelectorAll('[data-ws-delete]')) button.onclick=()=>removeWorkspace(ws)
   for(const button of main.querySelectorAll('[data-delete-board]')) button.onclick=()=>removeBoard(data.repos.find(b=>b.id===button.dataset.deleteBoard),ws)
   for(const add of side.querySelectorAll('[data-repo-add]')) add.onclick=()=>openRepositoryDialog(add,async()=>{
@@ -1355,6 +1356,7 @@ function openNewWorkspaceDialog(trigger,list) {
     save.innerHTML=open?buttonLabel('folder','Open workspace'):buttonLabel('plus','Create workspace')
     status.textContent=''
   }
+  WorkspaceGuide.attach(dialog, list[0], updateStorage)
   from.onchange=()=>{inherit.checked=false;updateStorage()}
   storage.onchange=inherit.onchange=updateStorage
   updateStorage()
@@ -1377,14 +1379,12 @@ function openNewWorkspaceDialog(trigger,list) {
       }
       status.textContent=openExisting?'Opening…':'Creating…'
       try {
-        const result=await fetch('/api/workspaces/create',{method:'POST',headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},body:JSON.stringify(payload)})
-        if(!result.ok) throw Error(await result.text())
-        const made=await result.json()
+        const made=await WorkspaceGuide.create(payload)
         dialog.close()
         await renderWorkspaces(true)
         $('monitor-body').querySelector('[data-workspace="'+CSS.escape(made.id)+'"] .ws-open')?.focus()
       } catch(error){status.textContent=error.message}
-    })
+    },form)
   }
   document.body.append(dialog);dialog.showModal();form.elements.name.focus()
 }
@@ -1406,7 +1406,11 @@ function openRenameDialog(trigger,ws) {
   const form=dialog.querySelector('form'), status=form.querySelector('[role=status]'), save=form.querySelector('[type=submit]'), id=trigger.dataset.wsRename
   const {name,inherit,template,importBoard,replace}=form.elements
   name.value=trigger.dataset.name
-  const current=ws.templates[0], linked=ws.inheritedBoards||[]
+  // Keep the entire selection on a rename, including separately inherited standalone boards.
+  const multiple=ws.templates.length>1
+  if(multiple) template.prepend(new Option(ws.templates.map(workspaceTemplateName).join(' + '),'#current'))
+  const current=multiple?'#current':ws.templates[0], linked=ws.inheritedBoards||[]
+  const chosenTemplates=()=>template.value==='#current'?ws.templates:[template.value]
   inherit.checked=linked.length>0
   if(current) template.value=current
   const selected=()=>Array.from(form.querySelectorAll('[data-boards] input:checked'),el=>el.value)
@@ -1421,7 +1425,7 @@ function openRenameDialog(trigger,ws) {
     status.textContent=save.disabled?'Choose a board or turn off inheritance.':''
   }
   function showTemplate() {
-    const keys=ws.templateSets?.[template.value]||[template.value]
+    const keys=chosenTemplates().flatMap(id=>ws.templateSets?.[id]||[id])
     form.querySelector('[data-boards]').innerHTML=keys.map(key=>{
       const checked=current===template.value?linked.includes(key):true
       const required=checked && !ws.boards.includes(key)
@@ -1449,7 +1453,7 @@ function openRenameDialog(trigger,ws) {
       status.textContent='Saving…'
       try {
         const result=await fetch('/api/workspaces/rename',{method:'POST',headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},body:JSON.stringify({workspace:id,name:form.elements.name.value,mode:inherit.checked?'follow-template':'local',
-          templates:inherit.checked?[template.value]:[],inheritedBoards:inherit.checked?selected():[],importBoard:inherit.checked?null:importBoard.value})})
+          templates:inherit.checked?chosenTemplates():[],inheritedBoards:inherit.checked?selected():[],importBoard:inherit.checked?null:importBoard.value})})
         if(!result.ok) throw Error(await result.text())
         dialog.close()
         await pollLoop()
@@ -1463,27 +1467,33 @@ function openRenameDialog(trigger,ws) {
 
 const saveWorkspaceRepository=body=>fetch('/api/workspaces/repository',{method:'POST',headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},body:JSON.stringify(body)})
 
-function openRepositoryDialog(trigger,onAdded) {
+function openRepositoryDialog(trigger,onAdded,guide) {
   const dialog=document.createElement('dialog')
   dialog.className='skill-editor'
   dialog.setAttribute('aria-labelledby','repo-dialog-title')
   const runnerMode=!!data.runners
   dialog.innerHTML='<form>'+dialogHeading('Add a repository to '+trigger.dataset.name,'repository','repo-dialog-title')
     +(runnerMode?'<label><span>Location</span><select name="location"><option value="runner">Online runner</option><option value="server">Kugg server</option></select></label>':'')
+    +(runnerMode && guide?.personal.length ? '<label data-machine>Runner<select name="runnerId"><option value="">Any online runner</option>'
+      +guide.personal.map(machine=>`<option value="${esc(machine.id)}">${esc(machine.name)}</option>`).join('')
+      +'</select><small>Check the checkout here. Jobs can still use other eligible runners.</small></label>':'')
     +'<label><span data-runner>Repository on an online runner <small>Enter the identity from kugg checkout. This links it to the workspace until removed.</small></span>'
     +'<span data-server>Folder on the Kugg server <small>Enter a Git checkout on the server. If another workspace has it, the link moves here.</small></span>'
     +'<input name="path" required class="mono" spellcheck="false"></label>'
+    +(guide?.repositories.length ? '<strong>Already connected</strong>'+guide.repositories.map(repo=>'<small>'+esc(repo.identity || repo.name)+'</small>').join(''):'')
     +'<p role="status"></p><footer>' + cancelButton() + '<button type="submit" class="btn primary"></button></footer></form>'
   const form=dialog.querySelector('form'), status=form.querySelector('[role=status]'), save=form.querySelector('[type=submit]')
   const onRunner=()=>runnerMode && form.elements.location.value==='runner'
   function locationChanged() {
     form.querySelector('[data-runner]').hidden=!onRunner()
     form.querySelector('[data-server]').hidden=onRunner()
+    if(form.elements.runnerId) form.querySelector('[data-machine]').hidden=!onRunner()
     form.elements.path.placeholder=onRunner()?'github.com/team/orders-api':'~/src/orders-api'
     form.elements.path.value=''
     status.textContent=''
   }
   if(runnerMode) form.elements.location.onchange=locationChanged
+  if(form.elements.runnerId) form.elements.runnerId.onchange=()=>{status.textContent=''}
   locationChanged()
   save.innerHTML=buttonLabel('plus','Add repository')
   form.querySelector('footer [type=button]').onclick=()=>dialog.close()
@@ -1494,7 +1504,7 @@ function openRepositoryDialog(trigger,onAdded) {
       status.textContent='Adding…'
       try {
         const value=form.elements.path.value.trim()
-        const result=await saveWorkspaceRepository({workspace:trigger.dataset.repoAdd,...(onRunner()?{runnerRepository:value}:{path:value})})
+        const result=await saveWorkspaceRepository({workspace:trigger.dataset.repoAdd,...(onRunner()?{runnerRepository:value,runnerId:form.elements.runnerId?.value||undefined}:{path:value})})
         if(!result.ok) throw Error(await result.text())
         dialog.close()
         await onAdded()

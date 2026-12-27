@@ -11,26 +11,34 @@ namespace Kugg.Features.WorkspaceFolders;
 internal static class WorkspaceSetup
 {
     public static WorkspaceInfo Create(string name, WorkspaceInfo? copyFrom = null, bool empty = false,
-        string? repositoryRoot = null, string? template = null, bool inherit = false)
+        string? repositoryRoot = null, string? template = null, bool inherit = false, List<string>? templates = null)
     {
-        if (inherit && template == null)
+        if (template != null && templates != null)
+            throw new InvalidDataException("Choose a single template or a list of templates.");
+        if (template != null) templates = [template];
+        if (inherit && templates == null)
             throw new InvalidDataException("Choose a template to inherit.");
-        if (copyFrom != null && empty || template != null && (copyFrom != null || empty))
+        if (copyFrom != null && empty || templates != null && (copyFrom != null || empty))
             throw new InvalidDataException("Choose a template, an empty workspace or a copy.");
-        if (template != null) Workspaces.ValidateMode(Workspaces.FollowTemplateMode, [template]);
+        if (templates != null)
+        {
+            Workspaces.ValidateMode(Workspaces.FollowTemplateMode, templates);
+            if (templates.Distinct().Count() != templates.Count || templates.Count > 1 && templates.Any(BoardTemplate.Sets.ContainsKey))
+                throw new InvalidDataException("Choose a linked set or individual factories, once each.");
+        }
         using var hold = Workspaces.Exclusive();
         if (repositoryRoot != null) RepositoryWorkspace.RequireFreeCheckout(repositoryRoot);
         var workspace = Workspaces.Create(name);
         try
         {
-            if (template != null)
+            if (templates != null)
             {
                 if (inherit)
                 {
-                    Workspaces.SetMode(workspace, Workspaces.FollowTemplateMode, [template]);
-                    WorkspaceTemplates.Apply(workspace, [template], Workspaces.Inheritance(workspace));
+                    Workspaces.SetMode(workspace, Workspaces.FollowTemplateMode, templates);
+                    WorkspaceTemplates.Apply(workspace, templates, Workspaces.Inheritance(workspace));
                 }
-                else WorkspaceTemplates.InstallCopy(workspace, template);
+                else WorkspaceTemplates.InstallCopy(workspace, templates);
             }
             else if (copyFrom != null) CopyBoards(copyFrom, workspace);
             else if (!empty)
@@ -39,7 +47,7 @@ internal static class WorkspaceSetup
                 WorkspaceDocuments.Export(workspace, BoardTemplate.Default);
             }
             var created = repositoryRoot == null ? workspace : RepositoryWorkspace.Install(workspace, repositoryRoot);
-            if (template != null) AgentExamples.Install(created, [template]);
+            if (templates != null) AgentExamples.Install(created, templates);
             return created;
         }
         catch

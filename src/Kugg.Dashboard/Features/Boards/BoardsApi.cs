@@ -203,6 +203,8 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
     internal static object DescribeSteps(Kugg.Features.Boards.Definitions.BoardDefinition definition) =>
         definition.Steps.ToDictionary(s => s.Key, s => new
         {
-            s.Value.Name, s.Value.Marker, s.Value.Disabled, s.Value.Repository, Agents = s.Value.Agents.Select(a => a.Id), Icons = s.Value.Agents.ToDictionary(a => a.Id, a => a.Icon)
+            s.Value.Name, s.Value.Marker, s.Value.Disabled, s.Value.Repository,
+            Harnesses = s.Value.Agents.Select(a => a.Harness ?? s.Value.Harness).OfType<string>().Distinct(),
+            Agents = s.Value.Agents.Select(a => a.Id), Icons = s.Value.Agents.ToDictionary(a => a.Id, a => a.Icon)
         });
 }
