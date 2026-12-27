@@ -11,7 +11,7 @@ public sealed class BoardDefinitionTests
             new() { Name = "Waiting", States = ["needs-human"] },
             new() { Name = "Start", Steps = ["sow", "water"] },
             new() { Name = "Later", Steps = ["prune"], Triggers = [new() { Source = "mcp" }, new() { Source = "dashboard" }] }
-        ], 20, null),
+        ], 20),
         Steps = new() { ["prune"] = new(), ["water"] = new(), ["sow"] = new() }
     };
 

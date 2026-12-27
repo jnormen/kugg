@@ -25,7 +25,7 @@ internal sealed record PauseCheckpoint(string From, string Destination, string? 
 
 /// <summary>A board's rules for moving a card, apart from running anything: which outcome a step's
 /// reports choose, where its route sends the card, when the card waits for a person and with what
-/// question, and the board's visit and cost limits. Everything here works on a card and a board
+/// question, and the board's visit limit. Everything here works on a card and a board
 /// definition alone, so the runner and an MCP tool that receives a report move a card the same way.</summary>
 internal static class Workflow
 {
@@ -154,7 +154,6 @@ internal static class Workflow
         progress.VisitLimit ??= definition.Board.MaxVisits;
         if (entering != null && LimitReached(job) is { } limit)
         {
-            progress.PendingUnknownCosts = progress.CostLimit.HasValue ? UnknownCosts(job) : null;
             Pause(job, new(job.Stage, next, null, limit, entering.WaitingColumn(definition.Board)), "limit");
             return;
         }
@@ -227,46 +226,15 @@ internal static class Workflow
         if (pause.Repeated) return $"This run already visited {destination}. Continue there again?";
         return Question(pause.Decided.Message, pause.Step, pause.Decided.Outcome, destination);
     }
-    /// <summary>What the card has cost so far, as the agent CLIs reported it. Copilot's credits are $0.01 each.</summary>
-    internal static decimal Spent(Card job) => job.Steps.Sum(s => s.KnownCostUsd ?? 0m);
-    internal static int UnknownCosts(Card job) =>
-        job.Steps.Count(s => (s.Agent != null || s.Tool != null) && s.KnownCostUsd == null);
 
-    /// <summary>Why the card may not enter another step without a human, or null. Checked between
-    /// steps, so the step that crosses a limit still finishes.</summary>
-    internal static string? LimitReached(Card job)
+    internal static string? LimitReached(Card job) =>
+        job.Progress.VisitLimit <= job.Progress.Visit
+            ? "This card has reached the board's limit on step visits (maxVisits). Answer to allow more, or cancel the card."
+            : null;
+
+    internal static void ExtendVisitLimit(Card job, BoardLayout board)
     {
         var progress = job.Progress;
-        var reasons = new List<string>();
-        if (progress.VisitLimit <= progress.Visit)
-            reasons.Add("This card has reached the board's limit on step visits (maxVisits).");
-        if (progress.CostLimit is { } limit)
-        {
-            var unknown = UnknownCosts(job);
-            var spent = Spent(job);
-            if (unknown > progress.ApprovedUnknownCosts || spent >= limit)
-            {
-                var total = unknown == 0 ? "" : "at least ";
-                reasons.Add(FormattableString.Invariant($"This card has spent {total}${spent:0.00} (maxCostUsd threshold ${limit:0.00})."));
-                if (unknown > 0) reasons.Add($"Runs with unknown cost: {unknown}. The actual total may be higher.");
-            }
-        }
-        return reasons.Count == 0 ? null : string.Join(" ", reasons) + " Answer to allow more, or cancel the card.";
+        if (progress.VisitLimit <= progress.Visit) progress.VisitLimit = progress.Visit + board.MaxVisits;
     }
-    /// <summary>A human who answers a card that is at a limit grants it a fresh allowance.</summary>
-    internal static void ExtendLimits(Card job, BoardLayout board)
-    {
-        var progress = job.Progress;
-        var fresh = FreshAllowance(job, board);
-        if (progress.VisitLimit <= progress.Visit) progress.VisitLimit = fresh.VisitLimit;
-        if (progress.PendingUnknownCosts is { } approved)
-        {
-            progress.ApprovedUnknownCosts = approved;
-            progress.PendingUnknownCosts = null;
-        }
-        if (progress.CostLimit <= Spent(job)) progress.CostLimit = fresh.CostLimit;
-    }
-    /// <summary>The limits of a card that gets all of <paramref name="board"/>'s allowance from where it is now.</summary>
-    internal static (int VisitLimit, decimal? CostLimit) FreshAllowance(Card job, BoardLayout board) =>
-        (job.Progress.Visit + board.MaxVisits, board.MaxCostUsd is { } budget ? Spent(job) + budget : null);
 }

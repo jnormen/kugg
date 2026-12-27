@@ -313,7 +313,7 @@ public sealed partial class RunnerQueueTests
         Assert.NotNull(state);
         sample.Store.Board.UpdateJob(card, job =>
         {
-            job.Progress.CostLimit = 12m;
+            job.Progress.VisitLimit = 12;
             job.Log("Owner updated the limit");
         });
         state.Title = "Survey";
@@ -324,7 +324,7 @@ public sealed partial class RunnerQueueTests
         Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "pulse", report)).Status);
         Assert.Equal(HttpStatusCode.OK, (await RunnerAsync(server, "report", report)).Status);
         var saved = await UntilAsync(sample, card, job => job.Ended != null);
-        Assert.Equal(12m, saved.Progress.CostLimit);
+        Assert.Equal(12, saved.Progress.VisitLimit);
         Assert.Equal("Survey", saved.Title);
         Assert.Equal(new long?[] {20, 850}, Assert.Single(saved.Steps).PhaseStartedMs);
         Assert.Single(saved.Events, entry => entry.Text == "Owner updated the limit");

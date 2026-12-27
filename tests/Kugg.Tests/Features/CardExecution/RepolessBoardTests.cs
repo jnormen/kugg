@@ -677,63 +677,45 @@ public sealed class RepolessBoardTests : IDisposable
     }
 
     [Fact]
-    public async Task BudgetNeedsItsOwnAnswer_AndOnlyNewUnknownCostsPauseAgain()
-    {
-        var token = TestContext.Current.CancellationToken;
-        var workspace = Workspaces.Create("Plants");
-        var dir = WriteCustomBoard(workspace, "garden", StepDefinition.RepositoryNone, ("pick", "sort"), ("sort", "pack"), ("pack", "done"));
-        File.AppendAllText(Path.Combine(dir, "board.yaml"), "maxCostUsd: 4\n");
-        var id = await Cards.CreateAsync(new(workspace.Folder, "garden", "Pick fruit") { Tool = "codex", Source = ColumnTrigger.Dashboard }, token);
-        var store = CardStore.Runtime(workspace.Folder, "garden");
-        var agent = new WorkspaceAgent((_, _) => Task.FromResult(("Basket", "completed")));
-        var request = new CardRequest(workspace.Folder, "garden", id) { Agents = agent };
-        for (var n = 1; n <= 2; n++)
-        {
-            Assert.Equal(2, await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token));
-            var paused = store.Board.Find(id)!;
-            Assert.Equal(Stage.NeedsHuman, paused.Stage);
-            Assert.Contains("at least $0.00", paused.Note);
-            Assert.Equal(n, paused.Progress.PendingUnknownCosts);
-            Assert.Equal(n - 1, paused.Progress.ApprovedUnknownCosts);
-            request = request with { Answer = "Continue", Guard = new(paused.Progress.Visit, null) };
-        }
-        Assert.Equal(0, await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token));
-        Assert.Equal(3, agent.WorkingDirectories.Count);
-    }
-
-    [Fact]
-    public async Task CostQuestionAfterAnAnswer_PreservesBothRepliesAndRejectsAStaleAnswer()
+    public async Task OlderBoardWithUnpricedWorkPreservesAnswersAndRejectsStaleReplies()
     {
         var token = TestContext.Current.CancellationToken;
         var workspace = Workspaces.Create("Fruit selection");
-        var dir = WriteCustomBoard(workspace, "garden", StepDefinition.RepositoryNone, ("pick", "done"));
-        File.AppendAllText(Path.Combine(dir, "board.yaml"), "maxCostUsd: 4\nmaxVisits: 2\n");
+        var dir = WriteCustomBoard(workspace, "garden", StepDefinition.RepositoryNone, ("pick", "sort"), ("sort", "done"));
+        File.AppendAllText(Path.Combine(dir, "board.yaml"), "maxCostUsd: 4\nmaxVisits: 12\n");
         var id = await Cards.CreateAsync(new(workspace.Folder, "garden", "Pick fruit") { Tool = "codex", Source = ColumnTrigger.Dashboard }, token);
         var store = CardStore.Runtime(workspace.Folder, "garden");
         var calls = 0;
-        var agent = new WorkspaceAgent((_, _) => Task.FromResult(++calls == 1 ? ("Which fruit?", "ASK") : ("Picked pears", "completed")));
+        var agent = new WorkspaceAgent((_, _) => Task.FromResult(++calls switch
+        {
+            1 => ("Which fruit?", "ASK"),
+            2 => ("Which size?", "ASK"),
+            _ => ("Picked pears", "completed")
+        }));
         var request = new CardRequest(workspace.Folder, "garden", id) { Agents = agent };
         Assert.Equal(2, await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token));
         var first = store.Board.Find(id)!;
         var answer = request with { Answer = "Pears", AnsweredBy = "Eva", Guard = new(first.Progress.Visit, null) };
         Assert.Equal(2, await Cards.ExecuteAsync(answer, TextWriter.Null, _ => { }, token));
-        var budget = store.Board.Find(id)!;
-        Assert.Contains("maxCostUsd", budget.Note);
-        Assert.False(answer.Guard!.Matches(budget));
-        Assert.Equal(1, budget.Progress.VisitLimit - budget.Progress.Visit);
-        var consent = request with { Answer = "Continue", Guard = new(budget.Progress.Visit, null) };
-        Assert.Equal(0, await Cards.ExecuteAsync(consent, TextWriter.Null, _ => { }, token));
+        var second = store.Board.Find(id)!;
+        Assert.Contains("Which size?", second.Note);
+        Assert.False(answer.Guard!.Matches(second));
+        var reply = request with { Answer = "Large", Guard = new(second.Progress.Visit, null) };
+        Assert.Equal(0, await Cards.ExecuteAsync(reply, TextWriter.Null, _ => { }, token));
         string FileText(string kind, Card card) => File.ReadAllText(Path.Combine(store.JobDirectory(id), $"{kind}-{card.Progress.Visit}.md"));
         Assert.Equal("Pears", FileText("response", first));
-        Assert.Contains("maxCostUsd", FileText("question", budget));
-        Assert.Equal("Continue", FileText("response", budget));
-        var interactions = CardStore.Runtime(workspace.Folder, "garden").Board.Find(id)!.Interactions;
+        Assert.Contains("Which size?", FileText("question", second));
+        Assert.Equal("Large", FileText("response", second));
+        var done = CardStore.Runtime(workspace.Folder, "garden").Board.Find(id)!;
+        Assert.Equal("done", done.Stage);
+        Assert.Equal(12, done.Progress.VisitLimit);
+        var interactions = done.Interactions;
         Assert.Equal(["created", "answered", "answered"], interactions.Select(a => a.Action));
         Assert.Equal("Eva", interactions[1].Actor);
         Assert.Equal(first.Progress.Visit, interactions[1].Visit);
         Assert.Null(interactions[2].Actor);
-        Assert.Equal(budget.Progress.Visit, interactions[2].Visit);
-        Assert.Equal(2, calls);
+        Assert.Equal(second.Progress.Visit, interactions[2].Visit);
+        Assert.Equal(4, calls);
     }
 
     [Fact]

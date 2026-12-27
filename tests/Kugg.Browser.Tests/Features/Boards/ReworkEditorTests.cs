@@ -14,7 +14,7 @@ public sealed class ReworkEditorTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         await page.GotoAsync(workspace.Url + "/?board=demo-workspace%2Fdark-factory#view-editor");
         var sut = page.Locator("#be-form");
-        await Expect(sut.GetByLabel("Enable cost limit")).ToBeVisibleAsync();
+        await Expect(sut.GetByLabel("Name", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(sut).Not.ToContainTextAsync("Ask you after");
         await page.Locator("#be-canvas [data-sel='step:review']").First.ClickAsync();
         ILocator Mark(string outcome) => sut.Locator(".be-card").Filter(new() { Has = page.Locator(".be-route-head", new() { HasText = outcome }) }).GetByLabel("Counts as rework");

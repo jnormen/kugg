@@ -31,7 +31,7 @@ public sealed class BoardConfigurationTests(BrowserFixture browser, BoardConfigu
         var key = NewBoard();
         var folder = await workspace.TransferBoardAsync(key, "done", "Accept the harvest?");
         var manifest = Path.Combine(folder, "board.yaml");
-        File.AppendAllText(manifest, "\nsyncCheckoutOn: done\n");
+        File.AppendAllText(manifest, "\nsyncCheckoutOn: done\nmaxCostUsd: 5\n");
         var step = Path.Combine(folder, "steps", "act.yaml");
         string[] policy = ["publication: origin", "exclusiveTarget: true", "retainBranch: false"];
         File.AppendAllLines(step, policy);
@@ -44,6 +44,8 @@ public sealed class BoardConfigurationTests(BrowserFixture browser, BoardConfigu
         await Expect(form).Not.ToContainTextAsync("Sync personal checkout");
         await Expect(form).Not.ToContainTextAsync("Additional successful states");
         await Expect(form).Not.ToContainTextAsync("How a change reaches jobs");
+        await Expect(form).Not.ToContainTextAsync("Enable cost limit");
+        await Expect(form).Not.ToContainTextAsync("Cost limit (USD)");
         await form.GetByLabel("Name", new() { Exact = true }).FillAsync("Harvest");
         await Expect(page.Locator("#be-status")).ToContainTextAsync("ready to publish");
         var select = page.Locator("#be-canvas [data-sel='step:act']").First;
@@ -56,6 +58,7 @@ public sealed class BoardConfigurationTests(BrowserFixture browser, BoardConfigu
         await Expect(page.Locator("#be-status")).ToContainTextAsync("Published.");
         foreach (var line in policy) Assert.Contains(line, File.ReadAllText(step));
         Assert.DoesNotContain("syncCheckoutOn", File.ReadAllText(manifest));
+        Assert.DoesNotContain("maxCostUsd", File.ReadAllText(manifest));
         await page.ReloadAsync();
         await select.ClickAsync();
         await Expect(name).ToHaveValueAsync("Gather fruit");

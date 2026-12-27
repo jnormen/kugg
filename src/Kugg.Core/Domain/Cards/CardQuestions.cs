@@ -44,9 +44,7 @@ internal sealed class CardQuestions(BoardRuntime workspace)
             j.Stage = progress.PausedAt ?? j.Stage;
             progress.Destination = progress.Rework = progress.PausedAt = progress.QuestionColumn = null;
             j.Note = null;
-            // Answering an unrelated question does not authorize unreported spend.
-            if (progress.CostLimit == null || progress.PendingUnknownCosts != null)
-                ExtendLimits(j, definition.Board);
+            ExtendVisitLimit(j, definition.Board);
             Enter(j, definition, board, destination);
             if (j.Stage == Stage.NeedsHuman && progress.Visit == job.Progress.Visit)
             {

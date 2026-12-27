@@ -47,7 +47,7 @@ internal static class BoardYamlWriter
         ("id", board.Id), ("name", board.Name), ("color", board.Color), ("start", board.Start),
         ("successfulStates", legacyEndings),
         ("maxVisits", board.MaxVisits == BoardDefinition.DefaultMaxVisits ? null : board.MaxVisits),
-        ("maxCostUsd", board.MaxCostUsd), ("instructions", board.Instructions), ("resumeAfterQuestion", board.ResumeAfterQuestion), ("questionColumn", board.QuestionColumn),
+        ("instructions", board.Instructions), ("resumeAfterQuestion", board.ResumeAfterQuestion), ("questionColumn", board.QuestionColumn),
         ("columns", board.Columns.Select(column => column.File is { } path ? Fields(("file", path)) : ColumnYaml(column, stepFiles(column))).ToList()));
 
     private static OrderedDictionary<string, object> ColumnYaml(BoardColumn column, IEnumerable<string> steps) => Fields(("name", column.Name), ("instructions", column.Instructions), ("compact", column.Compact), ("description", column.Description),

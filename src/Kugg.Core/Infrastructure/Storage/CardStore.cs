@@ -176,9 +176,7 @@ internal static class CardStore
             progress.PendingWorkspace = null;
             progress.PendingStep = null;
             j.BoardVersions[target] = version;
-            (progress.VisitLimit, progress.CostLimit) = Workflow.FreshAllowance(j, definition.Board);
-            progress.ApprovedUnknownCosts = Workflow.UnknownCosts(j);
-            progress.PendingUnknownCosts = null;
+            progress.VisitLimit = progress.Visit + definition.Board.MaxVisits;
             j.Log($"Transferred from {from} to {target}", workspace: target);
             // What the card changed on the previous board is that board's history.
             j.MergeCommit = null;

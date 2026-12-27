@@ -1255,7 +1255,6 @@ The following tables cover the YAML keys the loader accepts. Use the exact spell
 | `start` | Step ID, required | The editor keeps this ID for older routes that named only a board. It must refer to an existing step. New handoffs specify both board and step. For new jobs, see [Where new cards come in](#where-new-cards-come-in). |
 | `columns` | List of column IDs, required | One entry such as `build-and-test` per column, left to right. Existing inline column definitions still load. |
 | `maxVisits` | Positive integer, default `60` | Safety limit on all step visits, including unmarked loops. The card pauses in Needs you before the next step. Answer to renew the allowance. Existing YAML limits still apply. |
-| `maxCostUsd` | Positive number, no default | Select **Enable cost limit** and enter a positive USD amount. Without it, unknown costs never stop a card. With it, the card pauses before another step when the reported total reaches the threshold or an agent run has no reported cost. The amount shown is a lower bound. Your answer covers only the unknown runs shown. |
 | `questionColumn` | Legacy column name | A fallback for older boards without a column showing `needs-human`. In new boards select **Waiting for you** under **Cards shown here**. |
 | `instructions` | Path to a Markdown file, optional | What the board is for, e.g. `./instructions.md`. Every agent on the board reads it first. See [Say what the board is for](#say-what-the-board-is-for). |
 
@@ -1523,7 +1522,7 @@ routes:
       mode: always
 ```
 
-An action runs as the only member with a single `completed` route. Keep branch retention on. Omit agent settings, skills and step instructions. The runner records the report without starting a model. Normal runner selection, card ownership, retry and cost limits still apply. The action does not evaluate the quality of the source reports.
+An action runs as the only member with a single `completed` route. Keep branch retention on. Omit agent settings, skills and step instructions. The runner records the report without starting a model. Normal runner selection, card ownership and retry rules still apply. The action does not evaluate the quality of the source reports.
 
 **For GitHub**, route a successful build and verification to a step with `repository: required` and `action: github-open-change`. Use a personal runner with authenticated `gh` and set `KUGG_GITHUB_PR_REPOSITORY` on that runner to one exact address such as `github.com/acme/demo`. Enable this only for a trusted board and repository. With an origin, the runner has published the card's commits before the action starts. For a job in several repositories it opens one PR in each that changed. The action requires that published branch, a clean matching checkout and the current base revision. It uses github.com, accepts ordinary branch names using ASCII letters, digits, dots, underscores, slashes and hyphens, and checks for existing PRs before creating one. A closed, ambiguous or mismatched result stops the step. The provider can change during a request. A failed check after creation may leave an open PR. Resume checks the branch again when there is no saved receipt.
 
@@ -1981,7 +1980,6 @@ The runner watches every agent run the same way, whichever CLI runs it. No model
 | A run takes longer than `--timeout` | Stops the run and fails the card with that reason. |
 | The agent finishes without its report or without a valid outcome | Starts it once more with the format repeated. A report that only lacks its outcome is kept for that run. A second miss fails the card. |
 | The card keeps moving between steps | Pauses at `maxVisits` and asks you. |
-| With a cost limit enabled, the card reaches `maxCostUsd` or an agent omits its cost | Pauses before the next step and asks whether to continue. |
 
 An agent gets one extra run, not one per reason. A card that failed this way shows the reason and the agent's last action. Choose **Resume with instructions** to tell the agent what to do differently, or **Cancel job**. You can also stop any running card yourself with **Stop job**.
 
@@ -2243,7 +2241,7 @@ Both boards must belong to the same workspace. If you need a destination board, 
 
 `brownfield` is the destination board's ID: its folder under the workspace's `boards/`. The destination must be in the same workspace. In the **Leads to** list, choose **Board name / Step name** to enter a particular step, including one in the middle of a column. For example, `to: workspace/brownfield/review` goes directly to `review`. Existing routes saved as `workspace/brownfield` keep using the receiving board’s saved `start` until you replace them. Handoffs bypass new-card triggers. The same form works with `outcome: completed` on a single unconditional route, and with the usual `approval` fields. `approval.onRework` names a step on the sending board.
 
-The card appears once, on the receiving board. Its event history records the move and its reports and human answers travel with it. The receiving board's `maxVisits` and `maxCostUsd` apply from the move. A receiving board can have its own card with the same number and slug. For an incoming card, use the reference returned by MCP, for example `001-update~dark-factory`. The suffix identifies the board where the card originated.
+The card appears once, on the receiving board. Its event history records the move and its reports and human answers travel with it. The receiving board's `maxVisits` applies from the move. A receiving board can have its own card with the same number and slug. For an incoming card, use the reference returned by MCP, for example `001-update~dark-factory`. The suffix identifies the board where the card originated.
 
 A card runs on a version of each board it visits: the board's YAML, agents, instructions, skills as they were when the card started there. A version is saved once, under the hash of its content, in the board's card store (`cards/<hash>/versions/<version>/`), and the card records only its ID, like a commit. A change to the board reaches new cards; a card that has started keeps its version. A running card reads the board’s current settings and remembered decisions from the board’s folder. If the first handoff encounters a missing or invalid destination, the card stays on the sender with the error. Fix the destination and resume there to retry the handoff. A route that revisits a board during the same uninterrupted run pauses for confirmation.
 

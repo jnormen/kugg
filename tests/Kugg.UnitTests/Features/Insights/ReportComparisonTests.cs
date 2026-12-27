@@ -18,7 +18,7 @@ public class ReportComparisonTests
         var board = new BoardDefinition
         {
             Folder = "sample", ReadSource = _ => "",
-            Board = new("sample", "Sample", "weigh", [], BoardDefinition.DefaultMaxVisits, null),
+            Board = new("sample", "Sample", "weigh", [], BoardDefinition.DefaultMaxVisits),
             Steps = new() { [step.Id] = step }
         };
         var card = new Card { Id = "001", Title = "Parcel", Base = "", Branch = "", Stage = step.Id, Workflow = new() };

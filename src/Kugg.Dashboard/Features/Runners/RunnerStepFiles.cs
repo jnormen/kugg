@@ -50,7 +50,7 @@ internal static class RunnerStepFiles
         events != null && events.All(entry => entry is { Text: not null });
 
     // Only the fields produced by the step travel back. A snapshot can predate
-    // changes to the card's owner, routing, cost limits and recovery information.
+    // changes to the card's owner, routing, visit limits and recovery information.
     public static void MergeState(Card current, Card state, bool usesRepository)
     {
         ValidateState(current, state);

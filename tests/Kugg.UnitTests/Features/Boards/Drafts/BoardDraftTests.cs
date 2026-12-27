@@ -35,6 +35,26 @@ public sealed class BoardDraftTests : IDisposable
     }
 
     [Fact]
+    public void PublishingAnOlderBoardKeepsItsVisitLimitAndDropsTheObsoleteCostSetting()
+    {
+        using var hold = Workspaces.Exclusive();
+        var folder = TestWorkspace.CreateEmptyBoard(_repo, WorkspaceRepos.Join(_repo), "fresh");
+        var path = Path.Combine(folder, "board.yaml");
+        System.IO.File.AppendAllText(path, "\nmaxVisits: 17\nmaxCostUsd: 4\n");
+        var sut = new BoardDraft(_repo, "fresh");
+        var current = sut.Open();
+
+        var edit = sut.Save(current.Base, current.Model with { Name = "Renamed" });
+        Assert.Null(edit.Problem);
+        sut.Publish(edit.Base);
+
+        var reopened = BoardDefinition.Load(folder);
+        Assert.Equal("Renamed", reopened.Board.Name);
+        Assert.Equal(17, reopened.Board.MaxVisits);
+        Assert.DoesNotContain("maxCostUsd", System.IO.File.ReadAllText(path));
+    }
+
+    [Fact]
     public void StaleEditorsCannotReplacePublishOrDiscardAnotherEditorsDraft()
     {
         var first = Template();

@@ -69,7 +69,7 @@ public sealed class StepPromptBuilderTests : IDisposable
         var board = new BoardDefinition
         {
             Folder = _root.FullName, ReadSource = _ => instruction,
-            Board = new("parcels", "Parcels", step.Id, [], BoardDefinition.DefaultMaxVisits, null),
+            Board = new("parcels", "Parcels", step.Id, [], BoardDefinition.DefaultMaxVisits),
             Steps = new() { [step.Id] = step }
         };
         var job = new Card { Id = "001", Title = "Package", Base = "", Branch = "", Stage = step.Id, Workflow = new() { Visit = 2 } };

@@ -117,7 +117,7 @@ The [AKS example](../deploy/aks/server.yaml) uses the downward API for pod, UID,
 | Are runners losing work? | `kugg.runner.leases.lost`, `kugg.runner.steps.abandoned` | Expired leases and exhausted attempts |
 | What did each attempt use? | `kugg.agent.attempts`, `kugg.agent.duration`, `kugg.agent.tokens`, `kugg.agent.cost` | All attempts, including retries. Seconds, uncached input, output, cache read/write, known USD or converted credits |
 
-Agent series use workspace, board, step, agent, CLI and model. `gen_ai.request.model` prefers the requested model, falls back to the reported model and then `default`. The trace can also show `gen_ai.response.model`. Check `kugg.cost.known` on attempts. A missing price differs from a reported zero. A new counter may already have a nonzero first sample. Export gaps, sampling of traces, process exits and counter resets limit reconstruction. Use persisted records and provider billing for reconciliation. Kugg's existing `maxCostUsd` check runs between steps.
+Agent series use workspace, board, step, agent, CLI and model. `gen_ai.request.model` prefers the requested model, falls back to the reported model and then `default`. The trace can also show `gen_ai.response.model`. Check `kugg.cost.known` on attempts. A missing price differs from a reported zero. A new counter may already have a nonzero first sample. Export gaps, sampling of traces, process exits and counter resets limit reconstruction. Use persisted records and provider billing for reconciliation.
 
 ## Alerts and investigation
 

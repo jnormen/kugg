@@ -66,13 +66,8 @@ Alla sex är genomförda och pushade till main i `c0d931a`. Varje punkt beskrive
 
 Även `get_step` visar nu `disabled` och `whenDisabled`. Dashboarden kan skapa och öppna repo-workspaces i `.kugg/workspaces/<id>/`. Kugg sparar kopplingen lokalt och söker inte igenom andra repon. **Disconnect** lämnar filerna kvar. **Global** är standard. Vi avvaktar med `apiVersion`.
 
-1. **Okänd kostnad räknas som 0 mot `maxCostUsd`.** `Workflow.Spent` gör `KnownCostUsd ?? 0m`.
-   Codex rapporterar aldrig kostnad, Copilot ibland inte, och en Claude-körning som dödas av
-   tidsgräns får ingen. Ett kostnadstak nås alltså aldrig med Codex.
-   Beslut: kryssrutan **Enable cost limit** är av som standard. Utan tak kör kortet vidare
-   även vid okänd kostnad. Befintliga tavlor med `maxCostUsd` får kryssrutan markerad.
-   Med tak pausar `LimitReached` när taket nås eller det finns körningar med okänd kostnad som ägaren inte
-   godkänt, med texten "minst X". `ExtendLimits` minns hur många som godkänts.
+1. **Okänd kostnad.** Den tidigare lösningen pausade kort när en tavla hade en kostnadsgräns och ett pris saknades.
+   Den 27 december 2026 togs gränsen bort. Se [öppna frågor om prisunderlag](spec-delad-server.html#prisunderlag).
 
 2. **En kortägare på "annan maskin" räknas som levande för alltid.** `JobOwner.IsAlive` i `Card.cs`
    svarar `true` när värdnamnet skiljer sig eller processen inte går att inspektera. Följder:

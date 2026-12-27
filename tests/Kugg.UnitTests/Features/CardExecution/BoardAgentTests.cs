@@ -97,11 +97,11 @@ public sealed class BoardAgentTests : IDisposable
         Assert.IsType<InvalidDataException>(sut);
     }
 
-    private static Card Job(int visit, int? visitLimit, decimal? costLimit, decimal spent) => new()
+    private static Card Job(int visit, int? visitLimit) => new()
     {
         Id = "001-card", Title = "Card", Branch = "workspace/sample/001-card", Base = "main",
-        Workflow = new() { Workspace = "sample", Visit = visit, VisitLimit = visitLimit, CostLimit = costLimit },
-        Steps = [new StepRun { Step = "builder", CostUsd = spent }],
+        Workflow = new() { Workspace = "sample", Visit = visit, VisitLimit = visitLimit },
+        Steps = [new StepRun { Step = "builder" }],
     };
 
     [Theory]
@@ -293,14 +293,12 @@ public sealed class BoardAgentTests : IDisposable
         Assert.EndsWith(expected, Assert.IsType<InvalidDataException>(error).Message);
     }
 
-    [Theory]
-    [InlineData("maxVisits: 0")]
-    [InlineData("maxCostUsd: -1")]
-    public void Load_Throws_When_LimitIsNotPositive(string limit)
+    [Fact]
+    public void Load_Throws_When_VisitLimitIsNotPositive()
     {
         // Arrange
         var folder = Workspace();
-        Rewrite(Path.Combine(folder, "board.yaml"), "start: intake", "start: intake\n" + limit);
+        Rewrite(Path.Combine(folder, "board.yaml"), "start: intake", "start: intake\nmaxVisits: 0");
 
         // Act
         var error = Record.Exception(() => BoardDefinition.Load(folder));
@@ -322,19 +320,19 @@ public sealed class BoardAgentTests : IDisposable
     }
 
     [Fact]
-    public void Load_ReadsLimits_When_BoardSetsThem()
+    public void Load_ReadsVisitLimit_When_BoardSetsIt()
     {
         // Arrange
         var folder = Workspace();
         var unset = BoardDefinition.Load(folder).Board;
-        Rewrite(Path.Combine(folder, "board.yaml"), "start: intake", "start: intake\nmaxVisits: 12\nmaxCostUsd: 7.5");
+        Rewrite(Path.Combine(folder, "board.yaml"), "start: intake", "start: intake\nmaxVisits: 12");
 
         // Act
         var sut = BoardDefinition.Load(folder).Board;
 
         // Assert
-        Assert.Equal((BoardDefinition.DefaultMaxVisits, (decimal?)null), (unset.MaxVisits, unset.MaxCostUsd));
-        Assert.Equal((12, 7.5m), (sut.MaxVisits, sut.MaxCostUsd));
+        Assert.Equal(BoardDefinition.DefaultMaxVisits, unset.MaxVisits);
+        Assert.Equal(12, sut.MaxVisits);
     }
 
     [Fact]
@@ -504,67 +502,16 @@ public sealed class BoardAgentTests : IDisposable
         Assert.Equal("", sut);
     }
 
-    [Theory]
-    [InlineData(3, 3, null, 0, "step visits")]
-    [InlineData(1, 60, 5, 5, "$5.00")]
-    public void LimitReached_AsksTheHuman_When_VisitsOrSpendHitTheLimit(int visit, int visitLimit, int? costLimit, int spent, string expected)
-    {
-        // Arrange
-        var job = Job(visit, visitLimit, costLimit, spent);
-
-        // Act
-        var sut = Workflow.LimitReached(job);
-
-        // Assert
-        Assert.Contains(expected, sut);
-    }
-
-    [Theory]
-    [InlineData(2, 3, 5, 4)]
-    [InlineData(40, null, null, 100)]
-    public void LimitReached_ReturnsNull_When_CardIsWithinItsLimits(int visit, int? visitLimit, int? costLimit, int spent)
-    {
-        // Arrange
-        var job = Job(visit, visitLimit, costLimit, spent);
-
-        // Act
-        var sut = Workflow.LimitReached(job);
-
-        // Assert
-        Assert.Null(sut);
-    }
-
     [Fact]
-    public void UnknownCost_RequiresExplicitConsentOnlyWhenLimited()
+    public void VisitLimitPausesUntilAnAnswerGrantsAnotherAllowance()
     {
-        var job = Job(1, 60, null, 2);
-        job.Steps.Add(new() { Step = "find", Agent = "owl", Tool = "codex" });
-        Assert.Null(Workflow.LimitReached(job));
-        job.Progress.CostLimit = 5;
-        var board = new BoardLayout("forest", "Forest", "find", [], MaxVisits: 60, MaxCostUsd: 5);
-        Assert.Contains("at least $2.00", Workflow.LimitReached(job));
-        job.Progress.PendingUnknownCosts = Workflow.UnknownCosts(job);
-        job.Steps.Add(new() { Step = "consult", Agent = "otter" });
-        Workflow.ExtendLimits(job, board);
-        Assert.Contains("unknown cost", Workflow.LimitReached(job));
-        job.Progress.PendingUnknownCosts = Workflow.UnknownCosts(job);
-        Workflow.ExtendLimits(job, board);
-        Assert.Null(Workflow.LimitReached(job));
-        Assert.Equal(5m, job.Progress.CostLimit);
-    }
+        var job = Job(visit: 6, visitLimit: 6);
+        var board = new BoardLayout("sample", "Sample", "read", [], MaxVisits: 6);
+        Assert.Contains("step visits", Workflow.LimitReached(job));
 
-    [Fact]
-    public void ExtendLimits_GrantsAFreshAllowance_When_CardIsAtItsLimits()
-    {
-        // Arrange
-        var job = Job(visit: 6, visitLimit: 6, costLimit: 5, spent: 8);
-        var board = new BoardLayout("sample", "Sample", "read", [], MaxVisits: 6, MaxCostUsd: 5);
+        Workflow.ExtendVisitLimit(job, board);
 
-        // Act
-        Workflow.ExtendLimits(job, board);
-
-        // Assert
-        Assert.Equal((12, 13m), (job.Workflow!.VisitLimit, job.Workflow.CostLimit));
+        Assert.Equal(12, job.Progress.VisitLimit);
         Assert.Null(Workflow.LimitReached(job));
     }
 
@@ -606,7 +553,7 @@ public sealed class BoardAgentTests : IDisposable
     public void StopRuns_ReleasesTheCardAndClosesItsOpenRuns_When_ARunnerLeavesIt()
     {
         // Arrange
-        var sut = Job(visit: 2, visitLimit: null, costLimit: null, spent: 0);
+        var sut = Job(visit: 2, visitLimit: null);
         sut.Owner = JobOwner.Current();
         sut.Running["builder"] = DateTimeOffset.Now;
         sut.Steps.Add(new StepRun { Step = "code", Status = "done" });
@@ -631,7 +578,7 @@ public sealed class BoardAgentTests : IDisposable
     public void IsWorking_IsTrueOnlyInAStep_When_TheCardHasNotEnded(string stage, bool ended, bool expected)
     {
         // Arrange
-        var sut = Job(visit: 2, visitLimit: null, costLimit: null, spent: 0);
+        var sut = Job(visit: 2, visitLimit: null);
         sut.Stage = stage;
         sut.Ended = ended ? DateTimeOffset.Now : null;
 

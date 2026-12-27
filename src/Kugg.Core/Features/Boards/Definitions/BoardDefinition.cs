@@ -12,7 +12,7 @@ namespace Kugg.Features.Boards.Definitions;
 /// <param name="Instructions">The board-relative Markdown file that says what the board is for, which every
 /// agent on it reads before its own instructions. Null when the board has none.</param>
 internal sealed record BoardLayout(string Id, string Name, string Start, IReadOnlyList<BoardColumn> Columns,
-    int MaxVisits, decimal? MaxCostUsd, string? Instructions = null, string? ResumeAfterQuestion = null, string? QuestionColumn = null)
+    int MaxVisits, string? Instructions = null, string? ResumeAfterQuestion = null, string? QuestionColumn = null)
 {
     /// <summary>The board's own colour: what its row is tinted with when several boards are shown together.</summary>
     public string? Color { get; init; }
@@ -307,10 +307,6 @@ public sealed class WorkflowProgress
     /// <summary>Board/step to automatic returns used. Zero means the step has run once.</summary>
     public Dictionary<string, int>? ReworkAttempts { get; set; }
 
-    /// <summary>The reported spend, in USD, at which the card next stops for a human.</summary>
-    public decimal? CostLimit { get; set; }
-    public int ApprovedUnknownCosts { get; set; }
-    public int? PendingUnknownCosts { get; set; }
     public Dictionary<string, string> Activities { get; set; } = [];
     public Dictionary<string, string?> Icons { get; set; } = [];
 }
@@ -329,6 +325,8 @@ internal sealed partial class BoardDefinition
         public List<string> LegacyEndings { get; set; } = [];
         // Accept old board snapshots without exposing or persisting their retired setting.
         public string? SyncCheckoutOn { set { } }
+        [YamlMember(Alias = "maxCostUsd")]
+        public decimal? LegacyCostLimit { set { } }
         public string? QuestionColumn { get; set; }
         public string? ResumeAfterQuestion { get; set; }
         public string Id { get; set; } = "";
@@ -336,7 +334,6 @@ internal sealed partial class BoardDefinition
         public string Start { get; set; } = "";
         public string? Color { get; set; }
         public int MaxVisits { get; set; } = DefaultMaxVisits;
-        public decimal? MaxCostUsd { get; set; }
 
         /// <summary>The Markdown file with what the board is for: <c>./instructions.md</c> as the editor writes it.</summary>
         public string? Instructions { get; set; }

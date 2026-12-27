@@ -145,7 +145,7 @@ public sealed class DisabledStepTests
         var definition = new BoardDefinition
         {
             Folder = "sample", ReadSource = _ => "",
-            Board = new("sample", "Sample", "polish", [], BoardDefinition.DefaultMaxVisits, null),
+            Board = new("sample", "Sample", "polish", [], BoardDefinition.DefaultMaxVisits),
             Steps = new() { ["polish"] = step, ["ship"] = ship },
         };
         var sut = new Card { Id = "001-card", Title = "Card", Branch = "work/001-card", Base = "main", Stage = "polish", Workflow = new(), Feedback = ["response-3.md"] };

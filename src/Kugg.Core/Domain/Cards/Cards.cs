@@ -263,7 +263,7 @@ internal static class Cards
             Workflow = new()
             {
                 Workspace = card.Workspace, StartingModel = card.Model,
-                VisitLimit = setup.Definition.Board.MaxVisits, CostLimit = setup.Definition.Board.MaxCostUsd,
+                VisitLimit = setup.Definition.Board.MaxVisits,
             },
             Tool = card.Tool, AwaitingTakeover = card.AwaitingTakeover,
         };

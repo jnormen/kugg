@@ -21,7 +21,7 @@ public sealed class ReworkLimitTests
     private static readonly RouteScope Scope = new(new()
     {
         Folder = ".", ReadSource = _ => "",
-        Board = new("fruit", "Fruit", "pack", [], 60, null, QuestionColumn: "questions"),
+        Board = new("fruit", "Fruit", "pack", [], 60, QuestionColumn: "questions"),
         Steps = new() { ["scale"] = Scale, ["pack"] = Pack }
     }, "fruit", new HashSet<string>());
     private static Card Start(string step = "pack") => new()
@@ -84,7 +84,7 @@ public sealed class ReworkLimitTests
         Assert.Equal("pack", sut.Progress.Destination);
         Assert.Equal(60, sut.Progress.Visit);
         Assert.Equal("questions", sut.Progress.QuestionColumn);
-        Workflow.ExtendLimits(sut, Scope.Definition.Board);
+        Workflow.ExtendVisitLimit(sut, Scope.Definition.Board);
         Assert.Equal(120, sut.Progress.VisitLimit);
     }
 }

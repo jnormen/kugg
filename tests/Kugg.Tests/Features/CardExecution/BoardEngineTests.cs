@@ -361,7 +361,7 @@ public sealed class BoardEngineTests : IDisposable
 
     private BoardDefinition Definition(string? resume = null, string? questionColumn = null) => new()
     {
-        Board = new("sample", "Sample", "review", [], BoardDefinition.DefaultMaxVisits, null, ResumeAfterQuestion: resume, QuestionColumn: questionColumn),
+        Board = new("sample", "Sample", "review", [], BoardDefinition.DefaultMaxVisits, ResumeAfterQuestion: resume, QuestionColumn: questionColumn),
         Steps = [],
         Folder = _folder,
         ReadSource = path => BoardDefinition.ReadText(BoardDefinition.Resolve(_folder, path)),
@@ -412,7 +412,7 @@ public sealed class BoardEngineTests : IDisposable
     {
         var board = new BoardLayout("orchard", "Orchard", "sort",
             [new() { Name = "Fruit", Steps = ["sort"] }, new() { Name = "Decisions", States = ["needs-human"] }],
-            BoardDefinition.DefaultMaxVisits, null, QuestionColumn: "Fruit");
+            BoardDefinition.DefaultMaxVisits, QuestionColumn: "Fruit");
         var step = new StepDefinition { Id = "sort", Name = "Sort", QuestionColumn = "Fruit", ResumeAfterQuestion = "pack" };
         Assert.Equal("Decisions", step.WaitingColumn(board));
         Assert.Equal("ASK", step.QuestionOutcome);

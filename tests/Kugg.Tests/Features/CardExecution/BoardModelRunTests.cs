@@ -180,7 +180,7 @@ public sealed class BoardModelRunTests : IDisposable
         {
             Repo = state.Root, Id = id, Title = "Pair", Base = "main", Branch = $"workspace/{Key}/{id}", Worktree = Path.Combine(_root, "wt"),
             Stage = definition.Board.Start, Tool = "codex", BoardVersions = { [Key] = version },
-            Workflow = new() { Workspace = Key, StartingModel = startingModel, VisitLimit = definition.Board.MaxVisits, CostLimit = definition.Board.MaxCostUsd },
+            Workflow = new() { Workspace = Key, StartingModel = startingModel, VisitLimit = definition.Board.MaxVisits },
         }));
         return id;
     }

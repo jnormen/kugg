@@ -995,9 +995,7 @@ function boardForm() {
     <p class="metric-note">ID <code>${esc(model.id)}</code></p>
     ${field('Name', model.name, v => { model.name = v })}
     ${field('Colour', model.color, v => { model.color = orNull(v) }, {color: true, placeholder: 'none', hint: 'Tints every column of the board. A column with a background of its own keeps that.'})}
-    ${taskField(model, 'Board instructions', 'board-instructions', INTENT_HINT)}
-    ${field('Enable cost limit', model.maxCostUsd != null, on => { model.maxCostUsd = on ? 0 : null }, {type: 'checkbox', hint: 'Pause before the next step if spending reaches the limit or a cost is unknown.'})}
-    ${model.maxCostUsd == null ? '' : field('Cost limit (USD)', model.maxCostUsd || '', v => { model.maxCostUsd = Number(v) }, {type: 'number', placeholder: 'Enter a positive amount'})}`
+    ${taskField(model, 'Board instructions', 'board-instructions', INTENT_HINT)}`
 }
 
 const INTENT_HINT = 'Every agent reads this file. Describe the board’s purpose, what counts as done and when to ask someone for a decision.'

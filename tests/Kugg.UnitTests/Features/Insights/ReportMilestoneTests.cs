@@ -16,7 +16,7 @@ public sealed class ReportMilestoneTests
         var board = new BoardDefinition
         {
             Folder = "sample", ReadSource = _ => "",
-            Board = new("sample", "Sample", "track", [], BoardDefinition.DefaultMaxVisits, null),
+            Board = new("sample", "Sample", "track", [], BoardDefinition.DefaultMaxVisits),
             Steps = new() { [step.Id] = step }
         };
         var card = new Card { Id = "001", Title = "Parcel", Base = "", Branch = "", Stage = step.Id, Workflow = new() { Visit = 1 } };

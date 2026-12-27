@@ -20,9 +20,7 @@
 # steps reference resource IDs. See workspace.md for a complete Workspace example.
 # Board spec keys:
 #   id, name, start, color,
-#   maxVisits, maxCostUsd, instructions, columns.
-#   Omit maxCostUsd to run without a cost limit. With a positive limit, a card
-#   pauses before the next step when the limit is reached or a run omits its cost.
+#   maxVisits, instructions, columns.
 #   A card keeps its repository across steps and handoffs. Disabled steps never request a checkout.
 #
 # Below are the fields within a Step resource's spec. <...> denotes a value type.

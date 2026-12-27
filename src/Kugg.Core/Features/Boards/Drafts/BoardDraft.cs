@@ -17,7 +17,7 @@ namespace Kugg.Features.Boards.Drafts;
 /// <summary>A board as the editor shows it: its settings, its columns with the IDs of their steps, each
 /// step with the file it lives in, and the text of the task files its members use.
 /// <see cref="Instructions"/> names the file with what the board is for; its text is in <see cref="Texts"/>.</summary>
-internal sealed record BoardModel(string Id, string Name, string Start, int MaxVisits, decimal? MaxCostUsd,
+internal sealed record BoardModel(string Id, string Name, string Start, int MaxVisits,
     List<BoardColumn> Columns, List<BoardStep> Steps, Dictionary<string, string> Texts, string? Instructions = null,
     Dictionary<string, CardTypeDefinition>? CardTypes = null, string? ResumeAfterQuestion = null, string? QuestionColumn = null, string? Color = null,
     List<string>? RemovedInstructions = null);
@@ -181,7 +181,7 @@ internal sealed class BoardDraft(string repo, string key)
         var columns = BoardDefinition.ReadColumns(manifest, path => model.Columns.FirstOrDefault(c => c.File == path)
             ?? throw new InvalidDataException($"Unknown column file '{path}'. Add the column in the Board view."));
         foreach (var column in columns.Where(c => c.File == null)) ColumnStepIds(column, files);
-        return model with { Id = manifest.Id, Name = manifest.Name, Start = manifest.Start, MaxVisits = manifest.MaxVisits, MaxCostUsd = manifest.MaxCostUsd, Instructions = manifest.Instructions, ResumeAfterQuestion = manifest.ResumeAfterQuestion, QuestionColumn = manifest.QuestionColumn, Color = manifest.Color, Columns = columns };
+        return model with { Id = manifest.Id, Name = manifest.Name, Start = manifest.Start, MaxVisits = manifest.MaxVisits, Instructions = manifest.Instructions, ResumeAfterQuestion = manifest.ResumeAfterQuestion, QuestionColumn = manifest.QuestionColumn, Color = manifest.Color, Columns = columns };
     }
 
     private static void ColumnStepIds(BoardColumn column, Dictionary<string, string> files)
@@ -283,7 +283,7 @@ internal sealed class BoardDraft(string repo, string key)
                 new() { File = "./columns/done.yaml", Name = "Done", Icon = "done", Color = "var(--done)", States = ["done", "rejected"] },
             ];
             var intent = BoardText(instructions) ?? BoardTemplate.Files().Single(f => f.Path == "instructions.md").Text;
-            var board = new BoardModel(key, name, work.Id, BoardDefinition.DefaultMaxVisits, null, columns, [], [], InstructionsFile);
+            var board = new BoardModel(key, name, work.Id, BoardDefinition.DefaultMaxVisits, columns, [], [], InstructionsFile);
             WriteAtomically(Path.Combine(staging, "board.yaml"), BoardYamlWriter.Board(board, column => column.Steps.Select(id => $"./steps/{id}.yaml")));
             foreach (var column in columns)
                 WriteAtomically(Path.Combine(staging, column.File![2..]), BoardYamlWriter.Column(column, column.Steps.Select(id => $"./steps/{id}.yaml")));
@@ -554,7 +554,7 @@ internal sealed class BoardDraft(string repo, string key)
         }
         var types = CardTypeDefinition.Files(folder).ToDictionary(path => Path.GetFileNameWithoutExtension(path),
             path => BoardDefinition.Parse<CardTypeDefinition>(folder, path, Text(path)), StringComparer.Ordinal);
-        var model = new BoardModel(manifest.Id, manifest.Name, manifest.Start, manifest.MaxVisits, manifest.MaxCostUsd, columns, steps,
+        var model = new BoardModel(manifest.Id, manifest.Name, manifest.Start, manifest.MaxVisits, columns, steps,
             TaskTexts(folder, steps, columns, manifest.Instructions), manifest.Instructions, types, manifest.ResumeAfterQuestion, manifest.QuestionColumn, manifest.Color);
         var paths = steps.DistinctBy(s => s.Step.Id).ToDictionary(s => s.Step.Id, s => s.File ?? "", StringComparer.Ordinal);
         return new(model, BoardYamlWriter.Board(model, column => column.Steps.Select(id => paths[id]), manifest.LegacyEndings), columnYaml, stepYaml, originals, manifest.LegacyEndings);

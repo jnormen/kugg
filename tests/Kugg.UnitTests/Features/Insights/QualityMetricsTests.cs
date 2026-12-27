@@ -69,7 +69,7 @@ public sealed class QualityMetricsTests
         var board = new BoardDefinition
         {
             Folder = "sample", ReadSource = _ => "",
-            Board = new("library", "Library", step.Id, [], 100, null), Steps = new() { [step.Id] = step }
+            Board = new("library", "Library", step.Id, [], 100), Steps = new() { [step.Id] = step }
         };
         var scope = new RouteScope(board, "library", new HashSet<string>());
         var decision = Workflow.Decide(step, [new("red", "PASS", "Missed"), new("blue", "PASS", "Also missed")]);
@@ -161,7 +161,7 @@ public sealed class QualityMetricsTests
         var step = new StepDefinition { Id = "translate", Name = "Any", Disabled = true, Routes =
             [new() { Outcome = "completed", To = "done", Measurement = new() { Result = "failed", Rework = true } }] };
         var board = new BoardDefinition { Folder = "sample", ReadSource = _ => "",
-            Board = new("library", "Library", "translate", [], 100, null), Steps = new() { [step.Id] = step } };
+            Board = new("library", "Library", "translate", [], 100), Steps = new() { [step.Id] = step } };
         Workflow.Pause(job, new(step.Id, step.Id, null, "More details?"), "clarification");
         Workflow.SkipDisabled(job, new(board, "library", new HashSet<string>()), step);
         var q = QualityMetrics.Measure(job);

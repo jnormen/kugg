@@ -286,7 +286,7 @@ internal sealed partial class InsightsTools(BoardIndex index)
     /// card. An outcome stops a card when the card then waits for its owner, or when its route leads
     /// back: to a step the card first entered before it first entered this one. The way forward again
     /// after rework is not a stop. A step that is switched off chose nothing, and a card held at the
-    /// board's visit or cost limit was not stopped by the step it came from.
+    /// board's visit limit was not stopped by the step it came from.
     /// </summary>
     internal static Dictionary<string, StepStops> StepDecisions(Card job)
     {

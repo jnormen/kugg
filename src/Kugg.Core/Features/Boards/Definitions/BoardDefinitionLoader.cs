@@ -126,7 +126,6 @@ internal sealed partial class BoardDefinition
         {
             Check(IsId(board.Id) && !string.IsNullOrWhiteSpace(board.Name), "Invalid board id or name.");
             Check(board.MaxVisits > 0, "maxVisits must be positive.");
-            Check(board.MaxCostUsd is null or > 0, "maxCostUsd must be positive.");
             if (board.Instructions is { } instructions)
             {
                 Check(instructions.EndsWith(".md", StringComparison.Ordinal), $"instructions must name a Markdown file, not {instructions}.");
@@ -134,7 +133,7 @@ internal sealed partial class BoardDefinition
             }
             var columns = ReadColumns(board, file => ColumnDefinition(folder, file, read(file)));
             Check(board.Color == null || ColorValue.IsMatch(board.Color), "Invalid color on the board. Use a hex color or var(--theme-color).");
-            return new(board.Id, board.Name, board.Start, columns, board.MaxVisits, board.MaxCostUsd, board.Instructions, board.ResumeAfterQuestion, board.QuestionColumn) { Color = board.Color };
+            return new(board.Id, board.Name, board.Start, columns, board.MaxVisits, board.Instructions, board.ResumeAfterQuestion, board.QuestionColumn) { Color = board.Color };
         }
 
         private void ReadColumn(BoardColumn column, IReadOnlySet<string> legacy)
