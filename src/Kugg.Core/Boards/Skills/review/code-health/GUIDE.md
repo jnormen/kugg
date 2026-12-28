@@ -4,7 +4,7 @@ Compare committed code at the merge base and current head. Keep comparable count
 
 ## What it uses
 
-The target checkout, assigned base, callers, existing analysis commands and the optional [Python scanner](measure.py). It reads Git objects without building or switching revisions.
+The target checkout, assigned base, callers, existing analysis commands and the optional [Python scanner](measure.py). It reads Git objects without building or switching revisions. Give the scanner the base branch name. It compares with the later merge base of the fetched and the local branch, so an old local `main` does not add other people's changes.
 
 ## How it works
 

@@ -404,6 +404,9 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     {
         List<RunnerCall> online;
         lock (_gate) online = _presence.Snapshot(_clock.GetUtcNow()).OnlineCalls.FindAll(call => call.Allows(work.Store.WorkspaceId));
+        if (online.FindAll(call => RunnerMatching.MayTake(call, job, work.UsesRepository)) is [var first, ..] able &&
+            !able.Exists(call => RunnerMatching.CanRead(call, work.Definition)))
+            return RunnerMatching.WhichRunner(job, work.UsesRepository) + $". Update Kugg on {Target(first).Name}: its version cannot read this board";
         return RunnerMatching.WhichRunner(job, work.UsesRepository) + (work.UsesRepository && RunnerMatching.NeedsUpdate(online, job) is { } old
             ? $". Update Kugg on {old}: its version cannot check the repository's .gitignore" : "");
     }
@@ -424,7 +427,7 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
     /// <summary>Keep the lease for another <see cref="Lease"/>, and hear whether the card was stopped.</summary>
     /// <remarks>The dashboard shows the latest accepted <paramref name="state"/> while the step runs.</remarks>
     public async ValueTask<PulseAnswer> PulseAsync(string assignment, string leaseId, Card? state = null,
-        string? home = null, CancellationToken token = default, bool discarded = false, string? published = null, IReadOnlyList<RepositoryHeads>? others = null)
+        string? home = null, CancellationToken token = default, bool discarded = false, string? published = null, IReadOnlyList<RepositoryHeads>? others = null, PushIntent? pushing = null)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -442,7 +445,16 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
                         throw new InvalidDataException("Invalid report of a pushed branch.");
                     progress = job =>
                     {
+                        if (job.PublishedHead != published)
+                        {
+                            // A step commits all of its work before a push, so the branch now holds the saved draft.
+                            discardedPoint = job.Recovery?.Id;
+                            job.Recovery = null;
+                            job.RecoveryStatus = null;
+                            job.CleanStartHead = null;
+                        }
                         job.PublishedHead = published;
+                        job.PushingHead = null;
                         job.LocalWork = job.OtherRepositories?.Any(other => other.LocalHead != null) == true ? job.LocalWork! with { Head = null } : null;
                     };
                 }
@@ -450,7 +462,17 @@ internal sealed partial class RunnerQueue(CancellationToken stopping = default, 
                 {
                     if (state != null || discarded || published != null || others is not [{ PublishedHead: not null }]) throw new InvalidDataException("Invalid report of a pushed branch.");
                     ValidateOthers(waiting, others);
-                    progress = job => job.Update(Find(job, others[0].Repo) with { Base = others[0].Base, PublishedHead = others[0].PublishedHead, LocalHead = null });
+                    progress = job => job.Update(Find(job, others[0].Repo) with { Base = others[0].Base, PublishedHead = others[0].PublishedHead, PushingHead = null, LocalHead = null });
+                }
+                if (pushing != null)
+                {
+                    if (state != null || discarded || published != null || others != null || !waiting.Work.UsesRepository || !RunnerMatching.IsValidCommitId(pushing.Head))
+                        throw new InvalidDataException("Invalid announcement of a push.");
+                    progress = job =>
+                    {
+                        if (pushing.Repo == null) job.PushingHead = pushing.Head;
+                        else job.Update(Find(job, pushing.Repo) with { PushingHead = pushing.Head });
+                    };
                 }
                 if (discarded)
                 {

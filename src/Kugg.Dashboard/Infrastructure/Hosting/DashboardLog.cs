@@ -45,4 +45,7 @@ internal static partial class DashboardLog
 
     [LoggerMessage(EventId = 14, Level = LogLevel.Information, Message = "Runner request waiting for {Phase} during startup")]
     public static partial void RunnerWaitingForRecovery(this ILogger logger, string phase);
+
+    [LoggerMessage(EventId = 15, Level = LogLevel.Warning, Message = "Archived job {File} could not be read, so lists and totals leave it out: {Reason}")]
+    public static partial void ArchiveUnreadable(this ILogger logger, string file, string reason);
 }

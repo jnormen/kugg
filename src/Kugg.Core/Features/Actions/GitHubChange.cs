@@ -1,5 +1,7 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Kugg.Domain.Cards;
+using Kugg.Features.Boards.Definitions;
 using Kugg.Features.Repositories;
 using Kugg.Infrastructure.Git;
 using Kugg.Infrastructure.Processes;
@@ -23,8 +25,8 @@ internal static class GitHubChange
     /// <summary>One result for the changes of a job: the first as before, and any more in <c>others</c>.</summary>
     internal static string Combine(IReadOnlyList<string> receipts)
     {
-        var first = System.Text.Json.Nodes.JsonNode.Parse(receipts[0])!;
-        if (receipts.Count > 1) first["others"] = new System.Text.Json.Nodes.JsonArray([.. receipts.Skip(1).Select(receipt => System.Text.Json.Nodes.JsonNode.Parse(receipt))]);
+        var first = JsonNode.Parse(receipts[0])!;
+        if (receipts.Count > 1) first["others"] = new JsonArray([.. receipts.Skip(1).Select(receipt => JsonNode.Parse(receipt))]);
         return first.ToJsonString();
     }
 
@@ -60,12 +62,43 @@ internal static class GitHubChange
             var ids = task.Job.CardFields?.SelectMany(f => f.Scenarios ?? []).Select(s => s.Id).ToArray() ?? [];
             if (build.Name == null || build.Report.Outcome != "PASS" || build.Visit >= change.Visit ||
                 !task.Definition.Steps[decision.Step].Inputs.Contains("result:" + build.Name) ||
-                string.Join(' ', Published(task.Job).Select(view => view.PublishedHead)) is not { Length: > 0 } sha ||
-                !Proves(build.Report.Text, "Build", sha, ids) || !Proves(decision.Report.Text, "Review", sha, ids))
+                EvidenceHeads(task.Job, change.Report.Text) is var heads &&
+                (!heads.Exists(sha => Proves(build.Report.Text, "Build", sha, ids)) || !heads.Exists(sha => Proves(decision.Report.Text, "Review", sha, ids))))
                 throw new InvalidOperationException("Require passing Build and Review evidence for every agreed criterion on the published revision.");
         }
         return RunAsync(task.Job, processes, authorize, token, (change.Report.Text, decision.Report.Text));
     }
+
+    /// <summary>The optional outcome for a reviewed pair that can no longer be merged as it was reviewed.</summary>
+    internal const string Stale = "STALE";
+
+    /// <summary>A stale change is an outcome where the board says what follows. Elsewhere it fails the step, as any other refusal.</summary>
+    internal static async Task<StepActions.Result> OutcomeAsync(StepDefinition step, Func<Task<string>> merge)
+    {
+        try { return new(BoardDefinition.Completed, await merge()); }
+        catch (InvalidOperationException error) when (error.Data[Stale] is JsonObject report && step.Routes.Exists(route => route.Outcome == Stale))
+        {
+            return new(Stale, report.ToJsonString());
+        }
+    }
+
+    // Never name the fields of a delivery here: insights read "merged" with "url" as proof of one.
+    private static InvalidOperationException StaleChange(Source source, int number, string approved, string current, string reason)
+    {
+        var error = new InvalidOperationException(reason);
+        error.Data[Stale] = new JsonObject
+        {
+            ["reason"] = reason, ["number"] = number, ["Repository"] = source.Repository, ["Branch"] = source.Branch, ["Head"] = source.Head,
+            ["Base"] = source.Base, ["approved"] = approved, ["current"] = current,
+        };
+        return error;
+    }
+
+    /// <summary>The revisions an evidence heading may name: all the job published, or those in the pull request result
+    /// when another repository is delivered. A change that is not delivered must be in the result to be merged.</summary>
+    internal static List<string> EvidenceHeads(Card card, string receipt) =>
+        [.. new[] { string.Join(' ', Published(card).Select(view => view.PublishedHead)),
+            string.Join(' ', Receipts(JsonElement.Parse(receipt)).Select(item => item.GetProperty("Head").GetString())) }.Where(heads => heads.Length > 0).Distinct()];
 
     internal static bool Proves(string text, string role, string sha, string[] ids)
     {
@@ -107,7 +140,7 @@ internal static class GitHubChange
         List<string> receipts = [];
         foreach (var source in Remaining(sources))
         {
-            var result = System.Text.Json.Nodes.JsonNode.Parse(await ReconcileAsync(source, api, () => authorize(token)))!;
+            var result = JsonNode.Parse(await ReconcileAsync(source, api, () => authorize(token)))!;
             var evidence = await GitHubChecks.ObserveAsync(source.Repository["github.com/".Length..], source.Base, source.Head, api, token);
             result["ci"] = JsonSerializer.SerializeToNode(evidence, JsonSerializerOptions.Web);
             receipts.Add(result.ToJsonString());
@@ -158,18 +191,34 @@ internal static class GitHubChange
         if (changes.Count > 1)
             foreach (var change in changes) await MergeAsync(change.Source, change.Receipt, change.Approval, api, authorize, verifyOnly: true);
         List<string> merged = [];
-        foreach (var change in changes) merged.Add(await MergeAsync(change.Source, change.Receipt, change.Approval, api, authorize));
+        foreach (var change in changes)
+            try { merged.Add(await MergeAsync(change.Source, change.Receipt, change.Approval, api, authorize)); }
+            catch (InvalidOperationException error) when (error.Data[Stale] is JsonObject report && merged.Count > 0)
+            {
+                // The target moved after the first merge. Keep the proof of what is delivered.
+                report["delivered"] = new JsonArray([.. merged.Select(item => JsonNode.Parse(item))]);
+                throw;
+            }
         return Combine(merged);
     }
 
-    internal static Func<string, Task<string>> Client(ProcessRunner processes, CancellationToken token)
+    internal static Func<string, Task<string>> Client(ProcessRunner processes, CancellationToken token) =>
+        Client((args, stop) => processes.CaptureAsync("gh", $"api --hostname github.com {args}", AppContext.BaseDirectory, stop,
+            new Dictionary<string, string> { ["GH_PROMPT_DISABLED"] = "1" }, maxCharsPerStream: 1024 * 1024), TimeSpan.FromMinutes(1), token);
+
+    internal static Func<string, Task<string>> Client(Func<string, CancellationToken, Task<ProcessResult>> gh, TimeSpan limit, CancellationToken token)
     {
         async Task<string> Api(string args)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromMinutes(1));
-            var response = await processes.CaptureAsync("gh", $"api --hostname github.com {args}", AppContext.BaseDirectory, timeout.Token,
-                new Dictionary<string, string> { ["GH_PROMPT_DISABLED"] = "1" }, maxCharsPerStream: 1024 * 1024);
+            timeout.CancelAfter(limit);
+            ProcessResult response;
+            try { response = await gh(args, timeout.Token); }
+            // Our own limit is a failure. Only the owner, a lost lease or the runner stops the work.
+            catch (OperationCanceledException error) when (!token.IsCancellationRequested)
+            {
+                throw new IOException("GitHub did not answer in time. Check the connection, then resume to check for an existing change.", error);
+            }
             return response.Succeeded ? response.Output :
                 throw new IOException("GitHub request failed. Check gh access and the branch, then resume to check for an existing change.");
         }
@@ -207,15 +256,21 @@ internal static class GitHubChange
         var current = await ReadAsync();
         if (!current.GetProperty("merged").GetBoolean())
         {
-            if (source.Target != target || current.GetProperty("base").GetProperty("sha").GetString() != target)
-                throw new InvalidOperationException($"The target revision differs from {target}. Refresh and verify the change again.");
+            var state = current.GetProperty("mergeable_state").GetString();
+            var tip = current.GetProperty("base").GetProperty("sha").GetString();
+            var moved = source.Target != target || tip != target;
+            var refusal = moved ? $"The target revision differs from {target}. Refresh and verify the change again."
+                : $"GitHub has not cleared this pull request for merge (mergeable_state={state ?? "unknown"}). Check conflicts, reviews and branch rules.";
+            // Only new work on the branch helps against these. Every other state is for a person or for GitHub.
+            if ((moved || state is "behind" or "dirty") && current.GetProperty("state").GetString() == "open")
+                throw StaleChange(source, number, target, source.Target != target ? source.Target : tip ?? "", refusal);
+            if (moved) throw new InvalidOperationException(refusal);
             if (current.GetProperty("state").GetString() != "open")
                 throw new InvalidOperationException("The pull request is closed without a confirmed merge.");
             if (current.GetProperty("draft").GetBoolean())
                 throw new InvalidOperationException("The pull request is still a draft.");
-            var state = current.GetProperty("mergeable_state").GetString();
             if (current.GetProperty("mergeable").ValueKind != JsonValueKind.True || state != "clean")
-                throw new InvalidOperationException($"GitHub has not cleared this pull request for merge (mergeable_state={state ?? "unknown"}). Check conflicts, reviews and branch rules.");
+                throw new InvalidOperationException(refusal);
 
             // GitHub conditions the write on the head only. Require the host to reject stale branches.
             var checks = JsonElement.Parse(await api(GitHubChecks.Protection(name, source.Base)));
@@ -227,7 +282,11 @@ internal static class GitHubChange
                     (evidence.Reason ?? string.Join(", ", evidence.Checks.Where(c => c.State != "success").Select(c => c.Name))));
             if (verifyOnly) return "";
             await authorize();
-            await api($"{endpoint}/merge --method PUT -f sha={source.Head} -f merge_method=merge");
+            try { await api($"{endpoint}/merge --method PUT -f sha={source.Head} -f merge_method=merge"); }
+            catch (IOException error)
+            {
+                throw new IOException($"GitHub did not confirm the merge. {opened.GetProperty("url").GetString()} may be merged. Resume to check the same pull request before anything is sent again.", error);
+            }
             current = await ReadAsync();
         }
 

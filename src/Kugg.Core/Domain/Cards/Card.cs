@@ -105,6 +105,11 @@ public sealed class Card
 
     public string? PublishedHead { get; set; }
 
+    /// <summary>The commit a runner said it was about to push. Until it reports the push, origin's branch is
+    /// at <see cref="PublishedHead"/> or here, and both are the job's own work.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PushingHead { get; set; }
+
     /// <summary>Accepted commits that are not pushed yet. Only the computer in <see cref="WorkPlace"/> has them.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LocalWork? LocalWork { get; set; }
@@ -156,6 +161,11 @@ public sealed class Card
     /// <summary><see cref="Workflow"/> of a card the workspace engine runs: it always has one.</summary>
     [JsonIgnore]
     internal WorkflowProgress Progress => Workflow ?? throw new InvalidOperationException("Missing workflow state.");
+
+    /// <summary>The card waits on a suggestion to reject it, with a step that can look at it again. Every
+    /// answer goes to that step. The owner accepts the rejection by cancelling or archiving the card.</summary>
+    [JsonIgnore]
+    internal bool ReconsidersRejection => Progress is { Destination: Kugg.Domain.Cards.Stage.Rejected, Rework: not null };
 
     /// <summary>Started with <c>--auto</c>: the card passes the checkpoints a board marks
     /// <c>unless-auto</c> without waiting for a human.</summary>

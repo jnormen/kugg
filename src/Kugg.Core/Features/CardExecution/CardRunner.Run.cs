@@ -382,6 +382,8 @@ public sealed partial class CardRunner
             j.Ended = DateTimeOffset.Now;
             j.CleanupPending = !string.IsNullOrEmpty(j.Branch);
             j.StopRuns();
+            // A late report is refused by the card's stage, with or without this.
+            j.Assignment = null;
             progress.PausedAt = progress.Rework = progress.Destination = progress.PendingWorkspace = progress.PendingStep = progress.QuestionColumn = null;
             progress.Activities.Clear();
             j.Log("Cancelled by user");

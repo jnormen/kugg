@@ -23,6 +23,8 @@ const BoardControls = (() => {
 
   function followLink() {
     const target = pendingLink
+    // The job may be archived. The link waits until that is known.
+    if (!locate(target) && !archiveReady()) return requestArchive()
     pendingLink = null
     if (locate(target)) openDrawer(target.repo, target.job, search)
     else $('board-total').textContent = 'Card no longer available'
@@ -177,5 +179,7 @@ const BoardControls = (() => {
     positionMenu()
     dialog.scrollTop = 0
   }
-  return {navigate, filter, refresh, sync, show}
+  const waiting = () => !!pendingLink && !locate(pendingLink)
+
+  return {navigate, filter, refresh, sync, show, waiting}
 })()

@@ -103,13 +103,19 @@ const FactoryHarnesses = (() => {
       run:() => change('remove', {harness:h.id})})) paint()
   }
 
+  async function add(h) {
+    try { await change('add', {harness:h.id}) }
+    catch (error) { return confirmAction({title:'Could not add ' + h.label, html:'<p>' + esc(error.message) + '</p>'}) }
+    paint()
+  }
+
   document.addEventListener('click', event => {
     const host = event.target.closest('#monitor-body [data-harness]')
     if (!host || monitorView !== 'harnesses') return
     const h = settings.harnesses.find(x => x.id === host.dataset.harness)
     const button = event.target.closest('button')
     if (button?.matches('[data-hn-remove]')) confirmRemove(h)
-    if (button?.matches('[data-hn-add]')) once(button, async () => { await change('add', {harness:h.id}); paint() })
+    if (button?.matches('[data-hn-add]')) once(button, () => add(h))
   })
 
   async function render() {

@@ -154,6 +154,69 @@ public sealed class RunnerLocalWorkTests
     }
 
     [Fact]
+    public async Task ARenamedComputerContinuesItsUnpushedWork()
+    {
+        // Arrange
+        var token = TestContext.Current.CancellationToken;
+        await using var team = await RepositoryTeam.StartAsync();
+        var agent = new RecordingAgent(async (run, ct) =>
+        {
+            if (!File.Exists(Path.Combine(run.WorkingDirectory, "built.txt"))) await CommitAsync(run.WorkingDirectory, "built.txt", ct);
+            return "completed";
+        });
+        var computer = await team.ComputerAsync("one", agent);
+        var home = Directory.CreateDirectory(Path.Combine(team.Sample.Root, "one-home")).FullName;
+        RemoteRunner Named(string machine) => new(team.Http, team.Dashboard.Server.Url, new ProcessRunner(), team.Log)
+        {
+            Agents = _ => agent, Clis = ["claude"], Checkouts = computer.Checkouts, RegistryPath = computer.RegistryPath,
+            Home = RunnerIdentity.Of(home, machine, "machine-1"),
+        };
+        var id = await team.Sample.CreateCardAsync(team.Dashboard, team.Address);
+        Assert.True(await Named("studio").RunOnceAsync(5, token));
+        await team.Sample.CardWhenAsync(id, card => card is { Stage: "check", LocalWork: not null, Assignment: not null });
+
+        // Act
+        var sut = Named("studio-2");
+
+        // Assert
+        Assert.True(await sut.RunOnceAsync(3, token), team.Sample.Card(id).Events[^1].Text);
+        Assert.True(await sut.RunOnceAsync(5, token));
+        Assert.Equal("done", (await team.Sample.CardWhenAsync(id, card => card.Ended != null)).Stage);
+    }
+
+    [Theory]
+    [InlineData("merged")]
+    [InlineData("no-main")]
+    [InlineData("not-merged")]
+    public async Task AnEndedJobGivesBackItsBranch_Only_When_MainOnOriginHasItsCommits(string how)
+    {
+        // Arrange: the person works on a branch of their own and has not pulled main.
+        var token = TestContext.Current.CancellationToken;
+        await using var team = await RepositoryTeam.StartAsync();
+        var sut = await team.ComputerAsync("one", new RecordingAgent(async (run, ct) =>
+        {
+            if (!File.Exists(Path.Combine(run.WorkingDirectory, "built.txt"))) await CommitAsync(run.WorkingDirectory, "built.txt", ct);
+            return "completed";
+        }));
+        var own = Path.Combine(team.Sample.Root, "one");
+        Assert.True((await Git.RunAsync(own, "switch -q -c mine", token)).Succeeded);
+        if (how == "no-main") Assert.True((await Git.RunAsync(own, "branch -q -D main", token)).Succeeded);
+        var id = await team.Sample.CreateCardAsync(team.Dashboard, team.Address);
+        for (var step = 0; step < 3; step++) Assert.True(await sut.RunOnceAsync(5, token));
+        var ended = await team.Sample.CardWhenAsync(id, card => card.Ended != null);
+        if (how != "not-merged") Assert.True((await Git.RunAsync(team.Origin, $"update-ref refs/heads/main {ended.PublishedHead}", token)).Succeeded);
+
+        // Act
+        await sut.RunOnceAsync(0, token);
+
+        // Assert
+        var branches = (await Git.RunAsync(own, "branch --list", token)).Output;
+        if (how == "not-merged") Assert.Contains(ended.Branch, branches);
+        else Assert.DoesNotContain(ended.Branch, branches);
+        Assert.DoesNotContain(team.Log.Entries, entry => entry.Error != null);
+    }
+
+    [Fact]
     public async Task AReadOnlyStepLeavesNothingInAnyRepository()
     {
         // Arrange: the checking step may only read, and writes a file in the second repository anyway.

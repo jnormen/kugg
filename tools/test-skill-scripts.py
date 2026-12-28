@@ -252,6 +252,34 @@ class Project(unittest.TestCase):
             self.invoke(REVISION, head, error=True)
             self.assertFalse(self.invoke(REVISION)["diffCheck"])
 
+    def test_revision_follows_the_fetched_base_and_a_local_one_that_is_ahead(self):
+        self.write("old")
+        old = self.commit()
+        self.git("branch", "-M", "trunk")
+        self.write("colleague")
+        fetched = self.commit()
+        self.git("checkout", "-qb", "work/card")
+        self.write("mine")
+        self.commit()
+        with patch.dict(os.environ, KUGG_BASE="trunk", KUGG_WORKTREE=str(self.root)):
+            def expect(base, *paths):
+                found = self.invoke(REVISION)
+                self.assertEqual((found["base"], found["mergeBase"], found["paths"]), (base, base, list(paths)))
+
+            # A repository without a remote compares with its only branch.
+            expect(fetched, "mine")
+            # The runner fetches and leaves the local branch where the clone made it.
+            self.git("update-ref", "refs/remotes/origin/trunk", fetched)
+            self.git("update-ref", "refs/heads/trunk", old)
+            expect(fetched, "mine")
+            # A clone has no local branch for a base other than the default one.
+            self.git("update-ref", "-d", "refs/heads/trunk")
+            expect(fetched, "mine")
+            # A card started from commits that were never pushed is not charged for them.
+            self.git("update-ref", "refs/remotes/origin/trunk", old)
+            self.git("update-ref", "refs/heads/trunk", fetched)
+            expect(fetched, "mine")
+
     def test_revision_limits_preview_and_rejects_invalid_inputs(self):
         self.write("base.txt")
         base = self.commit()

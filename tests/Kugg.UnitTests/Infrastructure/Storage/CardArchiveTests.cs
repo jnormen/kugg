@@ -1,4 +1,5 @@
 using Kugg.Domain.Cards;
+using Kugg.Features.CardExecution;
 using Kugg.Features.WorkspaceFolders;
 using Kugg.Infrastructure.Home;
 using Kugg.Infrastructure.Storage;
@@ -63,6 +64,47 @@ public sealed class CardArchiveTests : IDisposable
     }
 
     [Fact]
+    public async Task Add_TakesACancelledJobThatWasWithARunner()
+    {
+        // Arrange: the runner had the step when the server stopped.
+        var card = Add(c =>
+        {
+            c.Workflow = new() { Workspace = Key };
+            c.Assignment = new("grant", "work", 1, 1, "lease") { Expires = DateTimeOffset.UtcNow.AddMinutes(5) };
+        });
+        Directory.CreateDirectory(_store.JobDirectory(card.Id));
+
+        // Act
+        await CardRunner.CancelAsync(_store, card, new(Key, Key, null), TestContext.Current.CancellationToken);
+        var cancelled = _store.Board.Find(card.Id)!;
+        CardArchive.Add(_store, card.Id, "Archived by the owner", _ => { });
+
+        // Assert
+        Assert.Null(cancelled.Assignment);
+        Assert.Equal("cancelled", Assert.Single(CardArchive.Read(_store.StateDirectory)).Decision);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Add_LooksAtTheRunnerOnlyWhileTheJobIsUnfinished(bool ended)
+    {
+        // Arrange: jobs cancelled by an earlier version still name their runner.
+        Add(card =>
+        {
+            card.Assignment = new("grant", "work", 1, 1, "lease");
+            card.Ended = ended ? DateTimeOffset.UtcNow : null;
+        });
+
+        // Act
+        var sut = Record.Exception(() => CardArchive.Add(_store, "001-pears", "Archived", _ => { }));
+
+        // Assert
+        Assert.Equal(!ended, sut is InvalidOperationException);
+        Assert.Equal(ended ? 0 : 1, _store.Board.Read().Jobs.Count);
+    }
+
+    [Fact]
     public void Add_LeavesTheJobOnTheBoard_When_AnAgentWorksOnIt()
     {
         // Arrange
@@ -90,5 +132,25 @@ public sealed class CardArchiveTests : IDisposable
         // Assert
         Assert.Single(_store.Board.Read().Jobs);
         Assert.Empty(CardArchive.Read(_store.StateDirectory));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("{\"id\":\"002-pl")]
+    public void Read_KeepsTheOtherJobs_When_OneArchiveFileIsDamaged(string content)
+    {
+        // Arrange
+        Add();
+        CardArchive.Add(_store, "001-pears", "Archived by the owner", _ => { });
+        var damaged = Path.Combine(_store.StateDirectory, ".deleted-card-00000000000000000000000000000000.json");
+        File.WriteAllText(damaged, content);
+
+        // Act
+        var sut = CardArchive.Read(_store.StateDirectory);
+
+        // Assert
+        Assert.Equal("Pears", Assert.Single(sut).Title);
+        Assert.Equal(content, File.ReadAllText(damaged));
     }
 }

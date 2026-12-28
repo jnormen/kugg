@@ -1,0 +1,18 @@
+[fixed] A job continues when the runner, the connection or a Stop interrupts it just after a push. Update both server and runner.
+[fixed] A renamed computer keeps its unpushed work, schedules and cleanups.
+[fixed] Jobs start and continue after the target branch's history was rewritten.
+[fixed] Finished jobs remove their merged local branch whichever branch you have checked out.
+[fixed] Checks, acceptance, documentation and mutation steps no longer count other people's commits as the job's changes.
+[fixed] You can edit the Code Health instructions and checklist and still get a grade. A changed scorer script stops the step before any agent starts.
+[fixed] A Codex answer is no longer lost when Codex closes its plan after the last message.
+[fixed] GitHub Factory sends a change back to Build when the target moves before the merge. Update runners together with the server.
+[fixed] A GitHub call that times out fails with a reason instead of silently stopping the step.
+[fixed] Jobs in several repositories can finish when one was delivered before another had to be verified again.
+[fixed] Cancelled jobs can be archived and their boards removed, including jobs cancelled in earlier versions.
+[fixed] Answering a suggested rejection from the terminal or chat has the job looked at again instead of closing it.
+[fixed] A deleted UX Factory stays deleted when Kugg restarts.
+[fixed] Importing the same issue or event again returns its archived job instead of creating a new one.
+[fixed] Only administrators can add or remove harnesses on a shared server.
+[fixed] Insights counts deliveries, lead time and fixed bugs by when jobs closed.
+[fixed] A damaged archive file no longer hides the other archived jobs.
+[improved] Archived jobs load only when you view them, so the dashboard refreshes faster with a long history.

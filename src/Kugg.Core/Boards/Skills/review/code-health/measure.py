@@ -166,5 +166,8 @@ if __name__ == "__main__":
     parser.add_argument("base")
     args = parser.parse_args()
     tip = git("rev-parse", "--verify", "HEAD").decode().strip()
-    target = git("rev-parse", "--verify", "--end-of-options", args.base + "^{commit}").decode().strip()
-    compare(git("merge-base", target, tip).decode().strip(), tip)
+    # The runner fetches the base from origin and leaves a local branch of that name as it was.
+    targets = git("for-each-ref", "--format=%(objectname)", "refs/remotes/origin/" + args.base,
+                  "refs/heads/" + args.base).decode().split()
+    targets = targets or [git("rev-parse", "--verify", "--end-of-options", args.base + "^{commit}").decode().strip()]
+    compare(git("merge-base", tip, *targets).decode().strip(), tip)

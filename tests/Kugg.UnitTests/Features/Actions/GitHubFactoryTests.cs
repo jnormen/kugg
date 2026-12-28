@@ -44,6 +44,58 @@ public sealed class GitHubFactoryTests : IDisposable
     }
 
     [Fact]
+    public void AMovedTargetGoesBackToBuildOnceBeforeAnOwnerDecision()
+    {
+        // Arrange
+        BoardInstaller.Create(_repo, "orchard", "github-factory");
+        var sut = BoardDefinition.Load(BoardFolders.DirectoryFor(_repo, "orchard"));
+        var card = new Card { Id = "001", Title = "Summary", Base = "main", Branch = "topic",
+            Workflow = new() { Workspace = sut.Board.Id }, Stage = "spec", AutoBuild = true, QualityEvents = [] };
+        var scope = new RouteScope(sut, sut.Board.Id, new HashSet<string>());
+        void Follow(string outcome) => Workflow.FollowRoute(card, scope, sut.Steps[card.Stage], new(outcome, "Evidence"));
+        void Stale()
+        {
+            foreach (var outcome in new[] { "PASS", "PASSED", "PASS", "PASS", "STALE" }) Follow(outcome);
+        }
+        Follow("READY_TO_BUILD");
+
+        // Act
+        Stale();
+        var first = card.Stage;
+        Stale();
+
+        // Assert
+        Assert.Equal("build", first);
+        Assert.Equal(Stage.NeedsHuman, card.Stage);
+        Assert.Equal("build", card.Progress.Destination);
+    }
+
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("    - outcome: STALE\n      when: Moved.\n      to: build\n", null)]
+    [InlineData("    - outcome: STALE\n      to: build\n", "Invalid outcome description")]
+    [InlineData("    - outcome: OTHER\n      when: Moved.\n      to: build\n", "needs these routes")]
+    public void AMergeStepNeedsOnlyItsCompletedRoute(string more, string? refused)
+    {
+        // Arrange: the merge step as boards had it, and with one more route.
+        BoardInstaller.Create(_repo, "orchard", "github-factory");
+        var folder = BoardFolders.DirectoryFor(_repo, "orchard");
+        var file = Directory.EnumerateFiles(folder, "*.yaml", SearchOption.AllDirectories).Single(f => File.ReadAllText(f).Contains("action: github-merge-change"));
+        var yaml = File.ReadAllText(file).ReplaceLineEndings("\n");
+        var indent = System.Text.RegularExpressions.Regex.Match(yaml, "\n( *)- outcome: completed").Groups[1].Value;
+        var from = yaml.IndexOf(indent + "- outcome: completed", StringComparison.Ordinal);
+        var step = yaml.IndexOf("\n---", from, StringComparison.Ordinal) is var end and > 0 ? yaml[end..] : "\n";
+        File.WriteAllText(file, yaml[..from] + $"{indent}- outcome: completed\n{indent}  to: watch\n" + more.Replace("    ", indent) .TrimEnd('\n') + step);
+
+        // Act
+        var sut = Record.Exception(() => BoardDefinition.Load(folder));
+
+        // Assert
+        if (refused == null) Assert.Null(sut);
+        else Assert.Contains(refused, Assert.IsType<InvalidDataException>(sut).Message);
+    }
+
+    [Fact]
     public void ParallelReportsFeedOneIndependentDecisionPerRevisionEvenWithFrontendAndRework()
     {
         File.WriteAllText(Path.Combine(_repo, "package.json"), """{ "dependencies": { "react": "19.0.0" } }""");

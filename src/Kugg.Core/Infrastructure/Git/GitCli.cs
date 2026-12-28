@@ -180,7 +180,8 @@ public sealed class GitCli(ProcessRunner runner)
 
     /// <summary>Give back what an ended card holds, and say what happened, or null when it held
     /// nothing. A worktree with uncommitted changes is kept: it may be the only copy of that work.
-    /// The branch is kept when it has commits the base branch lacks: after a merge it has none.</summary>
+    /// The branch is kept when it has commits the base branch lacks, here and on origin: after a merge it has none.
+    /// Which branch the person has checked out, and whether they pulled the merge, makes no difference.</summary>
     public async Task<string?> ReleaseAsync(string repo, string? worktree, string branch, string baseBranch, CancellationToken cancellationToken)
     {
         if (!HasGitMarker(repo)) throw new IOException($"Missing Git checkout at '{repo}'.");
@@ -197,7 +198,11 @@ public sealed class GitCli(ProcessRunner runner)
             var removed = await RunAsync(repo, $"worktree remove --force \"{worktree}\"", cancellationToken);
             if (!removed.Succeeded) throw new IOException(removed.Combined);
         }
-        var ahead = await RunAsync(repo, $"rev-list --count {baseBranch}..{branch}", cancellationToken);
+        // The card's own branch on origin does not count: it can be removed right after this.
+        List<string> bases = [];
+        foreach (var known in new[] { $"refs/heads/{baseBranch}", $"refs/remotes/origin/{baseBranch}" })
+            if ((await RunAsync(repo, $"show-ref --verify --quiet {known}", cancellationToken)).Succeeded) bases.Add(known);
+        var ahead = await RunAsync(repo, $"rev-list --count refs/heads/{branch} --not {(bases.Count == 0 ? baseBranch : string.Join(' ', bases))}", cancellationToken);
         if (!ahead.Succeeded)
         {
             var exists = await RunAsync(repo, $"show-ref --verify --quiet refs/heads/{branch}", cancellationToken);
@@ -206,7 +211,8 @@ public sealed class GitCli(ProcessRunner runner)
         }
         if (ahead.Output.Trim() != "0")
             return $"Worktree removed; branch {branch} keeps {ahead.Output.Trim()} commit(s)";
-        var deleted = await RunAsync(repo, $"branch -d {branch}", cancellationToken);
+        // Git's own check compares with the branch that happens to be checked out. The one above is the right one.
+        var deleted = await RunAsync(repo, $"branch -D {branch}", cancellationToken);
         if (!deleted.Succeeded) throw new IOException(deleted.Combined);
         return "Worktree and empty branch removed";
     }

@@ -131,20 +131,24 @@ internal sealed class BoardIndex(string homeRepo, Func<IReadOnlyList<RegisteredR
     private static string ReferenceOn(BoardSource board, StoredCard card) =>
         card.Source == board ? card.Job.Id : $"{card.Job.Id}~{card.Source.BoardKey}";
 
-    /// <summary>The archived cards of these boards. An archive that cannot be read is left out, so it never
-    /// hides the live cards.</summary>
-    public static IReadOnlyList<StoredCard> Archived(IEnumerable<BoardSource> boards) =>
+    /// <summary>The archived cards of these boards. What cannot be read is left out and named to
+    /// <paramref name="unreadable"/>, so it hides neither the live cards nor the rest of the archive.</summary>
+    public static IReadOnlyList<StoredCard> Archived(IEnumerable<BoardSource> boards, Action<string, Exception>? unreadable = null) =>
         [.. boards.SelectMany(source =>
         {
             try
             {
                 var store = source.Open();
-                return CardArchive.Read(store.StateDirectory).Select(job => new StoredCard(source, store, job));
+                return CardArchive.Read(store.StateDirectory, unreadable).Select(job => new StoredCard(source, store, job));
             }
-            catch (Exception e) when (IsReadError(e)) { return []; }
+            catch (Exception e) when (IsReadError(e))
+            {
+                unreadable?.Invoke(source.Id, e);
+                return [];
+            }
         })];
 
-    private static bool IsReadError(Exception error) =>
+    internal static bool IsReadError(Exception error) =>
         error is JsonException or IOException or InvalidDataException or UnauthorizedAccessException;
 
     /// <summary>Every card under the ID of the board it is on now, which is not always the board

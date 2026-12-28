@@ -12,7 +12,8 @@ internal sealed class RepositoryTeam : IAsyncDisposable
 {
     private static readonly GitCli Git = new(new ProcessRunner());
     public required SampleRepository Sample { get; init; }
-    public required McpDashboard Dashboard { get; init; }
+    public required McpDashboard Dashboard { get; set; }
+    private TimeSpan Lease { get; init; }
     public required string Address { get; init; }
     public string Origin => Path.Combine(Sample.Root, "shared.git");
     public string OtherAddress => Address + "-other";
@@ -20,8 +21,10 @@ internal sealed class RepositoryTeam : IAsyncDisposable
     public RecordingLogger Log { get; } = new();
     public HttpClient Http { get; } = new() { Timeout = Timeout.InfiniteTimeSpan };
 
-    public static async Task<RepositoryTeam> StartAsync()
+    /// <param name="leaseSeconds">How long a runner that went away keeps its step.</param>
+    public static async Task<RepositoryTeam> StartAsync(int leaseSeconds = 60)
     {
+        var lease = TimeSpan.FromSeconds(leaseSeconds);
         var token = TestContext.Current.CancellationToken;
         // A repository name may start with digits, which has broken text replacement before.
         var address = $"example.test/team/20260101000-{Guid.NewGuid():N}";
@@ -36,7 +39,14 @@ internal sealed class RepositoryTeam : IAsyncDisposable
         // As for a team: the server keeps the board, and every computer has a checkout of its own.
         sample.ForgetCheckout();
         WorkspaceRepos.AttachRunner(sample.Workspace, address);
-        return new() { Sample = sample, Address = address, Dashboard = await McpDashboard.StartAsync(sample.Home, runnerLease: TimeSpan.FromMinutes(1)) };
+        return new() { Sample = sample, Address = address, Lease = lease, Dashboard = await McpDashboard.StartAsync(sample.Home, runnerLease: lease) };
+    }
+
+    /// <summary>Stop the server and start another on the same data. Runners made after this know its address.</summary>
+    public async Task RestartServerAsync()
+    {
+        await Dashboard.DisposeAsync();
+        Dashboard = await McpDashboard.StartAsync(Sample.Home, runnerLease: Lease);
     }
 
     /// <summary>Connect a second repository to the workspace. Only computers created after this have it.</summary>
@@ -60,14 +70,15 @@ internal sealed class RepositoryTeam : IAsyncDisposable
     private static async Task RedirectAsync(string root, string checkout, string address, string origin = "shared.git") =>
         Assert.True((await Git.RunAsync(checkout, $"config url.{new Uri(Path.Combine(root, origin)).AbsoluteUri}.insteadOf https://{address}", TestContext.Current.CancellationToken)).Succeeded);
 
-    public async Task<RemoteRunner> ComputerAsync(string name, RecordingAgent agent, string? owner = null)
+    public async Task<RemoteRunner> ComputerAsync(string name, RecordingAgent agent, string? owner = null, HttpClient? http = null, RecoveryKey? key = null)
     {
         List<string> checkouts = [await CloneAsync("shared.git", Address, name, owner ?? "Test")];
         if (Directory.Exists(OtherOrigin)) checkouts.Add(await CloneAsync("other.git", OtherAddress, name + "-other", owner ?? "Test"));
-        return new(Http, Dashboard.Server.Url, new ProcessRunner(), Log)
+        return new(http ?? Http, Dashboard.Server.Url, new ProcessRunner(), Log)
         {
             Agents = _ => agent, Clis = ["claude"], Home = name, Checkouts = checkouts,
             RegistryPath = Path.Combine(Sample.Root, name + ".json"),
+            ReadRecoveryKey = () => key, FirstRecoveryAfter = TimeSpan.FromMilliseconds(100), RecoveryEvery = TimeSpan.FromMinutes(1),
         };
     }
 

@@ -120,7 +120,7 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
         var format = task.Member.Format == "object"
             ? $"Deliver '{task.Member.Output}' as a single JSON object with unique keys, without Markdown fences. For {step.QuestionOutcome} write the question as text."
             : "If you hit an environment, credential, tool or skill problem that blocked or degraded this run, note it briefly under a `## Harness issues` heading in your report.";
-        var workLocation = WorkLocationNote(definition, job) + RevisionNote(task.Member.AllowedTools, cleanHeads);
+        var workLocation = WorkLocationNote(definition, job, task.Member.AllowedTools) + RevisionNote(task.Member.AllowedTools, cleanHeads);
         var resumeNote = unfinishedWork != null
             ? $"\nUnfinished changes from an earlier interrupted run are on disk ({unfinishedWork.TrimEnd('.')}). Run `git status` and `git diff` first to inspect them: continue from what is usable, fix or clean up what is broken, or return {step.QuestionOutcome} if you need a decision from the owner before touching them."
             : "";
@@ -199,15 +199,21 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
                 "Use these revisions and the assigned source files. Do not traverse .git or parent directories.\n" +
                 string.Join('\n', heads.Select(h => $"- {h.Key.Replace('\\', '/')}: {h.Value}"));
 
-    private string WorkLocationNote(BoardDefinition definition, Card job)
+    private string WorkLocationNote(BoardDefinition definition, Card job, IReadOnlyList<string> tools)
     {
         var location = WorkingFolder(definition, job).Replace('\\', '/');
         if (!CardRepository.UsesRepository(definition, job))
             return $"You work in {location}. This step does not use a Git repository.";
         var note = $"You work in {location} on branch {job.Branch}, which started from {job.Base}.";
-        if (job.OtherRepositories is { Count: > 0 } others)
-            note += $" That is {job.Repo}. This job also works in the repositories below, each in a folder of its own on the same branch name. "
-                + "Change only the ones the request needs, follow the instructions each has (AGENTS.md or similar), and commit in each one you change.\n"
+        // The runner fetches the base branch and starts there. It leaves a local branch of that name as it was.
+        var compare = job.Base.Length == 0 || tools.Count > 0 && !tools.Contains("Bash", StringComparer.OrdinalIgnoreCase) ? ""
+            : $" The job's own changes start at the commit from `git merge-base HEAD $(git for-each-ref --format='%(objectname)' refs/remotes/origin/{job.Base} refs/heads/{job.Base})`. "
+                + $"Compare with that commit instead of the name {job.Base}, because a local branch can be behind or missing.";
+        if (job.OtherRepositories is not { Count: > 0 } others) note += compare;
+        else
+            note += $" That is {job.Repo}.{compare} This job also works in the repositories below, each in a folder of its own on the same branch name. "
+                + "Change only the ones the request needs, follow the instructions each has (AGENTS.md or similar), and commit in each one you change. "
+                + "To compare, use the base branch of the repository you are in.\n"
                 + string.Join('\n', others.Select(other => $"- {other.Repo}: {other.Worktree?.Replace('\\', '/')}, started from {other.Base}"));
         var drafts = Path.Combine(workspace.JobDirectory(job.Id), "workspace");
         if (!Directory.Exists(drafts) || !Directory.EnumerateFileSystemEntries(drafts).Any()) return note;

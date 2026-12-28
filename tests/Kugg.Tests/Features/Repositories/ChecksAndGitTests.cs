@@ -505,6 +505,55 @@ public sealed class ChecksAndGitTests : IDisposable
         }
     }
 
+    public enum Delivered { MainAheadOfTheCheckout, NoLocalMain, LocalMainBehind }
+
+    [Theory]
+    [InlineData(Delivered.MainAheadOfTheCheckout)]
+    [InlineData(Delivered.NoLocalMain)]
+    [InlineData(Delivered.LocalMainBehind)]
+    public async Task ReleaseRemovesADeliveredBranch_WhateverThePersonHasCheckedOut(Delivered delivered)
+    {
+        // Arrange: main has the card's commit. The person works on a branch from before it.
+        var token = TestContext.Current.CancellationToken;
+        var git = await RepoWithFirstCommit();
+        await Git(git, "switch -q -c mine");
+        var tree = Path.Combine(_root, "card-tree");
+        Assert.True((await git.EnsureWorktreeAsync(_root, tree, "work/card", "main", token)).Succeeded);
+        Assert.True((await git.RunAsync(tree, "commit -q --allow-empty -m card", token)).Succeeded);
+        await Git(git, $"update-ref refs/{(delivered == Delivered.MainAheadOfTheCheckout ? "heads" : "remotes/origin")}/main work/card");
+        if (delivered == Delivered.NoLocalMain) await Git(git, "branch -q -D main");
+
+        // Act
+        var message = await git.ReleaseAsync(_root, tree, "work/card", "main", token);
+
+        // Assert
+        Assert.Equal("Worktree and empty branch removed", message);
+        Assert.False(Directory.Exists(tree));
+        Assert.False((await git.RunAsync(_root, "show-ref --verify --quiet refs/heads/work/card", token)).Succeeded);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReleaseKeepsABranch_WithCommitsMainLacks(bool pushed)
+    {
+        // Arrange: a card that was cancelled. Its branch on origin can be removed right after this.
+        var token = TestContext.Current.CancellationToken;
+        var git = await RepoWithFirstCommit();
+        await Git(git, "update-ref refs/remotes/origin/main main");
+        var tree = Path.Combine(_root, "card-tree");
+        Assert.True((await git.EnsureWorktreeAsync(_root, tree, "work/card", "main", token)).Succeeded);
+        Assert.True((await git.RunAsync(tree, "commit -q --allow-empty -m card", token)).Succeeded);
+        if (pushed) await Git(git, "update-ref refs/remotes/origin/work/card work/card");
+
+        // Act
+        var message = await git.ReleaseAsync(_root, tree, "work/card", "main", token);
+
+        // Assert
+        Assert.Equal("Worktree removed; branch work/card keeps 1 commit(s)", message);
+        await Git(git, "show-ref --verify --quiet refs/heads/work/card");
+    }
+
     /// <summary>Make the test folder a repo on <c>main</c> with one commit of what the test has written.</summary>
     private async Task<GitCli> RepoWithFirstCommit()
     {

@@ -209,6 +209,52 @@ public sealed class CardReadTests : IDisposable
         Assert.Equal(0.25m, report.Cost.TotalUsd);
     }
 
+    [Fact]
+    public void GetInsights_KeepsTheOtherArchivedJobs_When_OneArchiveFileIsDamaged()
+    {
+        // Arrange
+        Add(_origin, _origin);
+        var sut = new InsightsTools(_index);
+        CardArchive.Add(_origin.Open(), "001", "Archived.", _ => { });
+        File.WriteAllText(Path.Combine(_origin.Open().StateDirectory, ".deleted-card-0.json"), "");
+
+        // Act
+        var report = sut.GetInsights();
+
+        // Assert
+        Assert.Equal(1, report.Scope.CardCount);
+        Assert.Equal(0.25m, report.Cost.TotalUsd);
+        Assert.Equal(1, report.Scope.UnreadableArchivedCards);
+        Assert.Equal(1, sut.GetInsights(_destination.Id).Scope.UnreadableArchivedCards);
+    }
+
+    [Fact]
+    public async Task Snapshots_KeepTheOtherArchivedJobsAndWarnOnce_When_OneArchiveFileIsDamaged()
+    {
+        // Arrange
+        Add(_origin, _destination);
+        CardArchive.Add(_origin.Open(), "001", "Archived.", _ => { });
+        File.WriteAllText(Path.Combine(_origin.Open().StateDirectory, ".deleted-card-0.json"), "");
+        var log = new RecordingLogger();
+        using var sut = new BoardsApi(new DashboardContext("http://localhost/", _root, _index)) { Logger = log };
+        using var changes = new BoardChanges(null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoardChanges>.Instance);
+        var token = TestContext.Current.CancellationToken;
+        JsonElement Board(byte[] body) => JsonSerializer.Deserialize<JsonElement>(body).GetProperty("repos").EnumerateArray()
+            .Single(board => board.GetProperty("id").GetString() == _destination.Id);
+
+        // Act
+        var full = Board(sut.BoardsJson().Item3);
+        var light = Board((await sut.SnapshotAsync(changes.Revision, changes, token, countArchived: true)).Item3);
+        var archive = Board((await sut.ArchivedAsync(changes, token)).Item3);
+
+        // Assert
+        Assert.Equal(1, full.GetProperty("archived").GetArrayLength());
+        Assert.Equal(1, light.GetProperty("archivedCount").GetInt32());
+        Assert.Equal("001~" + _origin.BoardKey, Assert.Single(archive.GetProperty("archived").EnumerateArray()).GetProperty("job").GetProperty("id").GetString());
+        Assert.False(full.TryGetProperty("configurationError", out _));
+        Assert.Contains(".deleted-card-0.json", Assert.Single(log.Entries).Message);
+    }
+
     // Move the persisted card after its origin has been read, just before the second store opens.
     private sealed class MovingCardStorage(Dictionary<string, string> paths, Action move) : ISharedStorage
     {

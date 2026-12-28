@@ -419,6 +419,38 @@ public sealed partial class RunnerQueueTests
         Assert.Empty(restarted.Server.Queue.Snapshot().QueuedSteps);
     }
 
+    [Fact]
+    public async Task AnAnnouncedPushIsSavedOnlyForTheRunnerWithTheLease()
+    {
+        // Arrange
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        await using var sut = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
+        var card = await NewCardAsync(sut, sample);
+        var taken = await TakeStepAsync(sut);
+        var head = new string('a', 40);
+        RunnerCall Announce(string commit, string? repo = null, string? lease = null) =>
+            new(Assignment: taken.Assignment, LeaseId: lease ?? taken.LeaseId) { Pushing = new(repo, commit) };
+
+        // Act
+        var notACommit = await RunnerAsync(sut, "pulse", Announce("main"));
+        var unknownRepository = await RunnerAsync(sut, "pulse", Announce(head, "example.test/team/other"));
+        var otherLease = await RunnerAsync(sut, "pulse", Announce(head, lease: "old"));
+        var before = sample.Card(card).PushingHead;
+        var accepted = await RunnerAsync(sut, "pulse", Announce(head));
+        var announced = sample.Card(card);
+        var pushed = await RunnerAsync(sut, "pulse", new RunnerCall(Assignment: taken.Assignment, LeaseId: taken.LeaseId, PublishedHead: head));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, notACommit.Status);
+        Assert.Equal(HttpStatusCode.BadRequest, unknownRepository.Status);
+        Assert.Equal(HttpStatusCode.Conflict, otherLease.Status);
+        Assert.Null(before);
+        Assert.Equal(HttpStatusCode.OK, accepted.Status);
+        Assert.Equal((head, null), (announced.PushingHead, announced.PublishedHead));
+        Assert.Equal(HttpStatusCode.OK, pushed.Status);
+        Assert.Equal((null, head), (sample.Card(card).PushingHead, sample.Card(card).PublishedHead));
+    }
+
     private static async Task CheckBusyAsync(HttpClient http, string card)
     {
         using var status = JsonDocument.Parse(await http.GetStringAsync("api/runners", TestContext.Current.CancellationToken));

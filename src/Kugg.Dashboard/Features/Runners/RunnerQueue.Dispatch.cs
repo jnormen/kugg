@@ -234,7 +234,7 @@ internal sealed partial class RunnerQueue
     {
         var usesRepository = waiting.Work.UsesRepository;
         if (!runner.Allows(waiting.Work.Store.WorkspaceId) || !RunnerMatching.MayTake(runner, job, usesRepository)) return false;
-        if (!HasPinnedHarnesses(runner, waiting.Work.Step)) return false;
+        if (!HasPinnedHarnesses(runner, waiting.Work.Step) || !RunnerMatching.CanRead(runner, waiting.Work.Definition)) return false;
         // A scheduled personal assignment stays pinned across lease loss. A card resume targets only its first grant.
         if (waiting.Agent?.Personal is { } personal &&
             (runner.Team || string.IsNullOrWhiteSpace(runner.Home) || Target(runner).Id != personal.Id)) return false;

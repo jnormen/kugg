@@ -444,6 +444,39 @@ function snapshotReady() {
 }
 const DEMO_MODE = /^\/demo\/?$/.test(location.pathname) || new URLSearchParams(location.search).get('demo') === '1'
 
+// Archived jobs only pile up. A snapshot carries how many there are and the version of the archive;
+// the jobs themselves are read when a view shows them, and again when that version changes.
+let archive = null
+const archiveReady = () => !data.archiveVersion || archive?.version === data.archiveVersion
+const showsArchive = () => monitorView === 'insights' ? insightsTab !== 'signals' : monitorView === 'jobs' && showArchived
+const archiveNeeded = () => !archiveReady() && (showsArchive() || open && !locate(open) || reviewing && !locate(reviewing) || BoardControls.waiting())
+function attachArchive() {
+  if (!data.archiveVersion) return
+  for (const repo of data.repos) {
+    // A job archived between the two reads is in both.
+    const live = new Set(repo.jobs.map(({job}) => job.id + ' ' + job.created))
+    repo.archived = (archive?.boards.get(repo.id) || []).filter(({job}) => !live.has(job.id + ' ' + job.created))
+  }
+}
+async function loadArchive() {
+  const version = data.archiveVersion
+  try {
+    const res = await fetch('/api/archived-jobs', { cache: 'no-store' })
+    if (sessionUnavailable(res)) return false
+    if (!res.ok) throw new Error('Archive request failed (' + res.status + ')')
+    const boards = new Map((await res.json()).repos.map(repo => [repo.id, repo.archived]))
+    for (const {job} of [...boards.values()].flat()) plainRepositoryQuestion(job)
+    archive = {version, boards}
+    attachArchive()
+    return true
+  } catch (error) {
+    console.error(error)
+    return false
+  }
+}
+// A refresh under way reads the archive itself, just before it draws.
+const requestArchive = () => { if (loaded && !refreshing) pollLoop() }
+
 let demo
 async function poll(revision) {
   let fetched = false
@@ -454,13 +487,14 @@ async function poll(revision) {
         data = demo.demoBoards()
       }
     } else {
-      const res = await fetch(Number.isSafeInteger(revision) ? '/api/boards?revision=' + revision : '/api/boards', { cache: 'no-store' })
+      const res = await fetch('/api/boards?archived=count' + (Number.isSafeInteger(revision) ? '&revision=' + revision : ''), { cache: 'no-store' })
       if (sessionUnavailable(res)) return
       if (!res.ok) throw new Error('Board request failed (' + res.status + ')')
       const snapshot = await res.json()
       // Scope the snapshot before any cards reach the board, editors, activity, game or notifications.
       if (activeWorkspace) snapshot.repos = snapshot.repos.filter(r => r.teamId === activeWorkspace)
       data = snapshot
+      attachArchive()
       for (const {job} of data.repos.flatMap(repo => [...repo.jobs || [], ...repo.archived || []])) plainRepositoryQuestion(job)
       for (const repo of data.repos) for (const entry of repo.jobs) entry.job.actions = entry.actions
     }
@@ -480,13 +514,20 @@ async function poll(revision) {
         setWorkspaceName(ws.name)
       }
     }
+    // Nothing may wait between this and the drawing below: a view opened meanwhile would miss its jobs.
+    const complete = !archiveNeeded() || await loadArchive()
+    if (sessionEnded) return
     for (const r of data.repos) for (const j of r.jobs) announce(j.job, r)
     render()
-    if (open) refreshDrawer()
-    if (reviewing) renderReview()
+    if (open && (complete || locate(open))) refreshDrawer()
+    if (reviewing && (complete || locate(reviewing))) renderReview()
     refreshAdvice()
     $('new-card').hidden = DEMO_MODE || !repoSources().some(r => r.workspaceId && takesDashboardCards(r))
     tick()
+    if (!complete) {
+      updateConnection('Disconnected. Check the Kugg server.')
+      return false
+    }
     snapshotReady()
     return true
   } catch (err) {
@@ -557,6 +598,7 @@ function span(millis) {
 }
 const compact = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(1)}K` : Number(n).toLocaleString()
 const allJobs = (sources=data.repos) => sources.flatMap((r) => r.jobs.map((j) => ({ ...j, repo: r })))
+const archivedCount = sources => sources.reduce((sum, r) => sum + (r.archivedCount ?? r.archived?.length ?? 0), 0)
 const archivedJobs = sources => sources.flatMap(r => (r.archived || []).map(j => ({ ...j, repo: r })))
 const repositoryId = r => r.repositoryId || r.id
 // The first picker chooses whose boards to show: a workspace's.

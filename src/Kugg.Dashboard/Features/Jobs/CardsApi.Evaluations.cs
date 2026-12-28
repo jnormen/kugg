@@ -100,7 +100,7 @@ internal sealed partial class CardsApi
             if (error != null) return Text(409, "Could not read the board.");
             if (card == null) return Text(404, "Unknown card.");
             var current = card.Job;
-            if (Completion(current) is not { } ended || current.Assignment != null || current.Owner?.IsAlive() == true)
+            if (Completion(current) is not { } ended || CardArchive.IsRunning(current))
                 return Text(409, "Wait until the job has finished.");
             var path = EvaluationPath(card);
             var history = History(path);

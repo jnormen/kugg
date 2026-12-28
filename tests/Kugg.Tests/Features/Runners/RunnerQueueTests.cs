@@ -393,6 +393,94 @@ public sealed partial class RunnerQueueTests
     }
 
     [Fact]
+    public async Task AMergeActionReportsThatItsTargetMovedAndGoesBackForNewWork()
+    {
+        // Arrange: a board that routes the optional outcome, a runner from before it and a current one.
+        using var sample = await SampleRepository.CreateAsync(("open", "deliver"), ("deliver", "done"));
+        var steps = Path.Combine(Workspaces.BoardFolder(sample.Workspace, SampleRepository.Key), "steps");
+        File.WriteAllText(Path.Combine(steps, "open.yaml"),
+            "id: open\nname: Open\nagents:\n  - id: code\n    action: github-open-change\n    output: Change\nroutes:\n  - outcome: completed\n    to: deliver\n");
+        File.WriteAllText(Path.Combine(steps, "deliver.yaml"),
+            "id: deliver\nname: Deliver\nexclusiveTarget: true\ninputs: [\"result:Change\"]\nagents:\n  - id: code\n    action: github-merge-change\n    output: Merged\nroutes:\n" +
+            "  - outcome: completed\n    to: done\n  - outcome: STALE\n    when: The target moved.\n    to: open\n");
+        await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
+        var card = await NewCardAsync(dashboard, sample);
+        await UntilAsync(sample, card, c => c.Assignment != null);
+        async Task<HttpStatusCode> FinishAsync(string step, string outcome)
+        {
+            var taken = (await RunnerAsync(dashboard, "take", new { protocolVersion = RunnerLimits.ProtocolVersion, clis = Claude, waitSeconds = 20, owners = Me, acceptOptionalOutcomes = true })).Body;
+            Assert.Equal(step, taken.GetProperty("step").GetString());
+            return (await RunnerAsync(dashboard, "report", new
+            {
+                assignment = taken.GetProperty("assignment").GetString(), leaseId = taken.GetProperty("leaseId").GetString(),
+                results = new[] { new { member = "code", outcome, report = "{\"number\":1}" } },
+            })).Status;
+        }
+
+        // Act
+        var old = await TakeAsync(dashboard, Claude, waitSeconds: 0);
+        var reason = Assert.Single(dashboard.Server.Queue.Snapshot().QueuedSteps).WaitingFor;
+        HttpStatusCode[] reports = [await FinishAsync("open", "completed"), await FinishAsync("deliver", "STALE"),
+            await FinishAsync("open", "completed"), await FinishAsync("deliver", "completed")];
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, old.Status);
+        Assert.Contains("Update Kugg on", reason);
+        Assert.All(reports, status => Assert.Equal(HttpStatusCode.OK, status));
+        Assert.Equal("done", (await UntilAsync(sample, card, c => c.Ended != null)).Stage);
+    }
+
+    [Fact]
+    public async Task ACancelledJobLetsGoOfItsRunnerAndTakesNoLateReport()
+    {
+        // Arrange: the server stopped while a runner had the step, and nothing runs the card.
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        string card;
+        JsonElement taken;
+        await using (var first = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(10)))
+        {
+            card = await NewCardAsync(first, sample);
+            taken = (await TakeAsync(first, Claude)).Body;
+        }
+        sample.Store.Board.UpdateJob(card, job => job.Owner = null);
+        Assert.NotNull(sample.Card(card).Assignment?.LeaseId);
+
+        // Act
+        await CardRunner.CancelAsync(sample.Store, sample.Card(card), new(SampleRepository.Key, SampleRepository.Key, null), TestContext.Current.CancellationToken);
+        await using var restarted = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(10));
+        var pulse = await RunnerAsync(restarted, "pulse", Lease(taken));
+        var report = await RunnerAsync(restarted, "report", Report(taken));
+
+        // Assert
+        Assert.False(pulse.Status == HttpStatusCode.OK && !pulse.Text.Contains("true", StringComparison.Ordinal), pulse.Text);
+        Assert.NotEqual(HttpStatusCode.OK, report.Status);
+        var sut = sample.Card(card);
+        Assert.Equal("cancelled", sut.Decision);
+        Assert.Null(sut.Assignment);
+        CardArchive.Add(sample.Store, card, "Archived by the owner", _ => { });
+        Assert.Empty(sample.Store.Board.Read().Jobs);
+    }
+
+    [Fact]
+    public async Task AJobCancelledByAnEarlierVersionLosesItsRunnerAtStartup()
+    {
+        // Arrange
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var grant = new StepLease("grant", "work", 1, 1, "lease");
+        sample.Store.Board.Update(board => board.Jobs.AddRange([
+            new() { Id = "001-pears", Title = "Pears", Base = "", Branch = "", Stage = "rejected", Decision = "cancelled", Ended = DateTimeOffset.UtcNow, Assignment = grant },
+            new() { Id = "002-plums", Title = "Plums", Base = "", Branch = "", Stage = "failed", Assignment = grant }]));
+
+        // Act
+        await using var sut = await McpDashboard.StartAsync(sample.Repo);
+        var ended = await UntilAsync(sample, "001-pears", card => card.Assignment == null);
+
+        // Assert
+        Assert.Equal("cancelled", ended.Decision);
+        Assert.Equal(grant, sample.Card("002-plums").Assignment);
+    }
+
+    [Fact]
     public async Task BusyRunnerStaysOnlineWhilePulsing()
     {
         var clock = new LeaseClock();

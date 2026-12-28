@@ -204,6 +204,65 @@ public sealed class RunnerBranchTests
         Assert.StartsWith(current!, await RunAsync(sample.Repo, $"ls-remote origin refs/heads/{card.Branch}"));
     }
 
+    // Somebody cleaned the history of main and pushed it with force.
+    private static async Task<string> RewriteBaseAsync(SampleRepository sample)
+    {
+        var origin = Path.Combine(sample.Root, "origin.git");
+        var rewritten = await RunAsync(sample.Repo, $"--git-dir=\"{origin}\" commit-tree refs/heads/main^{{tree}} -m rewritten");
+        await RunAsync(origin, $"update-ref refs/heads/main {rewritten}");
+        return rewritten;
+    }
+
+    [Fact]
+    public async Task Prepare_StartsFromTheBaseOnOrigin_When_ItsHistoryWasRewritten()
+    {
+        // Arrange: this computer has fetched the old history for an earlier job.
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var earlier = await PublishedSampleAsync(sample);
+        var sut = new RunnerBranch(Git);
+        await sut.PrepareAsync(sample.Repo, earlier, token);
+        var rewritten = await RewriteBaseAsync(sample);
+        var card = new Card { Id = "124", Title = "Next", Branch = "workspace/sample/124", Base = "main", Worktree = Path.Combine(sample.Root, "next") };
+
+        // Act
+        var start = await sut.PrepareAsync(sample.Repo, card, token);
+
+        // Assert
+        Assert.Equal(rewritten, start);
+        Assert.Equal(rewritten, await RunAsync(card.Worktree!, "rev-parse HEAD"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AJobWithASharedBranch_KeepsItsProtection_When_TheBaseWasRewritten(bool branchToo)
+    {
+        // Arrange
+        using var sample = await SampleRepository.CreateAsync(("work", "done"));
+        var token = TestContext.Current.CancellationToken;
+        var card = await PublishedSampleAsync(sample);
+        var sut = new RunnerBranch(Git);
+        var start = Assert.IsType<string>(await sut.PrepareAsync(sample.Repo, card, token));
+        await RunAsync(card.Worktree!, "commit --allow-empty -m one");
+        card.PublishedHead = await sut.PushAsync(sample.Repo, card, start, token);
+        await RunAsync(sample.Repo, "fetch -q origin");
+        var rewritten = await RewriteBaseAsync(sample);
+        if (branchToo) await RunAsync(Path.Combine(sample.Root, "origin.git"), $"update-ref refs/heads/{card.Branch} {rewritten}");
+
+        // Act and assert: only the base may have a new history. A job branch that someone rewrote is still refused.
+        if (branchToo)
+        {
+            await Assert.ThrowsAnyAsync<Exception>(() => sut.PrepareAsync(sample.Repo, card, token));
+            Assert.StartsWith(rewritten, await RunAsync(sample.Repo, $"ls-remote origin refs/heads/{card.Branch}"));
+            return;
+        }
+        Assert.Equal(card.PublishedHead, await sut.PrepareAsync(sample.Repo, card, token));
+        await RunAsync(card.Worktree!, "commit --allow-empty -m two");
+        var second = await sut.PushAsync(sample.Repo, card, card.PublishedHead!, token);
+        Assert.StartsWith(second!, await RunAsync(sample.Repo, $"ls-remote origin refs/heads/{card.Branch}"));
+    }
+
     [Fact]
     public async Task Push_StopsAForcedFileThatTheSharedIgnoreFileNames()
     {

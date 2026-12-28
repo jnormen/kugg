@@ -36,8 +36,11 @@ internal sealed partial class InsightsTools(BoardIndex index)
             : null;
         var cards = BoardIndex.ReadAllCards(boards, selected);
         var sources = selected == null ? boards : [selected];
-        // A job that was archived has still cost what it cost.
-        var archived = BoardIndex.Archived(boards).ToLookup(card => card.BoardId);
+        // A job that was archived has still cost what it cost. One that cannot be read is counted, not hidden:
+        // it may have been on any board of its workspace.
+        var unreadable = 0;
+        var archived = BoardIndex.Archived(selected == null ? boards : boards.Where(b => b.Workspace.Id == selected.Workspace.Id),
+            (_, _) => unreadable++).ToLookup(card => card.BoardId);
         var now = DateTimeOffset.UtcNow;
         var cutoff = days is { } d ? now - TimeSpan.FromDays(d) : (DateTimeOffset?)null;
 
@@ -62,7 +65,7 @@ internal sealed partial class InsightsTools(BoardIndex index)
             .OrderByDescending(card => card.CostUsd ?? 0m).ThenByDescending(card => card.ElapsedMs).Take(10).ToList();
         return new InsightsReport(
             new InsightsScope(boardId, days, rows.Count, rows.Count - closed.Count, closed.Count, delivered,
-                closed.Count > 0 ? Math.Round(100.0 * delivered / closed.Count, 1) : null),
+                closed.Count > 0 ? Math.Round(100.0 * delivered / closed.Count, 1) : null, unreadable > 0 ? unreadable : null),
             cost, Tokens(runs), Flow(rows, closed, finished),
             ByStep(runs, returnsByStep, stopsByStep, now), ByModel(agents, cost.TotalUsd), ByAgent(runs), topCards, PullRequests(rows.Select(row => row.Job)), MeasurementCoverage.For(agents));
     }
@@ -359,7 +362,7 @@ internal sealed record MeasurementCoverage(int Attempts, int Tokens, int Priced,
 }
 
 internal sealed record InsightsScope(string? Board, int? Days, int CardCount, int OpenCards, int ClosedCards,
-    int DeliveredCards, double? DeliveredRatePercent);
+    int DeliveredCards, double? DeliveredRatePercent, int? UnreadableArchivedCards = null);
 
 internal sealed record CostSummary(decimal? TotalUsd, decimal? TotalCredits, decimal? CostPerFinishedCardUsd,
     int PricedAgentRuns, int UnpricedAgentRuns, decimal? TotalPremiumRequests);

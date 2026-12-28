@@ -61,6 +61,82 @@ public sealed class OverviewTests(BrowserFixture browser)
         Assert.DoesNotContain("NaN", sut);
     }
 
+    // Jobs are created evenly. Rate two doubles the pace of the current period only.
+    [Theory]
+    [InlineData("7", 1)]
+    [InlineData("7", 3)]
+    [InlineData("14", 3)]
+    [InlineData("30", 3)]
+    public async Task Overview_CountsDeliveriesWhenTheyFinish_When_JobsTakeDaysToClose(string period, int leadDays)
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-insights");
+        await Expect(page.Locator(".metric").First).ToBeVisibleAsync();
+
+        // Act
+        var sut = await page.EvaluateAsync<string[][]>("""
+            ([period, leadDays]) => {
+              const day=86400000, at=now(), length=Number(period)*day, [e]=allJobs()
+              for(const r of data.repos) r.archived=[]
+              insightsPeriod=period
+              insightsTab='overview'
+              const job=(id,ended)=>({...e,pullRequests:[],job:{...e.job,id:String(id),type:'bug',stage:'done',decision:null,events:[],steps:[],
+                created:new Date(ended-leadDays*day).toISOString(),ended:ended<=at?new Date(ended).toISOString():null}})
+              const show=rate=>{
+                const jobs=[]
+                for(let i=0;i<4*120;i++) {
+                  const ended=at+leadDays*day-(i+.5)*day/4
+                  jobs.push(job(i,ended))
+                  if(rate===2 && ended<=at && ended>=at-length) jobs.push(job('x'+i,ended))
+                }
+                renderMonitor(jobs)
+                return ['Deliveries per week','Lead time','Bugs fixed'].map(label=>
+                  [...document.querySelectorAll('#monitor-body .metric')].find(m=>m.firstElementChild.textContent===label).innerText.replace(/\s+/g,' '))
+              }
+              return [show(1),show(2)]
+            }
+            """, new object[] { period, leadDays });
+
+        // Assert
+        var (steady, doubled) = (sut[0], sut[1]);
+        var count = 4 * int.Parse(period, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Contains("28.0 ± 0%", steady[0]);
+        Assert.Contains($"{count} delivered", steady[0]);
+        Assert.Contains("± 0%", steady[1]);
+        Assert.Contains($"{count} ± 0%", steady[2]);
+        Assert.Contains("56.0 ↑ 100%", doubled[0]);
+        Assert.Contains($"{2 * count} ↑ 100%", doubled[2]);
+    }
+
+    [Fact]
+    public async Task Overview_ShowsADelivery_When_TheJobWasCreatedBeforeThePeriod()
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync("/demo#view-insights");
+        await Expect(page.Locator(".metric").First).ToBeVisibleAsync();
+
+        // Act
+        var sut = await page.EvaluateAsync<string[]>("""
+            () => {
+              const day=86400000, at=now(), [e]=allJobs()
+              for(const r of data.repos) r.archived=[]
+              insightsPeriod='7'
+              const job={...e,pullRequests:[],job:{...e.job,stage:'done',decision:null,events:[],steps:[],
+                created:new Date(at-9*day).toISOString(),ended:new Date(at-day).toISOString()}}
+              return ['overview','cards'].map(tab=>{insightsTab=tab;renderMonitor([job]);return document.getElementById('monitor-body').innerText})
+            }
+            """);
+
+        // Assert
+        Assert.Contains("1 delivered", sut[0]);
+        Assert.DoesNotContain("NaN", sut[0]);
+        Assert.Contains("No jobs match", sut[1]);
+    }
+
     [Fact]
     public async Task Agents_NamesTheStepsEachAgentRanIn()
     {

@@ -99,6 +99,8 @@ internal static class McpCardWatcher
     {
         var reply = (job.Progress.Destination != null, job.Progress.Rework != null) switch
         {
+            _ when job.ReconsidersRejection => "call answer_card with this visit: any answer has the job looked at again. "
+                + "Only when the person accepts the rejection, call stop_card with cancel=true instead",
             (true, true) => "call answer_card with this visit, and rework=true when the reply asks for changes instead of answering",
             (false, true) => "call answer_card with this visit and rework=true: this question only takes the changes the person asks for",
             _ => "call answer_card with this visit",

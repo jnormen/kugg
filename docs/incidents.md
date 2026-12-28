@@ -4,6 +4,78 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A team could change harnesses for every workspace
+
+The shared list was guarded only by the same-origin check, so any operator could edit it. A server-wide change must check for an administrator.
+
+## Insights always showed falling deliveries
+
+Outcomes were selected by when a job was created, so recent jobs still open pulled the figures down. Select an outcome by when it happened.
+
+## One damaged archive file hid every archived job
+
+A read error was caught for the whole archive. Isolate read errors to the file, log it and count it where totals are shown.
+
+## Every refresh carried the whole archive
+
+The snapshot included each archived job and grew without end. Send live jobs in the snapshot and load history when a view needs it.
+
+## A push the server never heard of blocked the job
+
+Origin moved before the only report, which was sent once and dropped on Stop. Every resume then refused the job's own commit. Record the intended commit before an external change and accept only that commit afterwards.
+
+## Renaming a computer stranded its work
+
+The runner's identity was the current hostname, so unpushed work waited for a computer that no longer existed. Save an identity at first use and tell copies of the folder apart.
+
+## A rewritten main stopped every job on that checkout
+
+The base branch was fetched with the job branch's strict rule. Origin decides what the base is. Only the job branch needs protected history.
+
+## Cleanup depended on the person's checkout
+
+`git branch -d` compares with the branch that is checked out, and a missing or old local main counted as the truth. Compare with the job's base, here and on origin, and never with the job's own remote branch.
+
+## Checks blamed a job for other people's commits
+
+The runner starts from the fetched branch, but skills compared with a local branch that nothing updates. Compare with the later merge base of the two and test with a clone that is behind.
+
+## An edited reviewer failed after the whole review was paid for
+
+The plan covered the owner's documents while grading used the packaged ones. Grade with the runner's scripts and the job's documents. Refuse other scripts before any agent starts.
+
+## A closing plan update erased a finished answer
+
+Every Codex item counted as new work. Only new work or a failed turn makes an answer outdated. Unknown items count as work.
+
+## A moved target left GitHub Factory stuck at Merge
+
+The merge action had only a success outcome, so every resume failed the same way. An expected refusal that new work can solve must be an outcome the board can route.
+
+## A slow GitHub reply looked like an owner stop
+
+The time limit and the stop shared one cancellation, so nothing was reported. Turn your own time limit into a failure where it is set.
+
+## The check after merge could not pass after a partial delivery
+
+It compared the number of receipts with the number of repositories. Test every later step with one repository delivered earlier.
+
+## A cancelled job could not be archived or stopped
+
+Cancel ended the card but kept its runner assignment. Every way to end a card must release its runner.
+
+## An answer closed the job it was meant to reopen
+
+Only the dashboard turned an answer to a suggested rejection into rework. The CLI and MCP followed the route to rejected. Put the meaning of an answer in the shared card code and test shipped questions through a plain answer.
+
+## A deleted board returned at startup
+
+A missing UX Factory was read as an older installation, and the removal test covered only Orchestrator. An upgrade must tell never installed from removed. Test removal of every board an upgrade can add.
+
+## Archiving an import allowed a duplicate
+
+The duplicate check read only live jobs. Check every place a job can be kept and stop when a record cannot be read.
+
 ## Concurrent branch tests waited for an automatic third correction
 
 Multiple branches moved the target. Review sent the same card back to Build more than twice and the test runner kept polling after the card paused. Check the first two returns, assert the exact checkpoint on later returns and answer it through the normal owner API. Keep conflict handling and final Git checks independent.

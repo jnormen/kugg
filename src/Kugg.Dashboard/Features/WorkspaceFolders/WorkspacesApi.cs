@@ -10,6 +10,7 @@ using Kugg.Features.Repositories;
 using Kugg.Features.WorkspaceFolders;
 using Kugg.Infrastructure.Git;
 using Kugg.Infrastructure.Processes;
+using Kugg.Infrastructure.Storage;
 
 using static Kugg.Dashboard.Infrastructure.Hosting.DashboardHttp;
 
@@ -209,7 +210,7 @@ internal sealed class WorkspacesApi(DashboardContext context, RunnerQueue? queue
         try
         {
             foreach (var source in context.Index.All().Where(b => b.Workspace.Id == id))
-                if (source.Open().Board.Read().Jobs.Any(card => card.Assignment != null || card.IsWorking && card.Owner?.IsAlive() == true))
+                if (source.Open().Board.Read().Jobs.Any(card => CardArchive.HasRunner(card) || card.IsWorking && card.Owner?.IsAlive() == true))
                     return Text(409, "Stop the running cards before deleting this workspace.");
             new AgentStore(workspace).PauseForDisconnect();
             Workspaces.Delete(workspace);

@@ -30,7 +30,10 @@ internal static class CardArchive
         });
     }
 
-    public static bool IsRunning(Card card) => card.Assignment != null || card.Owner?.IsAlive() == true;
+    public static bool IsRunning(Card card) => HasRunner(card) || card.Owner?.IsAlive() == true;
+
+    /// <summary>An ended card takes no report, so a runner still named on it has nothing left to deliver.</summary>
+    public static bool HasRunner(Card card) => card is { Ended: null, Assignment: not null };
 
     private static void Close(Card card, DateTimeOffset ended)
     {
@@ -41,11 +44,52 @@ internal static class CardArchive
         card.Ended = ended;
     }
 
-    public static IReadOnlyList<Card> Read(string stateDirectory)
+    /// <summary>The archived cards. A file that cannot be read is left as it is and named to
+    /// <paramref name="unreadable"/>, so one damaged file never hides the other cards.</summary>
+    public static IReadOnlyList<Card> Read(string stateDirectory, Action<string, Exception>? unreadable = null)
     {
         if (!Directory.Exists(stateDirectory)) return [];
-        return [.. Directory.EnumerateFiles(stateDirectory, Pattern).Order(StringComparer.Ordinal).Select(ReadCard)];
+        var cards = new List<Card>();
+        foreach (var file in Directory.EnumerateFiles(stateDirectory, Pattern).Order(StringComparer.Ordinal))
+        {
+            try { cards.Add(ReadCard(file)); }
+            catch (Exception e) when (BoardIndex.IsReadError(e))
+            {
+                // A board that is being removed takes its archive along.
+                if (File.Exists(file)) unreadable?.Invoke(file, e);
+            }
+        }
+        return cards;
     }
+
+    /// <summary>The newest archived card that <paramref name="matches"/>, or null when there is none. A caller may
+    /// act on a miss, so an archived card that cannot be read is an error unless the match is found elsewhere.</summary>
+    public static Card? Find(string stateDirectory, Func<Card, bool> matches)
+    {
+        if (!Directory.Exists(stateDirectory)) return null;
+        Card? found = null;
+        string? unreadable = null;
+        foreach (var file in Directory.EnumerateFiles(stateDirectory, Pattern).Order(StringComparer.Ordinal))
+        {
+            try
+            {
+                var card = ReadCard(file);
+                if (matches(card) && (found == null || card.Created > found.Created)) found = card;
+            }
+            catch (Exception e) when (e is JsonException or IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                unreadable ??= file;
+            }
+        }
+        if (found == null && unreadable != null)
+            throw new InvalidDataException($"The archived job in {unreadable} cannot be read. Repair the file or move it out of the folder, then retry with the same IDs.");
+        return found;
+    }
+
+    /// <summary>A text that changes when a card is archived or an archive file changes, without reading the cards.</summary>
+    public static string Version(string stateDirectory) => !Directory.Exists(stateDirectory) ? "" :
+        string.Join('\n', new DirectoryInfo(stateDirectory).EnumerateFiles(Pattern).OrderBy(file => file.Name, StringComparer.Ordinal)
+            .Select(file => $"{file.Name}|{file.LastWriteTimeUtc.Ticks}|{file.Length}"));
 
     private static Card ReadCard(string file)
     {

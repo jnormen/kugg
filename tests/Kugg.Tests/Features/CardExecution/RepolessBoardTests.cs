@@ -718,6 +718,43 @@ public sealed class RepolessBoardTests : IDisposable
         Assert.Equal(4, calls);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASuggestedRejection_IsLookedAtAgainOnAnAnswerAndClosesOnCancel(bool cancel)
+    {
+        // Arrange
+        var token = TestContext.Current.CancellationToken;
+        var workspace = Workspaces.Create("Fruit requests");
+        var dir = WriteCustomBoard(workspace, "stall", StepDefinition.RepositoryNone, ("sort", "done"));
+        var step = Path.Combine(dir, "steps", "sort.yaml");
+        File.WriteAllText(step, File.ReadAllText(step).Replace("outcome: completed", "outcome: SORTED\n    when: It belongs here.")
+            + "  - outcome: REJECT\n    when: It does not belong here.\n    to: rejected\n    approval:\n      mode: always\n      question: Answer to have it looked at again, or archive it.\n      onRework: sort\n");
+        var id = await Cards.CreateAsync(new(workspace.Folder, "stall", "Sort pears") { Tool = "codex", Source = ColumnTrigger.Dashboard }, token);
+        var store = CardStore.Runtime(workspace.Folder, "stall");
+        var calls = 0;
+        var prompt = "";
+        var agent = new WorkspaceAgent((options, _) =>
+        {
+            prompt = File.ReadAllText(options.PromptFile);
+            return Task.FromResult(++calls == 1 ? ("Out of scope", "REJECT") : ("Sorted", "SORTED"));
+        });
+        var request = new CardRequest(workspace.Folder, "stall", id) { Agents = agent };
+        Assert.Equal(2, await Cards.ExecuteAsync(request, TextWriter.Null, _ => { }, token));
+        var waiting = store.Board.Find(id)!;
+        Assert.Equal(Stage.Rejected, waiting.Progress.Destination);
+        var sut = request with { Guard = new(waiting.Progress.Visit, null) };
+
+        // Act: a terminal and an MCP client answer without choosing rework.
+        await Cards.ExecuteAsync(cancel ? sut with { Cancel = true } : sut with { Answer = "Pears belong here." }, TextWriter.Null, _ => { }, token);
+
+        // Assert
+        var card = store.Board.Find(id)!;
+        Assert.Equal(cancel ? (Stage.Rejected, 1) : ("done", 2), (card.Stage, calls));
+        Assert.NotNull(card.Ended);
+        if (!cancel) Assert.Contains($"response-{waiting.Progress.Visit}.md", prompt);
+    }
+
     [Fact]
     public async Task NamedResults_TransferOneTypedValueFromCombinedWorkAndRetryInvalidJson()
     {

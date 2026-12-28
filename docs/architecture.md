@@ -165,7 +165,8 @@ flowchart LR
 | Worker | Git remote | Git fetch/push | Exact accepted source, prepared candidate and card branch publication |
 | Selected Azure Repos tools | Azure Repos | Azure CLI / Git REST API | Create/update/check/complete a PR under the repository policies |
 
-The local dashboard connects to SignalR and then reads a complete snapshot from `GET /api/boards`.
+The local dashboard connects to SignalR and then reads a snapshot of every live job from `GET /api/boards?archived=count`.
+Archived jobs are only counted there. The page reads them from `GET /api/archived-jobs` when Insights, the **Archived** list or an open job needs them, and again when `archiveVersion` changes. Without `archived=count` the snapshot includes them, as the CLI expects. An archive file that cannot be read is left out of lists and totals and named once in the server log. `get_insights` counts such files as `unreadableArchivedCards`.
 While SignalR reconnects, the header announces the interruption and retains the time of the last successful refresh. After a reconnect it repeats that read. A change during a read schedules one more read. A single
 file watcher per store observes writes from the server and other local processes. Bursts produce
 one revision notification for the connected dashboards. Requests for the same revision and
@@ -548,7 +549,7 @@ and drain running work before changing repository links or reusing an ID.
 | --- | --- |
 | `Kugg.Reader` | Read the listed workspaces, including files, live updates and read-only MCP tools. |
 | `Kugg.Operator` | Read and change content in the listed workspaces, including boards, skills, connections, agents and cards. Operators can submit code for execution. Local expert consultations are disabled on protected hosts. |
-| `Kugg.Admin` | Manage all workspaces, server checkout links and global skills. This role alone cannot poll the worker queue. |
+| `Kugg.Admin` | Manage all workspaces, server checkout links, harnesses and global skills. This role alone cannot poll the worker queue. |
 | `Kugg.Runner` | Run personal work for exactly one workspace. Issue `kugg_owner` for each permitted Git name. |
 | `Kugg.TeamRunner` | Run team work for exactly one workspace, including repository-free work. |
 
@@ -586,6 +587,8 @@ per-job isolation and testing against deployed identity providers remain pilot w
 ### Runner selection and recovery
 
 When a worker has its own card store, the transferred board version, settings and memory live in a private assignment directory. The local checkout supplies Git operations. A board with a matching name on that machine keeps its own files. If the base branch was omitted, the runner confirms its checkout branch with a pulse before work starts. The queue uses that saved branch for exclusive scheduling and pending branch cleanup across restarts.
+
+Before a direct push the worker sends the commit in a pulse and the server stores it as `pushingHead`, for each repository. The pulse after the push moves it to `publishedHead` and clears a saved draft, which the push contains. Until then `origin` may hold either commit, and both are the card's own.
 
 External-runner dashboards read a reduced presence view from `GET /api/runners`. Scoped users see workers for their workspaces.
 Labels show a machine name and a short digest. Local paths, owner lists and repository addresses

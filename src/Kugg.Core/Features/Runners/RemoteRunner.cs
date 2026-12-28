@@ -232,7 +232,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         using var wake = RegistryWatcher.Start(RegistryPath, waitSeconds, token);
         var owners = Team ? null : await OwnersAsync(repositories.Values, token);
         var call = cleanup with { ProtocolVersion = RunnerLimits.ProtocolVersion,
-            CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, AcceptClone = Clones != null, AcceptOtherRepositories = true, ChecksIgnoreFiles = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps ?? 0,
+            CanPublish = true, AcceptDiscard = true, AcceptCleanStart = true, AcceptClone = Clones != null, AcceptOtherRepositories = true, ChecksIgnoreFiles = true, AcceptOptionalOutcomes = true, Clis = clis, WaitSeconds = waitSeconds, Capacity = MaxConcurrentSteps ?? 0,
             Measurements = clis.Distinct().Select(id => (id, support: Measurements(id)))
                 .Where(m => m.support != null).ToDictionary(m => m.id, m => m.support!),
             Harnesses = reports,
@@ -312,6 +312,8 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         try
         {
             string? oldWork = null;
+            // A merge on the host is only visible here after a fetch.
+            if (cleanup.PendingAssignment == null) await branch.RefreshBaseAsync(checkout, cleanup.Base, token);
             if (cleanup.PendingAssignment is { } assignment)
             {
                 await branch.RemoveAbandonedAsync(checkout, assignment, cleanup.Base, token);
@@ -474,6 +476,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         public bool MayHaveStaged { get; set; }
         public FinishedStep? Completed { get; set; }
         public string? SourceHead { get; set; }
+        public bool DraftIsPushed { get; set; }
 
         internal List<RunnerFile> ChangedFiles()
         {
@@ -578,11 +581,17 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
                 State: store.Board.Find(job.Id), Files: placed.ChangedFiles(), PublishedHead: null, RequiresPublication: false);
         }
         var allowUnfinishedWork = step.Agents.Any(member => !StepDelivery.IsReadOnly(member));
+        var published = job.PublishedHead;
         var start = await branch.PrepareAsync(store.Root, job, token, allowUnfinishedWork, job.DiscardUnfinishedWork, assignment.Recovery?.BaseHead, step.Publication);
         placed.SourceHead = start;
+        if (job.PublishedHead != published)
+        {
+            placed.DraftIsPushed = true;
+            job = await RecordPushAsync(placed, job, job.PublishedHead!, token);
+        }
         if (start == null && job.OtherRepositories is { Count: > 0 })
             throw new InvalidOperationException("A job in several repositories needs an origin in each. Connect one, or start a job for this repository only.");
-        var others = await PrepareOthersAsync(assignment, job, authorize, allowUnfinishedWork, token);
+        var others = await PrepareOthersAsync(placed, job, authorize, allowUnfinishedWork, token);
         if (job.DiscardUnfinishedWork)
             job = await ConfirmDiscardAsync(placed, token);
         // With several repositories every push goes this way, also on a board where no step asks for it.
@@ -634,12 +643,28 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
     // The server hears of the push at once: whoever continues the job after a stop starts from it.
     private async Task<Card> PushAsync(PlacedStep placed, RunnerBranch branch, Card job, string start, CancellationToken token)
     {
-        var head = await branch.PushAsync(placed.Store.Root, job, start, token);
-        if (head == null || head == job.PublishedHead) return job;
-        using var response = await PostAsync("pulse", new RunnerCall(Assignment: placed.Assignment.Assignment,
-            LeaseId: placed.Assignment.LeaseId, PublishedHead: head, Home: Home), token);
+        var head = await branch.PushAsync(placed.Store.Root, job, start, token, next => AnnouncePushAsync(placed.Assignment, new(null, next), token));
+        return head == null || head == job.PublishedHead ? job : await RecordPushAsync(placed, job, head, token);
+    }
+
+    // Origin changes before the server can hear of it. The server keeps the commit first, so that whoever
+    // continues after a crash or a stop knows the branch's new tip as the job's own.
+    private Task AnnouncePushAsync(StepAssignment assignment, PushIntent push, CancellationToken token) =>
+        SendPushAsync(assignment, new RunnerCall(Assignment: assignment.Assignment, LeaseId: assignment.LeaseId) { Pushing = push },
+            "The runner lost authorization for this Git operation.", token);
+
+    // A server that is away for a moment must not cost the step: these pulses are sent again until the lease ends.
+    private async Task SendPushAsync(StepAssignment assignment, RunnerCall call, string stopped, CancellationToken token)
+    {
+        using var response = await HandInAsync(assignment, call, token, "pulse");
         if (response.StatusCode == HttpStatusCode.Conflict || await StopRequestedAsync(response, token))
-            throw new OperationCanceledException("The card stopped after its branch was pushed.");
+            throw new OperationCanceledException(stopped);
+    }
+
+    private async Task<Card> RecordPushAsync(PlacedStep placed, Card job, string head, CancellationToken token)
+    {
+        await SendPushAsync(placed.Assignment, new RunnerCall(Assignment: placed.Assignment.Assignment,
+            LeaseId: placed.Assignment.LeaseId, PublishedHead: head), "The card stopped after its branch was pushed.", token);
         // Members that already hold the card read its published commit from it.
         job.PublishedHead = head;
         job.LocalWork = null;

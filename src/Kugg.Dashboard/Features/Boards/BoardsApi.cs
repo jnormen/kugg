@@ -1,4 +1,8 @@
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Kugg.Dashboard.Features.Guide;
 using Kugg.Dashboard.Features.Insights;
@@ -15,20 +19,29 @@ using static Kugg.Dashboard.Infrastructure.Hosting.DashboardHttp;
 
 namespace Kugg.Dashboard.Features.Boards;
 
-/// <summary>The boards the page shows: <c>/api/boards</c>.</summary>
+/// <summary>The boards the page shows: <c>/api/boards</c>, and the jobs in their archives: <c>/api/archived-jobs</c>.</summary>
 internal sealed class BoardsApi(DashboardContext context, bool runners = false, TimeProvider? clock = null) : IDisposable
 {
     private readonly SnapshotCache _snapshots = new();
+    private readonly ConcurrentDictionary<string, ArchiveCount> _archives = new();
+    private readonly ConcurrentDictionary<(string, string), bool> _unreadable = new();
+
+    internal ILogger? Logger { get; init; }
+
+    /// <summary>How many cards of one store's archive are on each board, as of <paramref name="Version"/> of its files.</summary>
+    private sealed record ArchiveCount(string Version, IReadOnlyDictionary<string, int> Boards);
+    private sealed record ArchiveSummary(string Version, IReadOnlyDictionary<string, int> Boards);
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
     // A reconnect or a delayed broadcast can share the latest response for this
     // scope. Bound clock skew even if no watcher notification has arrived yet.
-    public async ValueTask<(int, string, byte[])> SnapshotAsync(long? revision, BoardChanges changes, CancellationToken token)
+    // An archive only grows. A page that asks for its count reads the jobs from ArchivedAsync when it shows them.
+    public async ValueTask<(int, string, byte[])> SnapshotAsync(long? revision, BoardChanges changes, CancellationToken token, bool countArchived = false)
     {
         while (true)
         {
             var version = changes.CacheVersion;
-            var slot = _snapshots.For(version, context.Index.VisibleWorkspaces);
+            var slot = _snapshots.For(version, context.Index.VisibleWorkspaces, countArchived ? "count" : "");
             await slot.Gate.WaitAsync(token);
             try
             {
@@ -39,13 +52,75 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
                 var sources = context.Boards().ToList();
                 var errors = new Dictionary<string, string>();
                 var cards = await BoardIndex.CardsByBoardAsync(sources, errors, token);
-                var result = DescribeBoards(changes, sources, errors, cards);
+                var result = DescribeBoards(changes, sources, errors, cards, countArchived);
                 slot.Created = _clock.GetTimestamp();
                 _snapshots.Publish(slot, result.Item3);
                 return result;
             }
             finally { slot.Gate.Release(); }
         }
+    }
+
+    /// <summary>The archived jobs of every board, with the version <see cref="SnapshotAsync"/> gives beside their count.</summary>
+    public async ValueTask<(int, string, byte[])> ArchivedAsync(BoardChanges changes, CancellationToken token)
+    {
+        var slot = _snapshots.For(changes.CacheVersion, context.Index.VisibleWorkspaces, "archive");
+        await slot.Gate.WaitAsync(token);
+        try
+        {
+            var sources = context.Boards().ToList();
+            // Read before the jobs: a job archived meanwhile gives the next snapshot another version.
+            var version = CountArchived(sources).Version;
+            if (slot.Version == version && slot.Bytes?.TryGetTarget(out var bytes) == true) return (200, "application/json", bytes);
+            var archived = BoardIndex.Archived(sources, ReportUnreadable).ToLookup(card => card.BoardId);
+            var result = Json(new
+            {
+                ArchiveVersion = version,
+                Repos = sources.Select(source => new { source.Id, Archived = archived[source.Id].Select(card => DescribeCard(source, card, archived: true)) }),
+            });
+            slot.Version = version;
+            _snapshots.Publish(slot, result.Item3);
+            return result;
+        }
+        finally { slot.Gate.Release(); }
+    }
+
+    // Parse an archive again only when its files changed.
+    private ArchiveSummary CountArchived(List<BoardSource> sources)
+    {
+        var versions = new StringBuilder();
+        var boards = new Dictionary<string, int>();
+        foreach (var source in sources)
+        {
+            versions.Append(source.Id).Append('\n');
+            try
+            {
+                var directory = source.Open().StateDirectory;
+                var version = CardArchive.Version(directory);
+                versions.Append(version).Append('\n');
+                if (!_archives.TryGetValue(source.Id, out var known) || known.Version != version)
+                {
+                    var busy = false;
+                    known = new(version, BoardIndex.Archived([source], (file, error) =>
+                    {
+                        busy |= error is IOException or UnauthorizedAccessException;
+                        ReportUnreadable(file, error);
+                    }).CountBy(card => card.BoardId).ToDictionary());
+                    // A file in use can be read later without a change to it. Do not settle on a version until then.
+                    if (busy) versions.Append(Guid.NewGuid());
+                    else _archives[source.Id] = known;
+                }
+                foreach (var (board, count) in known.Boards) boards[board] = boards.GetValueOrDefault(board) + count;
+            }
+            catch (Exception e) when (BoardIndex.IsReadError(e)) { ReportUnreadable(source.Id, e); }
+        }
+        return new(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(versions.ToString()))), boards);
+    }
+
+    // The archive is read again and again. Say it once per problem.
+    private void ReportUnreadable(string file, Exception error)
+    {
+        if (_unreadable.TryAdd((file, error.Message), true)) Logger?.ArchiveUnreadable(file, error.Message);
     }
 
     public (int, string, byte[]) BoardsJson(BoardChanges? changes = null)
@@ -57,18 +132,20 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
     }
 
     private (int, string, byte[]) DescribeBoards(BoardChanges? changes, List<BoardSource> sources,
-        Dictionary<string, string> errors, ILookup<string, StoredCard> cards)
+        Dictionary<string, string> errors, ILookup<string, StoredCard> cards, bool countArchived = false)
     {
         changes?.ObserveOwners([.. cards.SelectMany(group => group)
             .Select(card => card.Job).Where(job => job.IsWorking).Select(job => job.Owner).OfType<JobOwner>()
             .Where(owner => owner.Pid != Environment.ProcessId && owner.Machine.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase))
             .Distinct().Where(owner => owner.IsAlive())]);
-        var archived = BoardIndex.Archived(sources).ToLookup(card => card.BoardId);
-        var repos = sources.Select(source => DescribeBoard(source, cards[source.Id], archived[source.Id], errors.GetValueOrDefault(source.Id)));
-        return Json(new { Now = DateTimeOffset.Now, Repos = repos, Workspaces = true, Runners = runners });
+        var count = countArchived ? CountArchived(sources) : null;
+        var archived = countArchived ? null : BoardIndex.Archived(sources, ReportUnreadable).ToLookup(card => card.BoardId);
+        var repos = sources.Select(source => DescribeBoard(source, cards[source.Id], archived?[source.Id],
+            count?.Boards.GetValueOrDefault(source.Id), errors.GetValueOrDefault(source.Id)));
+        return Json(new { Now = DateTimeOffset.Now, Repos = repos, Workspaces = true, Runners = runners, ArchiveVersion = count?.Version });
     }
 
-    private object DescribeBoard(BoardSource source, IEnumerable<StoredCard> cards, IEnumerable<StoredCard> archived, string? readError)
+    private object DescribeBoard(BoardSource source, IEnumerable<StoredCard> cards, IEnumerable<StoredCard>? archived, int? archivedCount, string? readError)
     {
         var repo = source.Repo;
         var definition = BoardIndex.Definition(source, out var definitionError);
@@ -110,7 +187,8 @@ internal sealed class BoardsApi(DashboardContext context, bool runners = false, 
             config.StallWarningSeconds,
             StallTimeoutMinutes = (int)config.StallTimeout.TotalMinutes,
             Jobs = cards.Select(card => DescribeCard(source, card)),
-            Archived = archived.Select(card => DescribeCard(source, card, archived: true)),
+            Archived = archived?.Select(card => DescribeCard(source, card, archived: true)),
+            ArchivedCount = archivedCount,
         };
     }
 

@@ -1,5 +1,7 @@
 using Kugg.Domain.Cards;
+using Kugg.Features.Actions;
 using Kugg.Features.Agents;
+using Kugg.Features.Boards.Definitions;
 using Kugg.Features.Repositories;
 using Kugg.Features.Runners;
 
@@ -34,6 +36,9 @@ internal static class RunnerMatching
         online.Any(runner => MayTake(runner, job)) ? null
         : online.FirstOrDefault(runner => !runner.ChecksIgnoreFiles && !MayTake(runner, job) && MayTake(runner with { ChecksIgnoreFiles = true }, job)) is { } old
             ? RunnerQueue.Target(old).Name : null;
+
+    /// <summary>An older runner refuses the whole board, so it would fail every step of the card.</summary>
+    internal static bool CanRead(RunnerCall runner, BoardDefinition board) => runner.AcceptOptionalOutcomes || !StepActions.RoutesOptionalOutcome(board);
 
     internal static bool IsValidCommitId(string head) =>
         head.Length is Sha1HexLength or Sha256HexLength && head.All(char.IsAsciiHexDigit);

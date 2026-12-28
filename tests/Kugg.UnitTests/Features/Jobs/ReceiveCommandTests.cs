@@ -1,0 +1,195 @@
+using System.Net;
+using System.Text.Json;
+using Kugg.Cli.Features.Jobs;
+using Kugg.Dashboard.Features.Connections;
+using Kugg.Domain.Cards;
+using Kugg.Features.WorkspaceFolders;
+using Kugg.Infrastructure.Home;
+using Kugg.Infrastructure.Storage;
+
+namespace Kugg.UnitTests.Features.Jobs;
+
+public sealed class ReceiveCommandTests : IDisposable
+{
+    private const string Key = "orchard";
+    private readonly string _root = TestWorkspace.NewCheckout("kugg-receive-");
+    private readonly WorkspaceInfo _workspace;
+    private readonly BoardRuntime _store;
+    private readonly IssueApi _issues = new();
+
+    public ReceiveCommandTests()
+    {
+        _workspace = WorkspaceRepos.WorkspaceOf(_root)!;
+        var folder = TestWorkspace.CreateEmptyBoard(_workspace.Folder, _workspace, Key);
+        File.AppendAllText(Path.Combine(folder, "columns", "work.yaml"), "triggers: [dashboard]\n");
+        _store = CardStore.Runtime(_workspace.Folder, Key);
+    }
+
+    public void Dispose()
+    {
+        TestWorkspace.DeleteDirectory(BoardFolders.StateFolder(_workspace.Folder, Key));
+        TestWorkspace.DeleteCheckout(_root);
+    }
+
+    private async Task<JsonElement> ReceiveAsync(ReceiveSettings input)
+    {
+        using var client = new HttpClient(_issues, disposeHandler: false);
+        return JsonElement.Parse(Assert.Single(await ReceiveCommand.ReadAsync(input, "fake-secret",
+            new ConnectionPreview(client), DateTimeOffset.UtcNow, TestContext.Current.CancellationToken)));
+    }
+
+    private ReceiveSettings Event(string request = "Count pears", string id = "evt-1") =>
+        new() { Workspace = _workspace.Id, Board = Key, Event = id, Request = request, Accept = true };
+
+    private async Task<string> ArchivedAsync(ReceiveSettings input)
+    {
+        var id = (await ReceiveAsync(input)).GetProperty("id").GetString()!;
+        CardArchive.Add(_store, id, "Archived by the owner.", _ => { });
+        return id;
+    }
+
+    [Fact]
+    public async Task Accept_ReturnsTheArchivedJob_When_TheSameDeliveryArrivesAgain()
+    {
+        // Arrange
+        var id = await ArchivedAsync(Event());
+
+        // Act
+        var sut = await ReceiveAsync(Event());
+
+        // Assert
+        Assert.Equal((id, Stage.Rejected), (sut.GetProperty("id").GetString(), sut.GetProperty("stage").GetString()));
+        Assert.Empty(_store.Board.Read().Jobs);
+    }
+
+    [Fact]
+    public async Task Accept_ReturnsTheArchivedJob_When_ItHadBeenHandedToAnotherBoard()
+    {
+        // Arrange
+        var id = (await ReceiveAsync(Event())).GetProperty("id").GetString()!;
+        _store.Board.UpdateJob(id, card => card.Progress.CurrentWorkspace = "garden");
+        CardArchive.Add(_store, id, "Archived by the owner.", _ => { });
+
+        // Act
+        var sut = await ReceiveAsync(Event());
+
+        // Assert
+        Assert.Equal(id, sut.GetProperty("id").GetString());
+        Assert.Empty(_store.Board.Read().Jobs);
+    }
+
+    [Fact]
+    public async Task Accept_RefusesAChangedRequest_When_TheFirstJobIsArchived()
+    {
+        // Arrange
+        await ArchivedAsync(Event());
+
+        // Act
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => ReceiveAsync(Event("Count plums")));
+
+        // Assert
+        Assert.Contains("different request", error.Message);
+        Assert.Empty(_store.Board.Read().Jobs);
+    }
+
+    [Fact]
+    public async Task Create_ReturnsTheArchivedJob_When_ItWasArchivedAfterTheCallerLooked()
+    {
+        // Arrange
+        var id = await ArchivedAsync(Event());
+        var intake = CardArchive.Read(_store.StateDirectory).Single().Intake;
+
+        // Act: the caller found nothing and goes on to create the card.
+        var sut = await Kugg.Domain.Cards.Cards.CreateAsync(new(_workspace.Folder, Key, "Count pears")
+        {
+            Source = Kugg.Features.Boards.Definitions.ColumnTrigger.Dashboard, Reference = "evt-1", Intake = intake,
+            AwaitingTakeover = true, RecheckIntake = () => { },
+        }, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(id, sut);
+        Assert.Empty(_store.Board.Read().Jobs);
+    }
+
+    [Fact]
+    public async Task Accept_CreatesNothing_When_AnArchivedJobCannotBeRead()
+    {
+        // Arrange
+        await ArchivedAsync(Event());
+        var file = Assert.Single(Directory.GetFiles(_store.StateDirectory, CardArchive.Pattern));
+        File.WriteAllText(file, "{");
+
+        // Act
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => ReceiveAsync(Event()));
+
+        // Assert
+        Assert.Contains(Path.GetFileName(file), error.Message);
+        Assert.Empty(_store.Board.Read().Jobs);
+    }
+
+    [Fact]
+    public async Task Accept_FindsAKnownJob_When_AnotherArchivedJobCannotBeRead()
+    {
+        // Arrange
+        var archived = await ArchivedAsync(Event());
+        var live = (await ReceiveAsync(Event(id: "evt-2"))).GetProperty("id").GetString();
+        File.WriteAllText(Path.Combine(_store.StateDirectory, ".deleted-card-0.json"), "{");
+
+        // Act
+        var first = await ReceiveAsync(Event());
+        var second = await ReceiveAsync(Event(id: "evt-2"));
+
+        // Assert
+        Assert.Equal((archived, live), (first.GetProperty("id").GetString(), second.GetProperty("id").GetString()));
+    }
+
+    [Fact]
+    public async Task Accept_CreatesAJob_When_OnlyOtherDeliveriesAreArchived()
+    {
+        // Arrange
+        var archived = await ArchivedAsync(Event());
+
+        // Act
+        var sut = await ReceiveAsync(Event(id: "evt-2"));
+
+        // Assert
+        Assert.NotEqual(archived, sut.GetProperty("id").GetString());
+        Assert.Equal(sut.GetProperty("id").GetString(), Assert.Single(_store.Board.Read().Jobs).Id);
+    }
+
+    [Fact]
+    public async Task Feedback_ReportsAnArchivedJobOnce()
+    {
+        // Arrange
+        var input = new ReceiveSettings { Workspace = _workspace.Id, Board = Key, GitHub = "org/repo", Accept = true };
+        input.Feedback = await ArchivedAsync(input);
+        input.Accept = false;
+
+        // Act
+        var preview = await ReceiveAsync(input);
+        input.Send = true;
+        var sent = await ReceiveAsync(input);
+        var repeated = await ReceiveAsync(input);
+
+        // Assert
+        Assert.Equal("Kugg job 001 is closed.", preview.GetProperty("message").GetString());
+        Assert.Equal("751", sent.GetProperty("commentId").GetString());
+        Assert.Equal(sent.GetRawText(), repeated.GetRawText());
+        Assert.Equal(1, _issues.Comments);
+    }
+
+    private sealed class IssueApi : HttpMessageHandler
+    {
+        public int Comments { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var list = request.RequestUri!.AbsolutePath.EndsWith("/issues", StringComparison.Ordinal);
+            if (request.Method == HttpMethod.Post) Comments++;
+            var body = request.Method == HttpMethod.Post
+                ? """{"id":751,"issue_url":"https://api.github.com/repos/org/repo/issues/42"}"""
+                : list ? """[{"number":42}]""" : """{"id":42,"number":42,"html_url":"https://github.com/org/repo/issues/42"}""";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+        }
+    }
+}

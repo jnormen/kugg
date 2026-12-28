@@ -3,6 +3,7 @@ using Kugg.Features.Boards.Definitions;
 using Kugg.Features.WorkspaceFolders;
 using Kugg.Features.CardExecution;
 using Kugg.Features.Actions;
+using Kugg.Features.Skills;
 using Kugg.Infrastructure.Storage;
 
 namespace Kugg.UnitTests.Features.CardExecution;
@@ -124,6 +125,37 @@ public sealed class StepPromptBuilderTests : IDisposable
         Assert.Contains("Weight", inputs.GetRawText());
         Assert.DoesNotContain("Exceeds", inputs.GetRawText());
         Assert.DoesNotContain("summary.md", File.ReadAllText(selected.File));
+    }
+
+    [Theory]
+    [InlineData("Read, Bash", true)]
+    [InlineData("Read, Grep", false)]
+    public void OnlyMembersWithAShellAreToldHowToFindTheComparisonCommit(string tools, bool told)
+    {
+        // Arrange
+        var member = new StepMember { Id = "weigher", ColumnInstructions = "./weigh.md" };
+        member.Apply(new("weigher", null, "Weigher", "board", _root.FullName, "SKILL.md",
+            new(null, null, null, null, SkillProfile.ReadOnly, [], tools.Split(", "), ""), []));
+        var step = new StepDefinition { Id = "weigh", Name = "Weigh", Agents = [member],
+            Routes = [new() { Outcome = BoardDefinition.Completed, To = "done" }] };
+        var board = new BoardDefinition
+        {
+            Folder = _root.FullName, ReadSource = _ => "Weigh against {{base}}.",
+            Board = new("parcels", "Parcels", step.Id, [], BoardDefinition.DefaultMaxVisits),
+            Steps = new() { [step.Id] = step }
+        };
+        var job = new Card { Id = "001", Title = "Package", Base = "develop", Branch = "work/001", Worktree = _root.FullName,
+            Stage = step.Id, Workflow = new() { Visit = 1 } };
+        var store = new BoardRuntime(_root.FullName, _root.FullName);
+        var visit = Directory.CreateDirectory(Path.Combine(store.JobDirectory(job.Id), "visit-1")).FullName;
+        var sut = Builder(store, TimeSpan.FromMinutes(1));
+
+        // Act
+        var prompt = File.ReadAllText(sut.WritePrompt(new(board, job, step, member, visit), null).File);
+
+        // Assert
+        Assert.Contains("Weigh against develop.", prompt); // A branch name, as a pull request needs.
+        Assert.Equal(told, prompt.Contains("refs/remotes/origin/develop refs/heads/develop", StringComparison.Ordinal));
     }
 
     [Theory]

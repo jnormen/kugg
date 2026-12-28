@@ -97,6 +97,9 @@ public sealed record RecoveryPoint(Guid Id, string KeyId, string BaseHead, strin
 /// <summary>Where a card's work in one of its other repositories ends.</summary>
 internal sealed record RepositoryHeads(string Repo, string Base, string? PublishedHead, string? LocalHead);
 
+/// <summary>The commit a runner is about to push, in the card's first repository or in the named other one.</summary>
+internal sealed record PushIntent(string? Repo, string Head);
+
 /// <summary>What one member delivered, as a runner reports it.</summary>
 internal sealed record MemberResult(string Member, string Outcome, string Report);
 
@@ -151,6 +154,9 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
     // This runner checks every commit against the repository's .gitignore before it pushes, and can open and change that file.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool ChecksIgnoreFiles { get; init; }
+    // This runner can read a board where an action has an optional outcome, such as a target that moved before the merge.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AcceptOptionalOutcomes { get; init; }
     // The answer to one question about an ignore file.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Kugg.Features.Repositories.IgnoreFileReply? IgnoreFile { get; init; }
@@ -160,6 +166,10 @@ internal sealed record RunnerCall(IReadOnlyList<string>? Clis = null, IReadOnlyL
     // With a report: where each of the card's other repositories is. With a pulse: the one that was pushed.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<RepositoryHeads>? OtherRepositories { get; init; }
+
+    // With a pulse: the push that follows if the server answers that the step may go on. An older server ignores it.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PushIntent? Pushing { get; init; }
 
     // With a report: the accepted commit that is on this computer only. A pulse with PublishedHead says it was pushed.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

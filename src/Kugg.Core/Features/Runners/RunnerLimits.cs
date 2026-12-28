@@ -19,7 +19,7 @@ internal static class RunnerLimits
     internal static readonly TimeSpan ClientTimeout = TimeSpan.FromMinutes(11);
 
     /// <summary>A Kugg folder as told apart from another machine's with the same path.</summary>
-    public static string HomeOf(string directory) => $"{Environment.MachineName}:{Path.GetFullPath(directory)}";
+    public static string HomeOf(string directory) => RunnerIdentity.Of(directory);
 
     // A routing hint only. The runner must still match the card at grant time.
     internal const string RunnerHeader = "X-Kugg-Runner";

@@ -176,8 +176,11 @@ public sealed partial class DashboardServer
             LocalSession = IngressHost == null ? LocalSession : null
         })));
         api.MapGet("/runners", (string? board, string? job, string? workspace) => Result(CardsApi.Runners(board, job, workspace)));
-        api.MapGet("/boards", async (long? revision, BoardsApi boards, BoardChanges changes, CancellationToken aborted) =>
-            Result(await boards.SnapshotAsync(revision, changes, aborted)));
+        // Without archived=count the archived jobs come along, as the CLI and pages opened before an update expect.
+        api.MapGet("/boards", async (long? revision, string? archived, BoardsApi boards, BoardChanges changes, CancellationToken aborted) =>
+            Result(await boards.SnapshotAsync(revision, changes, aborted, countArchived: archived == "count")));
+        api.MapGet("/archived-jobs", async (BoardsApi boards, BoardChanges changes, CancellationToken aborted) =>
+            Result(await boards.ArchivedAsync(changes, aborted)));
         api.MapGet("/card/wait", (HttpContext context) => CardWaitEndpoint.ServeWaitAsync(context, AgentCards, token));
         api.MapGet("/learning", (string? repo, string? job) => Result(FilesApi.Learning(repo, job)));
         api.MapGet("/evaluations", () => Result(CardsApi.EvaluationSummaries()));

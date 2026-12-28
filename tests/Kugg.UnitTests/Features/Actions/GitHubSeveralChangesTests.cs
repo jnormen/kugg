@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Kugg.Domain.Cards;
 using Kugg.Features.Actions;
+using Kugg.Features.Boards.Definitions;
 
 namespace Kugg.UnitTests.Features.Actions;
 
@@ -15,6 +17,7 @@ public sealed class GitHubSeveralChangesTests
     {
         public string WebChecks { get; set; } = "success";
         public List<string> Merges { get; } = [];
+        public bool WebMovesAfterAMerge { get; init; }
 
         public Task<string> CallAsync(string args)
         {
@@ -33,7 +36,7 @@ public sealed class GitHubSeveralChangesTests
                 number = 4, html_url = $"https://github.com/{name}/pull/4", state = merged ? "closed" : "open", merged, merge_commit_sha = Merged,
                 draft = false, mergeable = true, mergeable_state = "clean",
                 head = new { @ref = source.Branch, sha = source.Head, repo = new { full_name = name } },
-                @base = new { @ref = source.Base, sha = source.Target, repo = new { full_name = name } },
+                @base = new { @ref = source.Base, sha = source == Web && WebMovesAfterAMerge && Merges.Count > 0 ? new('f', 40) : source.Target, repo = new { full_name = name } },
             });
         }
 
@@ -80,6 +83,42 @@ public sealed class GitHubSeveralChangesTests
         Assert.Equal([Web.Repository], GitHubChange.Receipts(JsonElement.Parse(result)).Select(r => r.GetProperty("Repository").GetString()));
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             GitHubChange.MergeAllAsync([Api, Web], Receipt(Web), approval, new Host().CallAsync, () => Task.CompletedTask));
+    }
+
+    [Fact]
+    public async Task AMoveBetweenTwoMergesKeepsTheReceiptOfTheFirst()
+    {
+        // Arrange
+        var sut = new Host { WebMovesAfterAMerge = true };
+        var step = new StepDefinition { Id = "deliver", Name = "Deliver", Routes = [new() { Outcome = "completed", To = "done" }, new() { Outcome = "STALE", To = "make" }] };
+
+        // Act
+        var result = await GitHubChange.OutcomeAsync(step, () =>
+            GitHubChange.MergeAllAsync([Api, Web], Receipt(Api, Web), Approval, sut.CallAsync, () => Task.CompletedTask));
+
+        // Assert
+        Assert.Equal("STALE", result.Outcome);
+        Assert.Equal(["acme/api"], sut.Merges);
+        var report = JsonElement.Parse(result.Text);
+        Assert.Equal(Web.Repository, report.GetProperty("Repository").GetString());
+        Assert.Equal(Api.Repository, Assert.Single(report.GetProperty("delivered").EnumerateArray()).GetProperty("Repository").GetString());
+    }
+
+    [Fact]
+    public void EvidenceCoversTheRepositoriesThatAreLeft_When_AnotherIsDelivered()
+    {
+        // Arrange: the job published to both, and only the second is in the new pull request result.
+        var card = new Card { Id = "001", Title = "Pears", Branch = Api.Branch, Base = Api.Base, Repo = Api.Repository, PublishedHead = Api.Head,
+            OtherRepositories = [new(Web.Repository) { Base = Web.Base, PublishedHead = Web.Head }] };
+        bool Proven(string heads, string receipt) => GitHubChange.EvidenceHeads(card, receipt).Exists(sha =>
+            GitHubChange.Proves($"## Review evidence {heads}\n| AC-1 | pass | seen |", "Review", sha, ["AC-1"]));
+
+        // Act and assert
+        Assert.True(Proven(Web.Head, Receipt(Web)));
+        Assert.True(Proven($"{Api.Head} {Web.Head}", Receipt(Web)));
+        Assert.True(Proven($"{Api.Head} {Web.Head}", Receipt(Api, Web)));
+        Assert.False(Proven(Web.Head, Receipt(Api, Web)));
+        Assert.False(Proven(Api.Head, Receipt(Web)));
     }
 
     [Fact]

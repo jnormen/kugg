@@ -14,7 +14,7 @@ Keep inputs private until verification. On rework also reproduce the known fault
 
 ## Evidence
 
-- Inspect `git diff {{base}}...HEAD` and the latest checks. Match the full tested revision. Use the highest credible risk across earlier evidence and your own assessment. Escalate sensitive data, access, money, storage, retries, concurrency, recovery, public contracts, pipelines, dependencies, weakened tests, uncertain or extensive changes.
+- Inspect `git diff {{part:comparison-base}} HEAD` and the latest checks. Match the full tested revision. Use the highest credible risk across earlier evidence and your own assessment. Escalate sensitive data, access, money, storage, retries, concurrency, recovery, public contracts, pipelines, dependencies, weakened tests, uncertain or extensive changes.
 - For elevated risk execute the new case through a public boundary on that revision in an isolated disposable fixture. Include a negative control that detects a faulty result. Leave the repository untouched. Cover distinct failure modes and expand only for requirements or discrepancies.
 - For each criterion inspect the cited file or the named passing test's assertion and actual result from a result file or captured output. A running app needs proof of its revision, action and observed result. Reuse matching evidence. Totals and skipped tests prove no individual outcome.
 - For fixes verify the original trigger and expectation. Reject masked defects. A test correction needs an independent contract and proof it catches faulty behaviour.

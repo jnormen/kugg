@@ -57,6 +57,23 @@ class ChangeHealth(unittest.TestCase):
         self.assertIn("duplicates=0/1", line)
         self.assertIn("lines=6/12", line)
 
+    def test_a_branch_name_means_the_fetched_branch_when_the_local_one_is_behind_or_missing(self):
+        old = self.commit()
+        self.git("branch", "-M", "trunk")
+        (self.root / "Colleague.cs").write_text("Existing();\n")
+        fetched = self.commit()
+        self.git("checkout", "-qb", "work/card")
+        (self.root / "Mine.cs").write_text("Added();\n")
+        self.commit()
+        _, expected = self.scan(fetched)
+        self.git("update-ref", "refs/remotes/origin/trunk", fetched)
+        self.git("update-ref", "refs/heads/trunk", old)
+        for prepare in ([], ["update-ref", "-d", "refs/heads/trunk"]):
+            if prepare:
+                self.git(*prepare)
+            output = subprocess.check_output([sys.executable, SCANNER, "trunk"], cwd=self.root, text=True)
+            self.assertEqual(expected, output.rstrip().rsplit("\n", 1)[1])
+
     def test_repeat_growth_names_the_added_copy_even_after_three_existing_copies(self):
         block = (self.root / "Flow.cs").read_bytes()
         for path in ("A.cs", "B.cs"):

@@ -58,7 +58,7 @@ agents:                          # Required. One or more agents or a single regi
   - id: <string>                 # Required unless skill is set (then it defaults to the skill's name). Unique within this step.
     output: <result name>        # Optional. Unique on this board, up to 80 letters, digits, spaces, hyphens or underscores.
     format: <text | object>      # Optional with output. An agent defaults to text. Actions define their own format.
-    action: <action-id>          # Alternative to agent settings. One completed route. See workspace.md for allowed actions.
+    action: <action-id>          # Alternative to agent settings. Routes the action's own outcomes, usually completed. See workspace.md for allowed actions.
     skill: <skill-id>            # Optional. Primary skill or Markdown subagent (e.g. workflow/build, review/security-review).
     name: <text>                 # Optional. Display name (defaults from the primary skill's frontmatter).
     description: <text>          # Optional. Describe the assignment (defaults from the primary skill's frontmatter).
@@ -150,7 +150,7 @@ routes:                          # Required. Ordered list of one or more possibl
 #
 # Completion: 'completed' is reserved for successful work with a single exit.
 # It must be the sole outcome, without 'when'. No choice is requested from an
-# agent.
+# agent. Only github-merge-change may also route STALE beside it.
 #
 # Human response: always pauses even on an automatic run. unless-auto pauses
 # on a manual run only. Open the waiting card to read and answer its question.

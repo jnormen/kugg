@@ -220,12 +220,16 @@ internal static class Cards
             ?? throw new InvalidOperationException($"{repo} is not connected to {workspace.Name}. Ask before connecting it.")))];
     }
 
+    /// <summary>The card that took in this delivery, on the board or in its archive.</summary>
+    internal static Card? Received(IEnumerable<Card> live, string stateDirectory, string key) =>
+        live.FirstOrDefault(job => job.Intake?.Key == key) ?? CardArchive.Find(stateDirectory, job => job.Intake?.Key == key);
+
     private static string SaveNewCard(NewCard card, CardSetup setup, IReadOnlyList<string> attached)
     {
         var id = "";
         setup.State.Board.UpdateNow(board =>
         {
-            if (card.Intake != null && board.Jobs.FirstOrDefault(j => j.Intake?.Key == card.Intake.Key) is { } existing)
+            if (card.Intake != null && Received(board.Jobs, setup.State.StateDirectory, card.Intake.Key) is { } existing)
             {
                 id = existing.Id;
                 return;

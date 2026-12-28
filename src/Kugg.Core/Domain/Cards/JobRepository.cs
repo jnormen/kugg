@@ -11,6 +11,10 @@ public sealed record JobRepository(string Repo)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PublishedHead { get; init; }
 
+    /// <summary>The commit a runner was about to push here: see <see cref="Card.PushingHead"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PushingHead { get; init; }
+
     /// <summary>The accepted commit that only the computer in <see cref="Card.WorkPlace"/> has.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? LocalHead { get; init; }
@@ -25,7 +29,7 @@ public sealed record JobRepository(string Repo)
     internal Card View(Card job) => new()
     {
         Id = job.Id, Title = job.Title, Branch = job.Branch, Base = Base, Repo = Repo, Worktree = Worktree,
-        PublishedHead = PublishedHead, WorkAttempt = job.WorkAttempt,
+        PublishedHead = PublishedHead, PushingHead = PushingHead, WorkAttempt = job.WorkAttempt,
         LocalWork = LocalHead == null ? null : new(LocalHead, job.LocalWork?.Board ?? "", job.LocalWork?.Step ?? ""),
     };
 }

@@ -28,11 +28,24 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         }
         await ValidateBranchesAsync(repo, card, token);
         await HideNeverPushedAsync(repo, token);
+        // What was pushed holds the draft too: a step commits all of its work before a push.
+        if (await AdoptAnnouncedPushAsync(repo, card, token)) recoveryBase = null;
         if (card.CleanStartHead != null)
             return await AttachPublishedAsync(repo, card, false, false, card.CleanStartHead, token);
         if (card.LocalWork?.Head is { } local)
             return await AttachLocalAsync(repo, card, local, allowUnfinishedWork, discardUnfinishedWork, token);
         return await AttachPublishedAsync(repo, card, allowUnfinishedWork, discardUnfinishedWork, recoveryBase, token);
+    }
+
+    // The server recorded this commit before a push whose end it never heard of. Only that exact commit is
+    // the job's own: any other tip was put there by someone else and is refused below.
+    private async Task<bool> AdoptAnnouncedPushAsync(string repo, Card card, CancellationToken token)
+    {
+        if (card.PushingHead is not { } head || head == card.PublishedHead || card.LocalWork?.Head != null) return false;
+        if ((await RunAsync(repo, $"ls-remote --refs origin refs/heads/{card.Branch}", token)).Split('\t')[0] != head) return false;
+        card.PublishedHead = head;
+        card.CleanStartHead = null;
+        return true;
     }
 
     // The first sentence finds the block again. An earlier version wrote another second one.
@@ -85,7 +98,7 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         List<string> shared = [card.Base];
         if (await git.DefaultBranchAsync(repo, token) is { } main && main != card.Base)
         {
-            await FetchBranchAsync(repo, main, token);
+            await FetchBaseAsync(repo, main, token);
             shared.Add(main);
         }
         var stopped = paths.Where(SecretFiles.Matches).ToHashSet();
@@ -99,21 +112,39 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
     private async Task ValidateBranchesAsync(string repo, Card card, CancellationToken token)
     {
         var branch = card.Branch;
-        foreach (var name in new[] { branch, card.Base })
-        {
-            if (name.Contains('"') || name.Any(char.IsWhiteSpace) || name.StartsWith('-'))
-                throw new InvalidDataException("Invalid Git branch name.");
-            await RunAsync(repo, $"check-ref-format refs/heads/{name}", token);
-        }
+        foreach (var name in new[] { branch, card.Base }) await ValidateBranchAsync(repo, name, token);
         if (branch == card.Base) throw new InvalidDataException("The card branch must differ from its base branch.");
     }
 
-    private async Task FetchBranchAsync(string repo, string branch, CancellationToken token)
+    private async Task ValidateBranchAsync(string repo, string name, CancellationToken token)
+    {
+        if (name.Contains('"') || name.Any(char.IsWhiteSpace) || name.StartsWith('-'))
+            throw new InvalidDataException("Invalid Git branch name.");
+        await RunAsync(repo, $"check-ref-format refs/heads/{name}", token);
+    }
+
+    // Origin decides what a base branch is, also after somebody rewrote its history. The job's own branch
+    // is fetched without this: a history that no longer contains the known commits is refused there.
+    private Task FetchBaseAsync(string repo, string branch, CancellationToken token) => FetchBranchAsync(repo, branch, token, rewritten: true);
+
+    /// <summary>See what origin's base branch holds now. Without a connection the last known state counts.</summary>
+    internal async Task RefreshBaseAsync(string repo, string branch, CancellationToken token)
+    {
+        if (!(await RunAsync(repo, "remote", token)).Split('\n', StringSplitOptions.TrimEntries).Contains("origin")) return;
+        try
+        {
+            await ValidateBranchAsync(repo, branch, token);
+            await FetchBaseAsync(repo, branch, token);
+        }
+        catch (IOException) { }
+    }
+
+    private async Task FetchBranchAsync(string repo, string branch, CancellationToken token, bool rewritten = false)
     {
         var target = $"refs/remotes/origin/{branch}";
         var common = await RunAsync(repo, "rev-parse --path-format=absolute --git-common-dir", token);
         await using var turn = await ExclusiveFile.OpenAsync(Path.Combine(common, "kugg-fetch.lock"), TimeSpan.FromMinutes(10), token);
-        var command = $"fetch --no-write-fetch-head --no-tags origin refs/heads/{branch}:{target}";
+        var command = $"fetch --no-write-fetch-head --no-tags origin {(rewritten ? "+" : "")}refs/heads/{branch}:{target}";
         var result = await git.RunAsync(repo, command, token);
         if (result.Succeeded) return;
         // Worktrees share remote-tracking refs. Another fetch can advance this ref between
@@ -127,12 +158,12 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
     {
         var branch = card.Branch;
         if (card.PublishedHead != null)
-            await FetchBranchAsync(repo, card.Base, token);
+            await FetchBaseAsync(repo, card.Base, token);
         var source = card.PublishedHead == null ? card.Base : branch;
         string start;
         try
         {
-            await FetchBranchAsync(repo, source, token);
+            await (card.PublishedHead == null ? FetchBaseAsync(repo, source, token) : FetchBranchAsync(repo, source, token));
             start = await RunAsync(repo, $"rev-parse refs/remotes/origin/{source}", token);
         }
         // A server can remove a branch when it is merged. The base branch then has all of it.
@@ -164,7 +195,7 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
     {
         if (!(await git.RunAsync(repo, $"cat-file -e {head}^{{commit}}", token)).Succeeded)
             throw new IOException($"This computer no longer has the job's unpushed commit {head}. Take over the job and start over.");
-        await FetchBranchAsync(repo, card.Base, token);
+        await FetchBaseAsync(repo, card.Base, token);
         var tree = await AttachWorktreeAsync(repo, card, head, discard, token);
         var current = await RunAsync(tree, "rev-parse HEAD", token);
         if (current != head && !(await git.RunAsync(repo, $"merge-base --is-ancestor {head} {current}", token)).Succeeded &&
@@ -256,10 +287,11 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
     }
 
     /// <summary>Put the job's commits on its branch at origin. A branch someone else moved is left alone.</summary>
-    internal async Task<string?> PushAsync(string repo, Card card, string start, CancellationToken token)
+    /// <param name="announce">Tells the server which commit is about to be pushed, and asks whether the step may go on.</param>
+    internal async Task<string?> PushAsync(string repo, Card card, string start, CancellationToken token, Func<string, Task>? announce = null)
     {
         // A step can take hours. The ignore file that counts is the one on the base branch now.
-        await FetchBranchAsync(repo, card.Base, token);
+        await FetchBaseAsync(repo, card.Base, token);
         var head = await HandoffAsync(repo, card, start, token);
         if (head == null || head == card.PublishedHead) return head;
         var target = $"refs/heads/{card.Branch}";
@@ -269,14 +301,15 @@ internal sealed class RunnerBranch(GitCli git, Func<CancellationToken, Task>? au
         if (tip != (card.PublishedHead ?? "") && !(tip.Length == 0 ? await WasDeliveredAsync(repo, card, token)
                 : (await git.RunAsync(repo, $"merge-base --is-ancestor {tip} {head}", token)).Succeeded))
             throw Changed(card.Branch);
-        if (authorize != null) await authorize(token);
+        if (announce != null) await announce(head);
+        else if (authorize != null) await authorize(token);
         await RunAsync(repo, $"push --force-with-lease={target}:{tip} origin {head}:{target}", token);
         return head;
     }
 
     internal async Task<string?> StageAsync(string repo, Card card, string start, string assignment, CancellationToken token)
     {
-        await FetchBranchAsync(repo, card.Base, token);
+        await FetchBaseAsync(repo, card.Base, token);
         var head = await HandoffAsync(repo, card, start, token);
         if (head == null || head == card.PublishedHead) return head;
         if (authorize != null) await authorize(token);

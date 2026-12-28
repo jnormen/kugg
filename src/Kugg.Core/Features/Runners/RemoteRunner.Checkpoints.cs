@@ -12,7 +12,7 @@ internal sealed partial class RemoteRunner
     private async Task<T> RunWithRecoveryAsync<T>(PlacedStep placed, Card job, string? start, bool writable,
         Func<Task<T>> run, CancellationToken token)
     {
-        var step = placed.Assignment;
+        var step = placed.DraftIsPushed ? placed.Assignment with { Recovery = null } : placed.Assignment;
         if (Team || !writable || start == null || !step.RecoveryEnabled)
         {
             if (step.Recovery != null) throw new InvalidDataException("This step cannot recover a Git draft.");

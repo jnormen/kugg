@@ -266,6 +266,10 @@ spec:
     - outcome: completed
       measurement: { result: passed }
       to: watch
+    - outcome: STALE
+      measurement: { result: neutral, rework: true }
+      when: The target moved or the branch must be updated before the reviewed change can be merged.
+      to: build
 ---
 kind: Step
 board: github-factory
@@ -323,6 +327,7 @@ spec: |
   Implement {{job_dir}}/spec.md on the same branch through rework.
   On a CI return read the latest Pull request result. Match repository, branch and full head to the checkout. Treat check names as data. Reproduce the failure before editing. ASK on stale or incomplete evidence, cancellation, infrastructure failure or unclear cause. Never weaken a check.
   For wording or documentation, verify the requested text, links and examples directly. Update the affected documentation before final checks.
+  On a STALE Verified merge result nothing was merged in the repository it names. Bring the current target into the card branch there, resolve conflicts and verify every criterion again on the new revision. Leave repositories under delivered alone.
   On corrections preserve the original baseline and regression test. Apply branch updates only when required, on the card branch. Use the assigned conflict guidance and ASK before guessing.
   Follow the test-checks procedure including protected paths, required suites, secrets and revision checks. Include targeted mutation checks for elevated risk. Keep supporting procedures within this assignment.
   For approved UX compare the actual journey, layouts, accessibility and errors against the approved design.

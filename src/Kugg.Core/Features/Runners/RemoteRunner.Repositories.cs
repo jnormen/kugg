@@ -35,15 +35,17 @@ internal sealed partial class RemoteRunner
         }
     }
 
-    private async Task<List<OtherWork>> PrepareOthersAsync(StepAssignment assignment, Card job, Func<CancellationToken, Task> authorize,
+    private async Task<List<OtherWork>> PrepareOthersAsync(PlacedStep placed, Card job, Func<CancellationToken, Task> authorize,
         bool allowUnfinishedWork, CancellationToken token)
     {
         List<OtherWork> prepared = [];
-        foreach (var other in job.OtherRepositories ?? [])
+        foreach (var other in job.OtherRepositories?.ToList() ?? [])
         {
             var branch = new RunnerBranch(new GitCli(processes), authorize);
-            var start = await branch.PrepareAsync(other.Checkout!, other.View(job), token, allowUnfinishedWork, job.DiscardUnfinishedWork)
+            var view = other.View(job);
+            var start = await branch.PrepareAsync(other.Checkout!, view, token, allowUnfinishedWork, job.DiscardUnfinishedWork)
                 ?? throw new InvalidOperationException($"{other.Repo} has no origin on this computer. A job in several repositories needs one in each.");
+            if (view.PublishedHead != other.PublishedHead) await RecordOtherPushAsync(placed, other, job, view.PublishedHead!, token);
             prepared.Add(new(other.Repo, branch, start));
         }
         return prepared;
@@ -55,16 +57,19 @@ internal sealed partial class RemoteRunner
         foreach (var work in others)
         {
             var other = Find(job, work.Repo);
-            var head = await work.Branch.PushAsync(other.Checkout!, other.View(job), work.Start, token);
-            if (head == null || head == other.PublishedHead) continue;
-            using var response = await PostAsync("pulse", new RunnerCall(Assignment: placed.Assignment.Assignment,
-                LeaseId: placed.Assignment.LeaseId, Home: Home) { OtherRepositories = [new(other.Repo, other.Base, head, null)] }, token);
-            if (response.StatusCode == HttpStatusCode.Conflict || await StopRequestedAsync(response, token))
-                throw new OperationCanceledException("The card stopped after its branch was pushed.");
-            var pushed = other with { PublishedHead = head, LocalHead = null };
-            job.Update(pushed);
-            if (!placed.Assignment.SharesCardStore) await placed.Store.Board.UpdateJobAsync(job.Id, card => card.Update(pushed), token);
+            var head = await work.Branch.PushAsync(other.Checkout!, other.View(job), work.Start, token,
+                next => AnnouncePushAsync(placed.Assignment, new(other.Repo, next), token));
+            if (head != null && head != other.PublishedHead) await RecordOtherPushAsync(placed, other, job, head, token);
         }
+    }
+
+    private async Task RecordOtherPushAsync(PlacedStep placed, JobRepository other, Card job, string head, CancellationToken token)
+    {
+        await SendPushAsync(placed.Assignment, new RunnerCall(Assignment: placed.Assignment.Assignment, LeaseId: placed.Assignment.LeaseId)
+            { OtherRepositories = [new(other.Repo, other.Base, head, null)] }, "The card stopped after its branch was pushed.", token);
+        var pushed = other with { PublishedHead = head, LocalHead = null };
+        job.Update(pushed);
+        if (!placed.Assignment.SharesCardStore) await placed.Store.Board.UpdateJobAsync(job.Id, card => card.Update(pushed), token);
     }
 
     private static async Task<List<RepositoryHeads>> HandOffOthersAsync(List<OtherWork> others, Card job, CancellationToken token)

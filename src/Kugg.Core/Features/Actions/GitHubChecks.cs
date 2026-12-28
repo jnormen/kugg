@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Kugg.Features.Boards.Definitions;
 using Kugg.Infrastructure.Processes;
 using Kugg.Features.CardExecution;
 
@@ -95,18 +96,32 @@ internal static class GitHubChecks
         List<StepDelivery.Input> inputs, ProcessRunner runner, Func<CancellationToken, Task>? authorize, CancellationToken token)
     {
         if (inputs is not [var input] || input.Name == null || input.Value is not JsonElement receipt ||
-            task.Definition.Steps[input.Step].Agents is not [{ Action: "github-open-change" or "github-open-checked-change" or "github-merge-change" } producer])
+            task.Definition.Steps[input.Step].Agents is not [{ Action: "github-open-change" or "github-open-checked-change" or "github-merge-change" } producer] ||
+            producer.Action == "github-merge-change" && input.Report.Outcome != BoardDefinition.Completed)
             throw new InvalidOperationException("Select the named result of the GitHub PR or merge action.");
-        var merged = producer.Action == "github-merge-change";
+        return await ObserveAllAsync(task.Job, receipt, producer.Action == "github-merge-change",
+            Environment.GetEnvironmentVariable, GitHubChange.Client(runner, token), authorize, token);
+    }
+
+    internal static async Task<StepActions.Result> ObserveAllAsync(Kugg.Domain.Cards.Card job, JsonElement receipt, bool merged,
+        Func<string, string?> settings, Func<string, Task<string>> api, Func<CancellationToken, Task>? authorize, CancellationToken token)
+    {
         var setting = merged ? "KUGG_GITHUB_MERGE_REPOSITORY" : "KUGG_GITHUB_PR_REPOSITORY";
-        var views = GitHubChange.Published(task.Job);
+        var views = GitHubChange.Published(job);
         var receipts = GitHubChange.Receipts(receipt);
-        if (receipts.Count != Math.Max(views.Count, 1)) throw new InvalidOperationException("The result does not cover every repository of the job.");
+        // One delivered before another failed is not opened, reviewed or merged again, so the last result lacks it.
+        var earlier = views.FindAll(view => receipts.All(item => item.GetProperty("Repository").GetString() != view.Repo));
+        if (receipts.Count + earlier.Count != Math.Max(views.Count, 1)) throw new InvalidOperationException("The result does not cover every repository of the job.");
         List<StepActions.Result> results = [];
         foreach (var item in receipts)
         {
-            var view = views.Find(view => view.Repo == item.GetProperty("Repository").GetString()) ?? task.Job;
-            results.Add(await ObserveReceiptAsync(view, item, merged, setting, runner, authorize, token));
+            var view = views.Find(view => view.Repo == item.GetProperty("Repository").GetString()) ?? job;
+            results.Add(await ObserveReceiptAsync(view, item, merged, setting, settings(setting), api, authorize, token));
+        }
+        foreach (var view in earlier)
+        {
+            var evidence = await ObserveDeliveredAsync(view, merged, setting, settings(setting), api, authorize, token);
+            if (evidence != null) results.Add(new(evidence.Outcome, JsonSerializer.Serialize(evidence, JsonSerializerOptions.Web)));
         }
         return new(Overall(results.Select(result => result.Outcome)), GitHubChange.Combine([.. results.Select(result => result.Text)]));
     }
@@ -118,26 +133,56 @@ internal static class GitHubChecks
         return new[] { "UNKNOWN", "PENDING", "FAILED" }.FirstOrDefault(all.Contains) ?? "PASSED";
     }
 
-    private static async Task<StepActions.Result> ObserveReceiptAsync(Kugg.Domain.Cards.Card job, JsonElement receipt, bool merged, string setting,
-        ProcessRunner runner, Func<CancellationToken, Task>? authorize, CancellationToken token)
+    /// <summary>Prove from GitHub that the base branch has what the job published, then read the checks of its own merge.
+    /// A pull request result has nothing more to check there, which is null.</summary>
+    private static async Task<Evidence?> ObserveDeliveredAsync(Kugg.Domain.Cards.Card job, bool merged, string setting, string? allowed,
+        Func<string, Task<string>> api, Func<CancellationToken, Task>? authorize, CancellationToken token)
+    {
+        var name = Name(job.Repo);
+        if (authorize == null || name == null || !GitHubChange.Allows(allowed, job.Repo) || !GitHubChange.SafeName(job.Base) ||
+            !GitHubChange.SafeName(job.Branch) || job.PublishedHead is not { Length: 40 } head || !head.All(char.IsAsciiHexDigit))
+            throw new InvalidOperationException($"Use a personal runner with {setting} and a matching card revision.");
+        await authorize(token);
+        string? status, revision = null;
+        try
+        {
+            status = JsonElement.Parse(await api($"repos/{name}/compare/{Uri.EscapeDataString(job.Base)}...{head}?per_page=1")).GetProperty("status").GetString();
+            if (merged)
+                foreach (var pull in JsonElement.Parse(await api($"repos/{name}/pulls --method GET -f state=closed -f head={name.Split('/')[0]}:{job.Branch} -F per_page=100")).EnumerateArray())
+                    if (pull.GetProperty("merged_at").ValueKind == JsonValueKind.String && pull.GetProperty("head").GetProperty("sha").GetString() == head &&
+                        pull.GetProperty("base").GetProperty("ref").GetString() == job.Base)
+                        revision = pull.GetProperty("merge_commit_sha").GetString();
+        }
+        catch (Exception error) when (error is IOException or JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            return new(head, "UNKNOWN", [], $"Cannot verify the delivery of {job.Repo}. Check access and response coverage.");
+        }
+        if (status is not ("behind" or "identical")) throw new InvalidOperationException("The result does not cover every repository of the job.");
+        // Without a merged pull request for this commit, the branch moved on to a commit of the base branch itself.
+        return merged ? await ObserveAsync(name, job.Base, revision ?? head, api, token) : null;
+    }
+
+    private static string? Name(string? repo) => repo?.Split('/') is ["github.com", var owner, var project] && owner != "." && project != "." &&
+        GitHubChange.SafeName(owner) && GitHubChange.SafeName(project) ? $"{owner}/{project}" : null;
+
+    private static async Task<StepActions.Result> ObserveReceiptAsync(Kugg.Domain.Cards.Card job, JsonElement receipt, bool merged, string setting, string? allowed,
+        Func<string, Task<string>> api, Func<CancellationToken, Task>? authorize, CancellationToken token)
     {
         var repo = job.Repo;
         var sha = receipt.GetProperty(merged ? "merged" : "Head").GetString();
         var branch = job.Base;
-        if (authorize == null || repo == null || !GitHubChange.Allows(Environment.GetEnvironmentVariable(setting), repo) ||
-            repo.Split('/') is not ["github.com", var owner, var project] || owner == "." || project == "." ||
-            !GitHubChange.SafeName(owner) || !GitHubChange.SafeName(project) || !GitHubChange.SafeName(branch) ||
+        if (authorize == null || repo == null || !GitHubChange.Allows(allowed, repo) ||
+            Name(repo) is not { } name || !GitHubChange.SafeName(branch) ||
             sha is not { Length: 40 } || !sha.All(char.IsAsciiHexDigit) ||
             receipt.GetProperty("Repository").GetString() != repo || receipt.GetProperty("Base").GetString() != branch ||
             !merged && (receipt.GetProperty("Branch").GetString() != job.Branch || sha != job.PublishedHead))
             throw new InvalidOperationException($"Use a personal runner with {setting} and a matching card revision.");
         await authorize(token);
-        var api = GitHubChange.Client(runner, token);
-        var evidence = await ObserveAsync($"{owner}/{project}", branch, sha, api, token);
+        var evidence = await ObserveAsync(name, branch, sha, api, token);
         if (merged && evidence.Outcome == "FAILED" && receipt.TryGetProperty("previous", out var previous) &&
             previous.GetString() is { Length: 40 } before && before.All(char.IsAsciiHexDigit))
         {
-            var baseline = await ObserveAsync($"{owner}/{project}", branch, before, api, token);
+            var baseline = await ObserveAsync(name, branch, before, api, token);
             evidence = evidence with { Reason = $"Compared with {before}: {Compare(evidence, baseline)}" };
         }
         return new(evidence.Outcome, JsonSerializer.Serialize(evidence, JsonSerializerOptions.Web));

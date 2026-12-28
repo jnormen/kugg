@@ -316,7 +316,7 @@ internal sealed partial class BoardDefinition
                 if (route is null) throw new InvalidDataException($"Empty route in {path}.");
                 Check(IsId(route.Outcome), $"Invalid outcome '{route.Outcome}' in {path}.");
                 Check(outcomes.Add(route.Outcome), $"Duplicate outcome '{route.Outcome}' in {path}.");
-                Check(route.Outcome == Completed ? step.Routes.Count == 1 && route.When == null : !string.IsNullOrWhiteSpace(route.When), $"Invalid outcome description in {path}.");
+                Check(route.Outcome == Completed ? (step.Routes.Count == 1 || step.Agents is [{ Action: not null }]) && route.When == null : !string.IsNullOrWhiteSpace(route.When), $"Invalid outcome description in {path}.");
                 Check(route.DelaySeconds == null || route.DelaySeconds is >= 1 and <= 86400,
                     $"delaySeconds requires 1 to 86400 seconds in {path}.");
                 Check(route.Approval?.Mode is null or "always" or "trial" or "unless-auto", $"Invalid approval mode in {path}.");

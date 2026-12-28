@@ -128,17 +128,21 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
                 var request = input.Event != null || input.Schedule != null ? input.Request! : $"Assess {reference} against the project requirements.";
                 var intake = new IntakeReceipt(JsonSerializer.Serialize(new[] { scope, reference }),
                     Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(request))));
-                var state = CardStore.Runtime(root, board).Board;
-                id = state.Read().Jobs.FirstOrDefault(job => job.Intake?.Key == intake.Key)?.Id ??
+                var store = CardStore.Runtime(root, board);
+                Card? Received() => Cards.Received(store.Board.Read().Jobs, store.StateDirectory, intake.Key);
+                var received = Received();
+                if (received == null)
+                {
                     await Cards.CreateAsync(new(root, board, request)
                     {
                         Source = source, Reference = reference, TriggerId = input.Trigger, Intake = intake,
                         AwaitingTakeover = true, RecheckIntake = Recheck
                     }, token);
-                var received = state.Find(id);
+                    received = Received();
+                }
                 if (received?.Intake != intake)
                     throw new InvalidDataException("This delivery ID already belongs to a different request. Check the original before retrying.");
-                stage = received.Stage;
+                (id, stage) = (received.Id, received.Stage);
             }
             receipts.Add(JsonSerializer.Serialize(new { workspace = ws.Id, board, reference, id, stage }));
         }
@@ -151,7 +155,8 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
         var repository = input.GitHub?.ToLowerInvariant();
         if (repository != null) ConnectionPreview.ValidateRepository(repository);
         var scope = spec == null ? "github" : JsonSerializer.Serialize(new[] { spec.Provider, spec.Organization, spec.CloudId, spec.Project });
-        var card = runtime.Board.Read().Jobs.SingleOrDefault(j => j.Id == input.Feedback);
+        Card? Recorded(string id) => runtime.Board.Find(id) ?? CardArchive.Find(runtime.StateDirectory, job => job.Id == id);
+        var card = Recorded(input.Feedback!);
         if (card?.Reference is not { } reference || card.Intake?.Key != JsonSerializer.Serialize(new[] { scope, reference }) ||
             repository != null && !reference.StartsWith($"https://github.com/{repository}/issues/", StringComparison.Ordinal))
             throw new InvalidDataException("Choose a card received from this source in this workspace and board.");
@@ -181,7 +186,7 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
         void Reserve()
         {
             recheck();
-            if (runtime.Board.Find(card.Id) is not { } live || live.Intake != card.Intake ||
+            if (Recorded(card.Id) is not { } live || live.Intake != card.Intake ||
                 live.Reference != reference || live.Created != card.Created || Status(live) != state)
                 throw new InvalidDataException("Card or source changed. Preview the current status again.");
             AtomicFile.Write(receipt, "pending", overwrite: false);

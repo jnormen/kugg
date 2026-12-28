@@ -92,7 +92,7 @@ public sealed class SharedAccessTests
             await Send(Sign("Kugg.Reader", "*"), "api/boards", expected: HttpStatusCode.Forbidden);
             await Send(Sign("Kugg.TeamRunner"), "api/runner/take", new { home = "pc" }, HttpStatusCode.Forbidden);
             await Send(Sign("Kugg.TeamRunner", a.Workspace.Id, b.Workspace.Id), "api/runner/take", new { home = "pc" }, HttpStatusCode.Forbidden);
-            foreach (var path in new[] { "api/workspaces", "api/boards?revision=0", "guide/map", "mcp" })
+            foreach (var path in new[] { "api/workspaces", "api/boards?revision=0", "api/boards?archived=count", "api/archived-jobs", "guide/map", "mcp" })
             {
                 var body = path == "mcp" ? Tool("list_boards") : null;
                 var all = await Send(admin, path, body);
@@ -116,6 +116,9 @@ public sealed class SharedAccessTests
             await Send(writer, "api/workspace/run", new { workspace = a.BoardId, request = "Wrong team" }, HttpStatusCode.BadRequest);
             await Send(writer, "api/workspace/answer", new { workspace = b.BoardId, job = "proof", consult = "expert" }, HttpStatusCode.Forbidden);
             Assert.Contains("requires write access", await Send(reader, "mcp", Tool("create_card")));
+            Assert.Contains("administrator", await Send(writer, "api/harnesses/remove", new { harness = "codex" }, HttpStatusCode.Forbidden));
+            await Send(writer, "api/harnesses");
+            await Send(admin, "api/harnesses/add", new { harness = "codex" });
             await Send(writer, "api/skills/save", new { scope = "global", id = "shared-proof", file = "GUIDE.md", content = "test" }, HttpStatusCode.NotFound);
             await Send(writer, "api/skills/save", new { scope = "workspace", workspace = a.Workspace.Id, id = "forbidden", file = "GUIDE.md", content = "test" }, HttpStatusCode.NotFound);
             var id = await Cards.CreateAsync(new(a.Repo, SampleRepository.Key, "Follow the grant")

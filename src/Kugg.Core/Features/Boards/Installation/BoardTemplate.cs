@@ -1,5 +1,6 @@
 using YamlDotNet.RepresentationModel;
 using Kugg.Features.Boards.Definitions;
+using Kugg.Features.Boards.Removal;
 using Kugg.Features.Actions;
 using Kugg.Features.Repositories;
 using Kugg.Features.WorkspaceFolders;
@@ -99,11 +100,13 @@ internal static class BoardTemplate
 
     // A linked dispatcher from an earlier Enterprise release now needs another destination.
     // Leave independent boards, local documents and explicit selections on existing boards alone.
+    // A dispatcher from this release came with the destination, so a missing one was deleted.
     internal static void UpgradeLinks(WorkspaceInfo ws, List<string> templates, Dictionary<string, string> revisions)
     {
         const string added = "ux-factory";
         if (!templates.Contains(Enterprise) || !revisions.TryGetValue("orchestrator", out var previous)
-            || string.IsNullOrEmpty(previous) || revisions.ContainsKey(added)
+            || string.IsNullOrEmpty(previous) || previous == WorkspaceTemplates.Revision(Linked["orchestrator"])
+            || revisions.ContainsKey(added) || BoardRemoval.WasRemoved(ws, added)
             || Workspaces.ListedBoards(ws.Folder).Contains(added)
             || Directory.Exists(Workspaces.BoardFolder(ws, added))
             || WorkspaceResources.Files(ws.Folder).Values.SelectMany(docs => docs)

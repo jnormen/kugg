@@ -161,7 +161,7 @@ internal sealed partial class RunnerQueue
         try
         {
             var snapshot = BoardVersions.Checked(board.Repo.Path, board.BoardKey, version);
-            return MatchingTargets(board.Workspace.Id, card, CardRepository.UsesRepository(BoardDefinition.Load(snapshot), card));
+            return MatchingTargets(board.Workspace.Id, card, BoardDefinition.Load(snapshot));
         }
         catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
         {
@@ -187,11 +187,13 @@ internal sealed partial class RunnerQueue
                     && (runnerId == null || Target(call).Id == runnerId));
     }
 
-    private IReadOnlyList<RunnerTarget> MatchingTargets(string workspace, Card card, bool usesRepository)
+    private IReadOnlyList<RunnerTarget> MatchingTargets(string workspace, Card card, BoardDefinition definition)
     {
+        var usesRepository = CardRepository.UsesRepository(definition, card);
         lock (_gate)
             return [.. _presence.Snapshot(_clock.GetUtcNow()).OnlineCalls
-                .Where(call => call.Allows(workspace) && RunnerMatching.MayTake(call, card, usesRepository) && CanTarget(call, card, usesRepository))
+                .Where(call => call.Allows(workspace) && RunnerMatching.MayTake(call, card, usesRepository) && CanTarget(call, card, usesRepository)
+                    && RunnerMatching.CanRead(call, definition))
                 .Select(Target).OrderBy(item => item.Name)];
     }
 

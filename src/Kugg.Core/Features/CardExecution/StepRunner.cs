@@ -49,6 +49,9 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     internal async Task<List<MemberReport>> RunMembersAsync(BoardDefinition definition, Card job, StepDefinition step,
         string visit, CancellationToken token)
     {
+        // A scorer that cannot grade stops the step before any of its members has cost anything.
+        foreach (var member in step.Agents)
+            if (StepDelivery.ReadReceipt(Path.Combine(visit, member.Id + ReceiptFile)) == null) Processor(definition, member);
         if (step.Execution == "parallel")
             return [.. await Task.WhenAll(step.Agents.Select(member => RunAgentAsync(new(definition, job, step, member, visit), token)))];
         var reports = new List<MemberReport>();
@@ -495,6 +498,10 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         return new(deliveredType, type, type?.ReadFields(step.Id, member.Id, output));
     }
 
+    private static ReportProcessor? Processor(BoardDefinition definition, StepMember member) =>
+        member.ReportProcessor == null ? null
+            : ReportProcessor.Resolve(member.ReportProcessor, StepPrompts.AgentInstructions(definition, member), member.PrimarySkillFile);
+
     /// <summary>Run the agent once on <paramref name="model"/>, and read what it left behind.</summary>
     private async Task<(AgentAttempt Attempt, ReportData? Report, string? DeliveryError)> AttemptAsync(
         MemberTask task, Harnessed harnessed, PreparedPrompt prompt, string? model, bool fallback, CardTypeDefinition? type, bool mayRetry, string? pending, CancellationToken token)
@@ -536,8 +543,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
                 Offered = harnessed.Offered,
                 RepositoryCount = CardRepository.UsesRepository(step, job) ? 1 + (job.OtherRepositories?.Count ?? 0) : 0,
                 Outcomes = Chooses(step) ? [.. step.Routes.Select(r => r.Outcome)] : [],
-                Processor = member.ReportProcessor == null ? null :
-                    ReportProcessor.Resolve(member.ReportProcessor, StepPrompts.AgentInstructions(definition, member)),
+                Processor = Processor(definition, member),
                 Environment = CardEnvironment(job, visit, workingDirectory: workdir, usesRepository: CardRepository.UsesRepository(step, job)),
             }, run, snapshot => SaveProgress(job.Id, snapshot), token);
             if (run.EffortFallback is { } reason)

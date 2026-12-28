@@ -76,7 +76,7 @@ In PowerShell use `$env:KUGG_GITHUB_PR_REPOSITORY = 'github.com/acme/demo'`. Res
 
 For **GitHub Factory**, separately authorize automatic merge by setting `KUGG_GITHUB_MERGE_REPOSITORY=github.com/acme/demo` for the same personal runner. Leave it unset for PR creation alone. Use a trusted board and an account without branch protection bypass. Require up-to-date branches, readable classic required status checks and merge commits. A ruleset alone, squash-only repositories or a required merge queue need a different delivery step. A missing permission or unverifiable policy stops delivery.
 
-The merge action checks the read-only reviewer's PASS for the same PR result and both commit IDs. GitHub conditions the merge on the head SHA. Strict protection must keep the branch current. The action reads the resulting commit and verifies both parents, including on retry.
+The merge action checks the read-only reviewer's PASS for the same PR result and both commit IDs. GitHub conditions the merge on the head SHA. Strict protection must keep the branch current. The action reads the resulting commit and verifies both parents, including on retry. A board that routes `STALE` from this action needs a runner that supports it. An older runner is not offered the card, and the card says which computer to update.
 
 **Check GitHub CI** reads the target branch's required contexts and the check runs and commit statuses for the exact recorded revision. It uses the repository permission of the selected PR or merge action. Missing results wait. Unreadable protection, duplicate results, changed providers, incomplete pages or an unrecognised state cannot pass. GitHub Factory selects **GitHub PR with required checks** to do this before Review without adding a separate step. The GitHub Factory template also uses the separate CI action after Merge. The personal runner needs access to results on the target branch. Pending checks are polled every five minutes and failed or unknown results wait for an owner decision. The reader accepts up to 100 check runs and 100 statuses. A failed post-merge check compares the same named check and identified provider on the prior target when available. A newly failing check is a reason to investigate. The comparison never authorizes a revert.
 
@@ -238,6 +238,12 @@ CLI and, for Git boards, an explicit matching checkout and publication capabilit
 are checked by the remote during actual operations. A rejected selection leaves the card unchanged.
 If the chosen runner disconnects after confirmation, stop the queued run before choosing again.
 
+A computer keeps the name it had when Kugg first used its folder, so unpushed work, schedules and
+cleanups still find it after the computer is renamed. The name is in a `runner-identity-…` file in the
+runner's Kugg folder. A copy of the folder on another computer gets a name of its own.
+Containers use their current host name. If work already waits for an earlier name, stop the runner, put
+that name before the first colon in the file and start the runner again.
+
 For an [explicit restart without a private draft](workspace.md#continue-on-another-computer),
 the server keeps the exact source commit on the card across restarts. Only a publishing
 runner advertising the repository and `acceptCleanStart: true` on protocol 1 can take it.
@@ -256,7 +262,8 @@ For a queued Git step with `origin`, the runner fetches the target. A fresh card
 
 After a hosted merge, pull changes into your personal checkout when you are ready.
 A new job fetches the target branch from `origin` in the runner’s repository and starts
-from that commit even if your local branch is behind.
+from that commit even if your local branch is behind or the target's history was rewritten.
+A card branch with a rewritten history is refused.
 
 When resuming published work, the runner fetches the
 card branch from `origin` and verifies the commit accepted by the server. Read-only steps that add
@@ -268,9 +275,26 @@ already published commit without running the agents again. A conflicting change 
 stops publication. A failed fetch from a configured origin stops the step before its agents run.
 Repositories without `origin` run locally.
 
+A step that pushes the card branch directly first tells the server which commit it is about to push
+(`pushing` in a pulse). The server saves it with the card. If the runner crashes, the connection drops
+or the owner stops the card before the push is reported, the next attempt accepts that exact commit on
+`origin` and continues from it, on any computer. Any other commit on the branch is still refused.
+Update both the server and the runner to get this. With an older version on either side a report that is
+lost during a short interruption is only sent again.
+
+A job that an older version left with "differs from the card's accepted commit" is not repaired
+automatically, because nothing shows who made the push. Inspect the branch. If its newest commits are
+the job's own, move the branch on `origin` back to the card's last confirmed commit and resume on the
+computer that made them. Its worktree still has the commits, and the step pushes them again:
+
+```sh
+git push --force-with-lease=<branch>:<newest commit> origin <last confirmed commit>:refs/heads/<branch>
+```
+
 When a card finishes or is cancelled, cleanup removes its clean worktree and keeps a worktree
-with uncommitted changes. It deletes the published `workspace/...` branch on `origin` only if the
-tip still matches the accepted commit and all executed steps explicitly allow cleanup
+with uncommitted changes. It removes the local card branch when the target branch, here or on `origin`,
+has all of its commits. The branch you have checked out makes no difference.
+It deletes the published `workspace/...` branch on `origin` only if the tip still matches the accepted commit and all executed steps explicitly allow cleanup
 with `retainBranch: false`. Omit this setting or use `true` wherever a branch may be shared.
 Cards and pending cleanup records from older releases keep their remote branches.
 Drain already dispatched cleanup work before upgrading.

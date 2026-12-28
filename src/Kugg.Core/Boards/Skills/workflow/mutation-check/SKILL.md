@@ -9,7 +9,7 @@ access: read-only
 
 Check that the tests in `{{worktree}}` would notice if the code this card changed were wrong. A mutation tool plants one small fault at a time (a flipped comparison, a removed statement) and runs the tests. A fault the tests catch is killed. A fault they miss has survived: that code can break without any test going red.
 
-Judge only the code this card changed: `git diff {{base}}...HEAD`. Older code with weak tests is not this card's fault.
+Judge only the code this card changed: `git diff {{part:comparison-base}} HEAD`. Older code with weak tests is not this card's fault.
 
 ## Rules
 - Let the tool plant the faults and run the tests. Do not read through the code looking for weak tests yourself.

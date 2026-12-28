@@ -8,7 +8,7 @@ skills: [docs/documentation-workflow]
 
 # Documentation — card {{job_id}}
 
-Review `git diff --stat {{base}}...HEAD` and `{{job_dir}}/spec.md`.
+Review `git diff --stat {{part:comparison-base}} HEAD` and `{{job_dir}}/spec.md`.
 
 ## Rules
 - Update only documentation files (README, docs, schema comments, ADRs) when behaviour, CLI, API, or configuration changed.

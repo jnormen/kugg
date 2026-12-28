@@ -23,6 +23,14 @@ def oid(*args):
     return value
 
 
+def branch_point(base, head):
+    """Where head left base. The runner fetches base from origin and leaves a local branch as it was."""
+    refs = git("for-each-ref", "--format=%(objectname)", "refs/remotes/origin/" + base, "refs/heads/" + base)
+    tips = refs.decode("ascii").split() or [oid("rev-parse", "--verify", "--end-of-options", base + "^{commit}")]
+    start = oid("merge-base", "--all", head, *tips)
+    return next((tip for tip in tips if oid("merge-base", "--all", head, tip) == start), tips[0]), start
+
+
 def inspect(expected=None):
     root = os.environ["KUGG_WORKTREE"]
     if not os.path.samefile(root, os.fsdecode(git("rev-parse", "--show-toplevel").rstrip(b"\n"))):
@@ -33,8 +41,7 @@ def inspect(expected=None):
     base = os.environ["KUGG_BASE"]
     if not base:
         raise ValueError()
-    base = oid("rev-parse", "--verify", "--end-of-options", base + "^{commit}")
-    start = oid("merge-base", "--all", base, head)
+    base, start = branch_point(base, head)
     diff = ("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=none")
     paths = git(*diff, "--name-only", "-z", start, head, "--").decode("utf-8").split("\0")[:-1]
     try:

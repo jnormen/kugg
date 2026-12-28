@@ -355,12 +355,8 @@ function initMonitor() {
     }
     const filter=e.target.closest('[data-jobs-filter]')
     const all=e.target.closest('[data-jobs-all]')
-    if(e.target.closest('[data-jobs-archived]')) {
-      showArchived=!showArchived
-      finishedLimit=50
-      jobsEnter=true; renderMonitor(visible()); jobsEnter=false
-      $('monitor-body').querySelector('[data-jobs-archived]').focus()
-    }
+    const archivedChip=e.target.closest('[data-jobs-archived]')
+    if(archivedChip) toggleArchived(archivedChip)
     if(all||filter) {
       if(showArchived) { showArchived=false; for (const [key] of JOB_KINDS) jobsShown.add(key) }
       if(all) for (const [key] of JOB_KINDS) jobsShown.add(key); else pickKind(jobsShown,filter.dataset.jobsFilter)
@@ -372,6 +368,16 @@ function initMonitor() {
   }
   initComposer()
   navigate(false)
+}
+
+// The list in view stays until the archived jobs are here to replace it.
+async function toggleArchived(button) {
+  if(!showArchived && !archiveReady()) await once(button,loadArchive)
+  if(monitorView!=='jobs') return
+  showArchived=!showArchived
+  finishedLimit=50
+  jobsEnter=true; renderMonitor(visible()); jobsEnter=false
+  $('monitor-body').querySelector('[data-jobs-archived]').focus()
 }
 
 const dailyView = () => monitorView==='overview' || monitorView==='inbox'
@@ -433,10 +439,14 @@ function renderMonitor(jobs) {
   }
   FactorySignals.closeGlobal()
   const length=Number(insightsPeriod)*86400000, since=insightsPeriod==='all'?-Infinity:now()-length
-  const insightJobs=monitorView==='insights'?[...jobs,...archivedJobs(sources)]:jobs
-  const created=(from,to)=>insightJobs.filter(e=>{const at=Date.parse(e.job.created);return at>=from && at<to})
+  // Totals without the archived jobs would be wrong. Show that they load until they are here.
+  const loading=showsArchive() && !archiveReady(), archived=loading?null:archivedJobs(sources)
+  if(loading) requestArchive()
+  const insightJobs=monitorView==='insights' && archived?[...jobs,...archived]:jobs
+  const within=(field,from,to)=>insightJobs.filter(e=>{const at=Date.parse(e.job[field]);return at>=from && at<to})
   if(monitorView==='overview') offerBoards()
-  const html=dailyView()?dailyPage(jobs):monitorView==='jobs'?jobsPage(jobs,archivedJobs(sources)):insightsPage(created(since,Infinity),insightsPeriod==='all'?null:created(since-length,since))
+  const html=dailyView()?dailyPage(jobs):monitorView==='jobs'?jobsPage(jobs,archived,archivedCount(sources)):loading?insightsLoading():insightsPeriod==='all'?insightsPage(within('created',since,Infinity),null)
+    :insightsPage(within('created',since,Infinity),within('created',since-length,since),within('ended',since,Infinity),within('ended',since-length,since))
   const host=$('monitor-body')
   if(shown.get(host)===html) return
   const focused=host.contains(document.activeElement)?document.activeElement:null
@@ -590,7 +600,7 @@ const historyKey=()=> 'factory.history.'+(activeWorkspace || 'demo')
 function outsideWindow(job,days) {
   return days>0 && job.ended && job.stage!=='failed' && ms(job.ended)<now()-days*86400000
 }
-function jobsPage(jobs,archive) {
+function jobsPage(jobs,archive,archiveSize=archive.length) {
   const days=Number(localStorage.getItem(historyKey()))||0
   const hidden=jobs.filter(e=>outsideWindow(e.job,days)).length
   const windowPicker='<label class="history-window">Finished jobs <select data-history-window>'+
@@ -611,9 +621,10 @@ function jobsPage(jobs,archive) {
   for(const row of recent.slice(finishedLimit)) older.add(row)
   const shown=rows.filter(row=>jobsShown.has(jobKind(row.status))&&!older.has(row))
   if(!loaded) return '<div class="jobs-head"><h2 class="sr">Recent jobs</h2></div>'+loadingRows()
-  if(!rows.length&&!archive.length) return '<p class="lane-empty jobs-empty">No jobs yet. Choose New job to start one.</p>'
-  const head='<div class="jobs-head"><h2 class="sr">'+(showArchived?'Archived jobs':'Recent jobs')+'</h2>'+filterChips('jobs',jobsShown,key=>of(key).length,'Jobs to show',archive.length)+(showArchived?'':windowPicker)+'</div>'
+  if(!rows.length&&!archiveSize) return '<p class="lane-empty jobs-empty">No jobs yet. Choose New job to start one.</p>'
+  const head='<div class="jobs-head"><h2 class="sr">'+(showArchived?'Archived jobs':'Recent jobs')+'</h2>'+filterChips('jobs',jobsShown,key=>of(key).length,'Jobs to show',archiveSize)+(showArchived?'':windowPicker)+'</div>'
   if(showArchived) {
+    if(!archive) return head+loadingRows()
     const old=archive.map(entry=>({entry,status:cardStatus(entry.job,entry.live)})).sort((a,b)=>created(b)-created(a))
     return head+(old.length?jobGroup('','archived',old.slice(0,finishedLimit))
       :'<p class="lane-empty jobs-empty">No archived jobs. A job you archive leaves its board and can still be read here.</p>')
@@ -783,23 +794,27 @@ function cardRows(entries) {
 }
 
 // The eight measures on Overview for one set of cards. Null means the cards say nothing about it.
-function flowMeasures(entries,days) {
+// Deliveries, lead time and bugs fixed read ended, the cards that closed in the period: of the cards
+// created in it, the newest are still open, so counting those would always show a decline.
+function flowMeasures(entries,days,ended=entries) {
+  const outcomes=cardRows(ended).filter(r=>Number.isFinite(r.ended)), deliveries=outcomes.filter(delivered)
+  const isBug=e=>e.job.type==='bug', bugs=new Set([...entries,...ended].filter(isBug))
   const rows=cardRows(entries), closed=rows.filter(r=>Number.isFinite(r.ended)), done=closed.filter(delivered)
   const finished=closed.filter(r=>r.entry.job.stage!=='rejected'), clean=finished.filter(r=>r.returns===0)
   const closedRuns=closed.flatMap(r=>r.entry.job.steps||[]), priced=!closedRuns.some(r=>!isToolRun(r) && usdOf(r)===null)
-  const waits=entries.flatMap(humanWaits).sort((a,b)=>a-b), bugs=rows.filter(r=>r.entry.job.type==='bug')
-  const merged=new Set(entries.flatMap(e=>(e.pullRequests||[]).filter(pr=>pr.state==='merged').map(pr=>pr.url.toLowerCase()))).size
+  const waits=entries.flatMap(humanWaits).sort((a,b)=>a-b)
+  const merged=new Set(ended.flatMap(e=>(e.pullRequests||[]).filter(pr=>pr.state==='merged').map(pr=>pr.url.toLowerCase()))).size
   const follow=Evaluations.followUps(entries), checked=follow?follow.miss+follow.clean:0
   const changes=rows.reduce((sum,r)=>sum+r.changes,0)
-  return {rows,done:done.length,merged,closed:closed.length,finished:finished.length,clean:clean.length,waits:waits.length,changes,bugs:bugs.length,follow,
-    perWeek:done.length/(days/7),
-    lead:closed.length?median(closed.map(r=>r.elapsed).sort((a,b)=>a-b)):null,
+  return {rows,deliveries,merged,finished:finished.length,clean:clean.length,waits:waits.length,changes,bugs:bugs.size,follow,
+    perWeek:deliveries.length/(days/7),
+    lead:outcomes.length?median(outcomes.map(r=>r.elapsed).sort((a,b)=>a-b)):null,
     failure:checked?follow.miss/checked:null,
     cost:priced && done.length?money(closedRuns)/done.length:null, priced,
     firstPass:finished.length?clean.length/finished.length:null,
     wait:waits.length?median(waits):null,
     rework:rows.length?changes/rows.length:null,
-    bugsFixed:bugs.filter(delivered).length}
+    bugsFixed:deliveries.filter(r=>isBug(r.entry)).length}
 }
 
 // The change against the previous period of the same length. Rates move in points, the rest in percent.
@@ -812,12 +827,12 @@ function trend(value,before,lowerIsBetter,points) {
   return '<em class="trend '+tone+'" title="Against the previous '+insightsPeriod+' days">'+text+'</em>'
 }
 
-function overviewPage(entries,previous,days) {
-  const m=flowMeasures(entries,days), p=previous?flowMeasures(previous,days):{}
+function overviewPage(entries,previous,days,ended,endedBefore) {
+  const m=flowMeasures(entries,days,ended), p=previous?flowMeasures(previous,days,endedBefore):{}
   const pct=n=>n===null?'—':Math.round(100*n)+'%'
-  const deliveries=m.rows.filter(delivered).map(r=>({started:r.entry.job.ended}))
+  const deliveries=m.deliveries.map(r=>({started:r.entry.job.ended}))
   const followed=m.follow?m.follow.miss+m.follow.clean:0
-  const flow=tile('Deliveries per week',m.perWeek.toFixed(1),m.done+' delivered · '+m.merged+' merged PRs',perDay(deliveries,chartDays(),()=>1),trend(m.perWeek,p.perWeek,false))
+  const flow=tile('Deliveries per week',m.perWeek.toFixed(1),m.deliveries.length+' delivered · '+m.merged+' merged PRs',perDay(deliveries,chartDays(),()=>1),trend(m.perWeek,p.perWeek,false))
     +tile('Lead time',m.lead===null?'—':span(m.lead),'Median, created to closed',null,trend(m.lead,p.lead,true))
     +tile('Change failure rate',pct(m.failure),m.follow===null?'Loading follow-ups':followed?m.follow.miss+' of '+followed+' followed-up deliveries failed':'No delivery follow-ups yet',null,trend(m.failure,p.failure,true,true))
     +tile('Cost per delivery',m.cost===null?'—':'$'+m.cost.toFixed(2),m.priced?'Includes cancelled and rejected work':'Missing prices for closed jobs',null,trend(m.cost,p.cost,true))
@@ -852,10 +867,11 @@ function wastePanel(rows,entries) {
     :'<p class="lane-empty">No cancelled or rejected job has a known cost.</p>')
 }
 
-function insightsPage(entries,previous) {
+const insightsLoading=()=>insightTabs()+'<div aria-busy="true" aria-label="Loading insights">'+skeletonTiles()+'</div>'
+function insightsPage(entries,previous,ended,endedBefore) {
   const tabs=insightTabs()
-  if(!loaded) return tabs+'<div aria-busy="true" aria-label="Loading insights">'+skeletonTiles()+'</div>'
-  if(!entries.length) return tabs+'<p class="lane-empty">No jobs match this repository, board and creation period.</p>'
+  if(!loaded) return insightsLoading()
+  if(!entries.length && !(insightsTab==='overview' && ended?.length)) return tabs+'<p class="lane-empty">No jobs match this repository, board and creation period.</p>'
   if(insightsTab==='evaluations') return tabs+Evaluations.insights(entries)
   const days=chartDays(), runs=entries.flatMap(e=>e.job.steps||[]), agentRuns=runs.filter(s=>!isToolRun(s))
   if(insightsTab==='agents') return tabs+(membersTable(runs)||'<p class="lane-empty">No agent has run in these jobs yet.</p>')
@@ -870,7 +886,7 @@ function insightsPage(entries,previous) {
   }
   const first=Math.min(...entries.map(e=>Date.parse(e.job.created)).filter(Number.isFinite))
   const length=insightsPeriod==='all'?Math.max(1,(now()-first)/86400000):Number(insightsPeriod)
-  return tabs+overviewPage(entries,previous,length)
+  return tabs+overviewPage(entries,previous,length,ended,endedBefore)
 }
 
 // Where a job is, in the owner's words: its step while it is under way, otherwise how it ended or what it waits for.

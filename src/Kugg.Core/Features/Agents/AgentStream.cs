@@ -395,7 +395,8 @@ public sealed class CodexStream : AgentStream
                 return null;
 
             case "item.started" or "item.completed":
-                Reply = null;
+                // Codex closes an open plan after the last message. Only new work makes that message outdated.
+                if (Str(Obj(element, "item"), "type") is not ("todo_list" or "reasoning" or "error")) Reply = null;
                 _sawItem = true;
                 return ReadItem(element, run);
 

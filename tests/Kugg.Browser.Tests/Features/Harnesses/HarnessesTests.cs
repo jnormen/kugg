@@ -39,6 +39,34 @@ public sealed class HarnessesTests(BrowserFixture browser)
         await Expect(sut.Locator(".hn-card")).ToHaveCountAsync(3);
     }
 
+    [Theory]
+    [InlineData("add")]
+    [InlineData("remove")]
+    public async Task Harnesses_SayWhyAndKeepTheList_When_TheServerRefusesTheChange(string action)
+    {
+        // Arrange
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        var list = """{"harnesses":[{"id":"claude","label":"Claude Code","added":true,"models":["automatic"],"login":"claude auth login","usedBy":[]},{"id":"codex","label":"Codex","added":false,"models":["automatic"],"login":"codex login","usedBy":[]}]}""";
+        await page.RouteAsync("**/api/harnesses", route => route.FulfillAsync(new() { ContentType = "application/json", Body = list }));
+        await page.RouteAsync("**/api/harnesses/" + action, route => route.FulfillAsync(new()
+            { Status = 403, ContentType = "text/plain", Body = "Managing harnesses requires an administrator." }));
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-harnesses");
+        await Expect(page.Locator(".hn-card")).ToHaveCountAsync(1);
+
+        // Act
+        await page.Locator($"[data-hn-{action}]").ClickAsync();
+        var sut = page.Locator("dialog.confirm");
+        if (action == "remove") await sut.Locator("[value=yes]").ClickAsync();
+
+        // Assert
+        await Expect(sut).ToContainTextAsync("Managing harnesses requires an administrator.");
+        await sut.Locator("[value=no]").ClickAsync();
+        await Expect(page.Locator(".hn-card")).ToHaveCountAsync(1);
+        await Expect(page.Locator("[data-hn-add]")).ToBeEnabledAsync();
+    }
+
     [Fact]
     public async Task Harnesses_ListPinnedStepsAndTheEditorFlagsTheRemovedPin_When_TheOwnerRemovesAPinnedHarness()
     {

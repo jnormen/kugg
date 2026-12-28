@@ -103,6 +103,66 @@ public sealed class FinalReportTests
         Assert.Empty(StepPromptBuilder.RevisionNote(["Read"], new Dictionary<string, string>()));
     }
 
+    [Theory]
+    [InlineData("""{"type":"item.completed","item":{"id":"plan","type":"todo_list","items":[{"text":"Review","completed":true}]}}""")]
+    [InlineData("""{"type":"item.completed","item":{"id":"thought","type":"reasoning","text":"Done."}}""")]
+    [InlineData("""{"type":"item.completed","item":{"id":"notice","type":"error","message":"Optional server is unavailable."}}""")]
+    public void CodexNoticesAfterTheAnswerDoNotDiscardIt(string notice)
+    {
+        // Arrange
+        var sut = AgentStream.For("codex");
+        var run = new StepRun { Step = "custom" };
+
+        // Act
+        sut.Accept("""{"type":"item.completed","item":{"type":"agent_message","text":"EVIDENCE\n[]"}}""", run);
+        sut.Accept(notice, run);
+        sut.Accept("""{"type":"turn.completed"}""", run);
+
+        // Assert
+        Assert.Equal("EVIDENCE\n[]", sut.FinalText);
+    }
+
+    [Theory]
+    [InlineData("item.started", "command_execution")]
+    [InlineData("item.completed", "command_execution")]
+    [InlineData("item.completed", "file_change")]
+    [InlineData("item.started", "mcp_tool_call")]
+    [InlineData("item.started", "web_search")]
+    [InlineData("item.started", "collab_tool_call")]
+    [InlineData("item.started", "a_later_kind_of_work")]
+    public void CodexWorkAfterAMessageStillDiscardsIt(string state, string kind)
+    {
+        // Arrange
+        var sut = AgentStream.For("codex");
+        var run = new StepRun { Step = "custom" };
+
+        // Act
+        sut.Accept("""{"type":"item.completed","item":{"type":"agent_message","text":"EVIDENCE\n[]"}}""", run);
+        sut.Accept($$$"""{"type":"{{{state}}}","item":{"id":"next","type":"{{{kind}}}"}}""", run);
+        sut.Accept("""{"type":"turn.completed"}""", run);
+
+        // Assert
+        Assert.Null(sut.FinalText);
+    }
+
+    [Theory]
+    [InlineData("todo_list")]
+    [InlineData("error")]
+    public void ANoticeBeforeAFailedCodexTurnDoesNotReleaseTheAnswer(string kind)
+    {
+        // Arrange
+        var sut = AgentStream.For("codex");
+        var run = new StepRun { Step = "custom" };
+
+        // Act
+        sut.Accept("""{"type":"item.completed","item":{"type":"agent_message","text":"EVIDENCE\n[]"}}""", run);
+        sut.Accept($$$"""{"type":"item.completed","item":{"id":"next","type":"{{{kind}}}"}}""", run);
+        sut.Accept("""{"type":"turn.failed","error":{"message":"tool failed"}}""", run);
+
+        // Assert
+        Assert.Null(sut.FinalText);
+    }
+
     [Fact]
     public void FailedCodexTurnCannotPublishEarlierEvidence()
     {

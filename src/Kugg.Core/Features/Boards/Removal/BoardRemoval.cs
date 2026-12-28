@@ -9,6 +9,15 @@ namespace Kugg.Features.Boards.Removal;
 
 internal static class BoardRemoval
 {
+    private const string ArchivePrefix = ".deleted-";
+
+    /// <summary>True when this Kugg home archived a board with this key. The archive outlives the board.</summary>
+    internal static bool WasRemoved(WorkspaceInfo workspace, string key)
+    {
+        var state = Workspaces.StateFolderOf(Workspaces.BoardFolder(workspace, key));
+        return Directory.Exists(state) && Directory.EnumerateDirectories(state, ArchivePrefix + "*").Any();
+    }
+
     // The caller holds Workspaces.Exclusive while resolving the displayed board and confirming its name.
     internal static void Archive(WorkspaceInfo workspace, string key, string name)
     {
@@ -31,7 +40,7 @@ internal static class BoardRemoval
     {
         foreach (var card in store.Read().Jobs)
         {
-            if (card.Assignment != null || card.Owner?.IsAlive() == true)
+            if (CardArchive.IsRunning(card))
                 throw new InvalidOperationException("Stop running cards before deleting the board.");
             if (card.Workflow?.CurrentWorkspace is { Length: > 0 } current && current != key)
                 throw new InvalidOperationException($"Card {card.Id} is on {current} and still uses this board's storage. Remove it first.");
@@ -50,7 +59,7 @@ internal static class BoardRemoval
         }
 
         // Keep job directories in place. NextJobId must never reuse an old card or Git worktree.
-        var archive = Directory.CreateDirectory(Path.Combine(state, ".deleted-" + Guid.NewGuid().ToString("N"))).FullName;
+        var archive = Directory.CreateDirectory(Path.Combine(state, ArchivePrefix + Guid.NewGuid().ToString("N"))).FullName;
         var moved = new List<string>();
         try
         {

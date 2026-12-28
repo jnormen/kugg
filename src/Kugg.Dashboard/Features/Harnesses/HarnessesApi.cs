@@ -32,6 +32,8 @@ internal sealed class HarnessesApi(DashboardContext context, string file, Runner
 
     internal async Task<(int, string, byte[])> ActionAsync(HttpRequest request, string action, CancellationToken token)
     {
+        // The list is shared by every workspace on the server, so one team cannot change it for the others.
+        if (context.Index.VisibleWorkspaces != null) return Text(403, "Managing harnesses requires an administrator.");
         if (!context.FromThisPage(request, "workspace")) return Text(403, "Same-origin workspace request required.");
         if (BodyLength(request) is < 1 or > 4096) return Text(413, "Invalid harness request size.");
         HarnessSettings saved;

@@ -87,7 +87,7 @@ internal sealed class RunnerApi(RunnerQueue queue)
 
     public Task<(int, string, byte[])> PulseAsync(HttpRequest request, CancellationToken token) =>
         ReadAsync(request, "pulse", async (q, call, cancellation) => call is { Assignment: { } id, LeaseId: { } lease }
-            ? Json(await q.PulseAsync(id, lease, call.State, call.Home, cancellation, call.Discarded, call.PublishedHead, call.OtherRepositories)) : Text(400, "Name the assignment and its lease."), token);
+            ? Json(await q.PulseAsync(id, lease, call.State, call.Home, cancellation, call.Discarded, call.PublishedHead, call.OtherRepositories, call.Pushing)) : Text(400, "Name the assignment and its lease."), token);
 
     public Task<(int, string, byte[])> RecoveryAsync(HttpRequest request, CancellationToken token) =>
         ReadAsync(request, "recovery", async (q, call, cancellation) =>
@@ -171,7 +171,7 @@ internal sealed class RunnerApi(RunnerQueue queue)
             call = bound = bound with
             {
                 State = null, Files = null, Results = null, Error = null, Recovery = null,
-                RecoveryStatus = null, PublishedHead = null, LocalHead = null, OldWork = null, IgnoreFile = null, Assignment = null, LeaseId = null,
+                RecoveryStatus = null, PublishedHead = null, Pushing = null, LocalHead = null, OldWork = null, IgnoreFile = null, Assignment = null, LeaseId = null,
             };
         }
         try { return await apply(queue, bound, reading.Token); }

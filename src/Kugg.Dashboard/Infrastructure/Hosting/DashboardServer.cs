@@ -327,6 +327,9 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
             {
                 if (CardStore.ReleaseOrphan(card.Store, job))
                     job = card.Store.Board.Find(job.Id);
+                // Jobs cancelled by an earlier version still name the runner that had their step.
+                else if (job is { Ended: not null, Assignment: not null })
+                    job = card.Store.Board.UpdateJob(job.Id, ended => { if (ended.Ended != null) ended.Assignment = null; });
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
@@ -404,7 +407,7 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
             else options.ListenLocalhost(port);
         });
         builder.Services.AddOptions();
-        builder.Services.AddSingleton(_ => new BoardsApi(Context, !OwnRunner));
+        builder.Services.AddSingleton(services => new BoardsApi(Context, !OwnRunner) { Logger = services.GetRequiredService<ILogger<BoardsApi>>() });
         builder.Services.AddSignalR();
         builder.Services.AddSingleton<BoardChanges>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<BoardChanges>());

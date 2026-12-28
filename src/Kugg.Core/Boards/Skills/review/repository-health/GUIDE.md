@@ -8,6 +8,8 @@ To reuse this reviewer, copy the report command from Dark Factory’s Code Healt
 
 The primary skill declares `reportProcessor: repository-score`. Keep one assignment with `--perfect ID --below ID` and optional `--since-base` on the same line. The runner binds the plan to the assignment and sends the final evidence array to the embedded scorer. The scorer matches each changed checkout by commit, requiring an explicit repository ID when two have the same commit. A missing check, a changed plan or an incomplete set cannot produce a passing outcome. The standalone command still supports batches.
 
+You can edit `SKILL.md` and `checks.md`. The runner checks the plan against the job's own copy of them. For example, a team can add a naming rule to the checklist and still get a grade. The Python files are different. The runner always grades with its own, so a changed or missing script stops the step before any agent starts, and the job names the files.
+
 ## Local checks
 
 Local Git checks in the Python helper inherit only system and user directory settings. They disable terminal prompts and lazy fetching. If required objects are missing, obtain a complete checkout before retrying.

@@ -115,7 +115,8 @@ internal sealed partial class FileBoardStorage
         }
 
         var previousBase = job.Base;
-        static IEnumerable<string?> Heads(Card card) => (card.OtherRepositories ?? []).Select(other => other.PublishedHead).Prepend(card.PublishedHead);
+        static IEnumerable<string?> Heads(Card card) => [card.PublishedHead, card.PushingHead,
+            .. (card.OtherRepositories ?? []).SelectMany(other => new[] { other.PublishedHead, other.PushingHead })];
         var previousHeads = Heads(job).ToArray();
         var discardPending = job.DiscardUnfinishedWork;
         var terminal = progress == null ? null : TerminalFacts(job).ToArray();

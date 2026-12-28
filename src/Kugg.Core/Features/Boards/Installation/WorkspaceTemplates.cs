@@ -64,7 +64,7 @@ internal static class WorkspaceTemplates
             if (revisions.TryGetValue(key, out var version) && string.IsNullOrEmpty(version)
                 && File.Exists(Path.Combine(state, "board-draft.json")))
                 throw new InvalidOperationException($"Publish or discard the draft on '{key}' before replacing the board.");
-            if (new BoardStore(state).Read().Jobs.Any(card => card.Assignment != null || card.Owner?.IsAlive() == true))
+            if (new BoardStore(state).Read().Jobs.Any(CardArchive.IsRunning))
                 throw new InvalidOperationException("Stop running cards before changing the workspace template.");
         }
         Apply(ws, Workspaces.Settings(edit).Templates, revisions, edit);
@@ -89,7 +89,7 @@ internal static class WorkspaceTemplates
         return updates;
     }
 
-    private static string Revision(Dictionary<string, string> files) =>
+    internal static string Revision(Dictionary<string, string> files) =>
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(files.OrderBy(f => f.Key, StringComparer.Ordinal))));
 
     // Recognize the exact earlier packages, including an upgrade that skips
