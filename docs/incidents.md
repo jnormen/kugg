@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## New tests passed only on a computer with a Git identity
+
+Five regression tests made commits in a bare repository without a name and stopped the release build. The author's computer supplied the name, and smoke does not include them. Give every test commit its own identity. Push new Git tests with the level that runs them in the CI image.
+
 ## A team could change harnesses for every workspace
 
 The shared list was guarded only by the same-origin check, so any operator could edit it. A server-wide change must check for an administrator.

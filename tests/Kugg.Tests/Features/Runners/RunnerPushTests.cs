@@ -232,7 +232,7 @@ public sealed class RunnerPushTests
         await Record.ExceptionAsync(() => sut.RunOnceAsync(5, alive.Token));
         var branch = team.Sample.Card(id).Branch;
         var parent = onTop ? $"refs/heads/{branch}" : "refs/heads/main";
-        var theirs = (await Git.RunAsync(team.Sample.Repo, $"--git-dir=\"{team.Origin}\" commit-tree {parent}^{{tree}} -p {parent} -m theirs", token)).Output.Trim();
+        var theirs = (await Git.RunAsync(team.Sample.Repo, $"-c user.name=Test -c user.email=test@example.com --git-dir=\"{team.Origin}\" commit-tree {parent}^{{tree}} -p {parent} -m theirs", token)).Output.Trim();
         Assert.True((await Git.RunAsync(team.Origin, $"update-ref refs/heads/{branch} {theirs}", token)).Succeeded);
 
         // Act

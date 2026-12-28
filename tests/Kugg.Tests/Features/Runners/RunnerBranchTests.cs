@@ -208,7 +208,7 @@ public sealed class RunnerBranchTests
     private static async Task<string> RewriteBaseAsync(SampleRepository sample)
     {
         var origin = Path.Combine(sample.Root, "origin.git");
-        var rewritten = await RunAsync(sample.Repo, $"--git-dir=\"{origin}\" commit-tree refs/heads/main^{{tree}} -m rewritten");
+        var rewritten = await RunAsync(sample.Repo, $"-c user.name=Test -c user.email=test@example.com --git-dir=\"{origin}\" commit-tree refs/heads/main^{{tree}} -m rewritten");
         await RunAsync(origin, $"update-ref refs/heads/main {rewritten}");
         return rewritten;
     }
