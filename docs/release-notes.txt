@@ -1,3 +1,0 @@
-[improved] Jobs follow the project's own AGENTS.md and the rules, decisions and skill files it links, before Kugg's general guides.
-[improved] A job in a project without tests asks which framework and levels you want. It saves the tests and the decision in the repository.
-[improved] The Observability review lists missing logs, traces, metrics and error handling, and suggests a separate job.
