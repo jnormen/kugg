@@ -1,1 +1,0 @@
-[improved] The build agent in new boards starts without the add-feature, add-endpoint, add-mcp-tool and snapshot-testing skills. Boards that follow the template change too. The skills remain in the library.
