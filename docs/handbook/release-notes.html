@@ -1,7 +1,16 @@
 <p class="lead">What changed in Kugg, grouped by publication date (UTC).</p>
 <div class="releases">
 <details open>
-<summary><time datetime="2026-12-29">29 December 2026</time> <span>v0.2.159 – v0.2.157</span></summary>
+<summary><time datetime="2026-12-29">29 December 2026</time> <span>v0.2.160 – v0.2.157</span></summary>
+<h2>v0.2.160</h2>
+<h3><i data-icon="edit"></i>Improvements</h3>
+<ul><li>New services and APIs get error handling, logs, traces and metrics as standard, with OpenTelemetry unless the project uses something else. An existing service that lacks them gets a question first.</li>
+<li>The Observability review checks for errors logged twice, noisy logs, misplaced spans, metric tags with too many values and duplicate tags. Missing parts that belong to the job send it back.</li>
+<li>The Test review works like a tester. It lists what should be tested before it reads the tests, asks for the cases nobody thought of and checks that expected values follow the requirement.</li>
+<li>Bug Factory asks which tests you want when the project has none, and saves the regression test in the repository.</li>
+<li>Reviewers go through the whole change and report everything they find in one round.</li></ul>
+<h3><i data-icon="bug"></i>Bug fixes</h3>
+<ul><li>A click is no longer lost when the page refreshes while the button is held.</li></ul>
 <h2>v0.2.159</h2>
 <h3><i data-icon="edit"></i>Improvements</h3>
 <ul><li>Jobs follow the project&#x27;s own AGENTS.md and the rules, decisions and skill files it links, before Kugg&#x27;s general guides.</li>
