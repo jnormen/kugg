@@ -407,7 +407,10 @@ public sealed class BoardAgentTests : IDisposable
         Assert.True(skill >= 0 && extra > skill);
         Assert.DoesNotContain("access: write", sut);
         Assert.DoesNotContain("{{include:", sut);
-        Assert.Contains("guidelines/add-feature/SKILL.md", sut);
+        Assert.Contains("guidelines/add-test/SKILL.md", sut);
+        // These fit some repositories only. The owner adds them where they belong.
+        foreach (var guideline in new[] { "add-feature", "add-endpoint", "add-mcp-tool", "snapshot-testing" })
+            Assert.DoesNotContain($"guidelines/{guideline}", sut);
     }
 
     [Fact]

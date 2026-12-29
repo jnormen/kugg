@@ -207,18 +207,18 @@ public sealed class SkillCatalogTests : IDisposable
         var boardFolder = BoardFolders.DirectoryFor(_repo, "frozen");
 
         // Customize a workspace skill referenced by the board before freezing a version.
-        var wsSkill = Path.Combine(workspace.Folder, "skills", "guidelines", "add-feature", "SKILL.md");
+        var wsSkill = Path.Combine(workspace.Folder, "skills", "guidelines", "add-test", "SKILL.md");
         Directory.CreateDirectory(Path.GetDirectoryName(wsSkill)!);
-        File.WriteAllText(wsSkill, "---\nname: Add Feature v1\n---\nVersion 1 instructions.\n");
+        File.WriteAllText(wsSkill, "---\nname: Add Test v1\n---\nVersion 1 instructions.\n");
 
         var version = BoardVersions.Save(_repo, "frozen");
         var snapshotDir = BoardVersions.FolderOf(_repo, "frozen", version);
 
         // Mutate the live workspace skill after the snapshot was taken.
-        File.WriteAllText(wsSkill, "---\nname: Add Feature v2\n---\nVersion 2 instructions.\n");
+        File.WriteAllText(wsSkill, "---\nname: Add Test v2\n---\nVersion 2 instructions.\n");
 
         // The snapshot keeps its own frozen copy of both global and workspace skills.
-        var frozenGuideline = Path.Combine(snapshotDir, "skills", "guidelines", "add-feature", "SKILL.md");
+        var frozenGuideline = Path.Combine(snapshotDir, "skills", "guidelines", "add-test", "SKILL.md");
         var frozenWorkflow = Path.Combine(snapshotDir, "skills", "workflow", "build", "SKILL.md");
         Assert.True(File.Exists(frozenGuideline));
         Assert.True(File.Exists(frozenWorkflow));
@@ -239,7 +239,7 @@ public sealed class SkillCatalogTests : IDisposable
         Assert.DoesNotContain("{{skill:", prompt);
         Assert.DoesNotContain("guidelines/csharp-15/SKILL.md", prompt);
         Assert.Contains("Version 1 instructions.", File.ReadAllText(frozenGuideline));
-        Assert.Equal("Add Feature v1", SkillCatalog.Resolve("guidelines/add-feature", snapshotDir)?.Profile.Name);
+        Assert.Equal("Add Test v1", SkillCatalog.Resolve("guidelines/add-test", snapshotDir)?.Profile.Name);
     }
 
     [Theory]
