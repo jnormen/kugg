@@ -1,7 +1,7 @@
 // Settings > Overview: one workspace, its boards and repositories in a list, and what is chosen beside it.
 const WorkspacePage = (() => {
   // One tone per column, as the Route view draws its columns.
-  const tones = ['#a9b6d3', '#6f9cff', '#7fd1ae', '#e39a5c', '#c79bf2']
+  const tones = [1, 2, 3, 4, 5].map(n => `var(--node-${n})`)
   // The text a person has typed stays here, so choosing something else and coming back never loses it.
   const files = new Map()
   let ws, boards = [], pick = {}, resized, mapped = '', paused = null, fromList = false

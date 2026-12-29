@@ -43,7 +43,8 @@ public sealed class PullRequestPresentationTests(BrowserFixture browser)
         await page.GotoAsync(workspace.Url + "/#view-boards");
         var displayed = page.Locator($".card[data-job='{card.Id}']");
         await Expect(displayed).ToBeVisibleAsync();
-        await Expect(displayed.Locator(".c-state")).ToHaveTextAsync(automaticWait ? "waiting" : "needs you");
+        if (automaticWait) await Expect(displayed.Locator(".wt")).ToContainTextAsync("Waiting for checks");
+        else await Expect(displayed.Locator(".c-state")).ToHaveTextAsync("needs you");
         var lane = displayed.Locator("xpath=ancestor::section[@data-lane]");
         await Expect(lane).ToHaveAttributeAsync("aria-label", automaticWait ? "Approve" : "Needs you");
         await Expect(displayed.Locator(".c-path .visit")).ToHaveCountAsync(automaticWait ? 5 : 0);

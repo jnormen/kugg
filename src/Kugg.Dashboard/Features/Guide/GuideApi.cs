@@ -302,7 +302,7 @@ internal sealed class GuideApi(DashboardContext context)
 
     private static string SourcePage(string title, string content) => $"""
         <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>{title} · Workspace handbook</title><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/guide/flow.css">
+        <title>{title} · Workspace handbook</title><script src="/theme.js"></script><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/guide/flow.css">
         <body class="guide-resource"><main><a href="/guide#handbook">← Workspace handbook</a>
         <h1>{title}</h1>{content}</main><script src="/guide/prism-yaml.min.js" defer></script></body></html>
         """;

@@ -12,7 +12,7 @@
   let model, selected, edges, frame, revision = 0
   const viewport = get('flow-viewport'), inspector = get('inspector'), outline = get('flow-outline')
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  const tones = ['#8fb9ff','#b7a1ff','#82ccf9','#67dac7','#9fdeb6','#efba88','#a8b6d2']
+  const tones = [1,2,3,4,5,6,7].map(n=>`var(--flow-${n})`)
   const positions = new Map(), paths = new Map()
   let links = [], worldWidth = 0, worldHeight = 0, zoom = 1, panX = 0, panY = 0
   let fitted = true, paused = reduced.matches, drill, drag

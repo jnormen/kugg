@@ -121,7 +121,7 @@ internal sealed partial class LiveChecks
     {
         await Click(".guide-tabs a[href^='/guide/wiki/intro']");
         await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
-        await Wait("getComputedStyle(document.documentElement).colorScheme === 'dark'", "Guide keeps its dark theme");
+        await Wait("getComputedStyle(document.documentElement).colorScheme === 'light'", "Guide follows the computer's theme");
         await Expect(Find("#playground")).ToHaveCountAsync(0);
         await Expect(Find(".guide-tabs a")).ToHaveTextAsync(["Flow map", "Handbook"]);
         await Expect(Find("h1#intro")).ToBeVisibleAsync();

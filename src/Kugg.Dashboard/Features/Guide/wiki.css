@@ -103,8 +103,9 @@ input::placeholder {color:var(--muted)}
 .journey i,.fork i {background:var(--accent-soft);width:48px;height:48px;border-radius:15px;margin-bottom:8px}
 .journey svg {width:26px;height:26px}
 .journey li:nth-child(2) i,.fork li:nth-child(2) i {color:#b18df4;background:#9772db20}
+[data-theme=light] :is(.journey,.fork) li:nth-child(2) i {color:#6f45c4}
 .journey li:last-child i,.fork li:first-child i {color:var(--good);background:var(--good-soft)}
-.journey [data-icon=git] {background:#ed592820;color:#ed5928}
+.journey [data-icon=git] {background:#ed592820;color:#ed5928} [data-theme=light] .journey [data-icon=git] {color:#b63c10}
 .journey li:not(:last-child)::after,.fork li::before {content:"";position:absolute;background:var(--muted);
   clip-path:polygon(0 43%,calc(100% - 8px) 43%,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,calc(100% - 8px) 57%,0 57%);
   height:12px;width:calc(100% - 72px);top:18px;left:calc(50% + 36px)}

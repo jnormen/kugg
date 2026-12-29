@@ -55,18 +55,28 @@ public sealed class JobsTests(BrowserFixture browser)
     }
 
     [Theory, ClassData<DashboardConfigurations>]
-    public async Task CardTitleShowsTheOriginalTriggerAfterTakeover(int width, bool dark)
+    public async Task OpenedCardShowsTheOriginalTriggerAfterTakeover(int width, bool dark)
     {
         await using var context = await browser.NewContextAsync(width, dark);
         var page = await context.NewPageAsync();
         await page.GotoAsync("/demo#view-boards");
-        ILocator Source(string id) => page.Locator($".card[data-job^='{id}-'] .c-title .c-source");
-        await Expect(Source("004")).ToHaveAccessibleNameAsync("Started via Codex");
-        await Expect(Source("005")).ToHaveAccessibleNameAsync("Started via Claude Code");
-        await Expect(Source("006")).ToHaveAccessibleNameAsync("Started via GitHub Copilot");
-        await Expect(Source("001")).ToHaveAccessibleNameAsync("Started via Dashboard");
+        async Task ShowsAsync(string id, string? source)
+        {
+            await page.Locator($".card[data-job^='{id}-'] .open-btn").ClickAsync();
+            var line = page.Locator("#d-people p", new() { HasTextString = "Started via" });
+            if (source == null) await Expect(line).ToHaveCountAsync(0);
+            else await Expect(line).ToHaveTextAsync("Started via " + source);
+            await page.EvaluateAsync("closeDrawer()");
+        }
+
+        // Act and assert
+        await ShowsAsync("004", "Codex");
+        await ShowsAsync("005", "Claude Code");
+        await ShowsAsync("006", "GitHub Copilot");
+        await ShowsAsync("001", "Dashboard");
         await page.EvaluateAsync("""
             () => {
+              pollLoop = () => {}
               const job = id => data.repos[0].jobs.find(e => e.job.id.startsWith(id)).job
               job('004').tool = 'claude'
               job('005').sourceCli = null
@@ -74,12 +84,9 @@ public sealed class JobsTests(BrowserFixture browser)
               render()
             }
             """);
-        await Expect(Source("004")).ToHaveAttributeAsync("title", "Started via Codex");
-        await Expect(Source("005")).ToHaveAccessibleNameAsync("Started via CLI / MCP");
-        await Expect(Source("006")).ToHaveCountAsync(0);
-        await BrowserLayout.CheckAsync(page, "card source icons");
-        await Source("004").ClickAsync();
-        await Expect(page.Locator("#d-title")).ToHaveTextAsync("Make acceptance criteria readable");
+        await ShowsAsync("004", "Codex");
+        await ShowsAsync("005", "CLI / MCP");
+        await ShowsAsync("006", null);
     }
 
     [Fact]
@@ -107,27 +114,6 @@ public sealed class JobsTests(BrowserFixture browser)
         // Assert
         await Expect(page.Locator($"#board .card[data-job='{id}']")).ToBeVisibleAsync();
         await Expect(page.Locator($"#board .card[data-job='{id}']")).ToContainTextAsync("Changed while pressed");
-    }
-
-    [Theory]
-    [InlineData(1440, true)]
-    [InlineData(1440, false)]
-    [InlineData(390, true)]
-    [InlineData(390, false)]
-    public async Task DashboardAndHandbookStayDarkWithAnySystemOrStoredPreference(int width, bool dark)
-    {
-        await using var context = await browser.NewContextAsync(width, dark);
-        await context.AddInitScriptAsync("localStorage.setItem('factory.theme', 'light')");
-        var page = await OpenJobsAsync(context);
-        await Expect(page.Locator("#theme")).ToHaveCountAsync(0);
-        await Expect(page.Locator("html")).ToHaveCSSAsync("color-scheme", "dark");
-        await Expect(page.Locator(".factory-rail a .rail-tile svg").First).ToHaveCSSAsync("filter", "none");
-        foreach (var route in new[] { "/guide", "/guide/wiki/intro" })
-        {
-            await page.GotoAsync(route);
-            await Expect(page.Locator("html")).ToHaveCSSAsync("color-scheme", "dark");
-        }
-        Assert.Equal(dark, await page.EvaluateAsync<bool>("matchMedia('(prefers-color-scheme: dark)').matches"));
     }
 
     [Theory, ClassData<DashboardConfigurations>]
@@ -280,9 +266,6 @@ public sealed class JobsTests(BrowserFixture browser)
             await page.Locator("#jump-column").SelectOptionAsync(new SelectOptionValue { Index = 1 });
             await Expect(page.Locator("#board .lane").First).ToBeFocusedAsync();
         }
-        await page.Locator("#card-density").SelectOptionAsync("compact");
-        await Expect(page.Locator(".card .c-path").First).ToBeHiddenAsync();
-        await page.Locator("#card-density").SelectOptionAsync("detailed");
         await Expect(page.Locator(".card .c-path").First).ToBeVisibleAsync();
     }
 
@@ -422,7 +405,7 @@ public sealed class JobsTests(BrowserFixture browser)
         // Act
         await page.Locator("#factory-rail [data-monitor=boards]").ClickAsync();
         var unfiltered = await filter.Locator("option:checked").TextContentAsync();
-        await filter.SelectOptionAsync(new SelectOptionValue { Label = "No repository" });
+        await filter.SelectOptionAsync(new SelectOptionValue { Label = "No repository (1)" });
         var shown = await page.Locator(".card[data-job]").CountAsync();
         await BrowserLayout.CheckAsync(page, "board filters");
         await page.Locator("#factory-rail [data-monitor=jobs]").ClickAsync();

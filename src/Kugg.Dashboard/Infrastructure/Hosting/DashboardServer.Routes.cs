@@ -35,6 +35,7 @@ public sealed partial class DashboardServer
         ["/guide/guide.js"] = ("guide.js", "text/javascript"),
         ["/guide/prism-yaml.min.js"] = ("prism-yaml.min.js", "text/javascript"),
         ["/theme.css"] = ("theme.css", "text/css"),
+        ["/theme.js"] = ("theme.js", "text/javascript"),
         ["/kugg-mark.svg"] = ("kugg-mark.svg", "image/svg+xml"),
         ["/guide/flow.css"] = ("flow.css", "text/css"),
         ["/guide/flow.js"] = ("flow.js", "text/javascript"),

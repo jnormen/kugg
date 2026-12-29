@@ -22,7 +22,7 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
             await page.GotoAsync("/guide/wiki/" + id);
             var diagram = page.Locator($"[data-journey='{id}']");
             await diagram.ScrollIntoViewIfNeededAsync();
-            await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "dark", new() { Timeout = 30_000 });
+            await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", dark ? "dark" : "neutral", new() { Timeout = 30_000 });
             await Expect(diagram.Locator("svg[role=img]")).ToBeVisibleAsync();
             await BrowserLayout.CheckAsync(page, id);
         }
@@ -58,7 +58,7 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
         await BrowserLayout.CheckAsync(page, "Default board routes", allSizes: true);
         await diagram.ScrollIntoViewIfNeededAsync();
         await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
-        await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "dark");
+        await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "neutral");
         await BrowserLayout.CheckAsync(page, "Diagram with a light system preference", allSizes: true);
     }
 
@@ -85,10 +85,10 @@ public sealed class MermaidDiagramTests(BrowserFixture browser)
 
         await diagram.ScrollIntoViewIfNeededAsync();
         await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
-        await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "dark");
+        await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "neutral");
         await BrowserLayout.CheckAsync(page, "Diagram with a light system preference", allSizes: true);
         await page.ReloadAsync();
-        await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "dark", new() { Timeout = 30_000 });
+        await Expect(diagram).ToHaveAttributeAsync("data-diagram-theme", "neutral", new() { Timeout = 30_000 });
         await page.Locator(".guide-tabs a[href='/guide']").ClickAsync();
         await page.GoBackAsync();
         await diagram.ScrollIntoViewIfNeededAsync();

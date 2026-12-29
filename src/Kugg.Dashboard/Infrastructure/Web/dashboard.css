@@ -194,22 +194,19 @@ input::placeholder, textarea::placeholder {color:var(--muted);opacity:1}
 .card .visit:only-child {width:30px}
 .card .c-crew small {margin-right:auto}
 .card .c-crew:has(.named) small {flex:1 0 100%}
-.card :is(.c-crew,.c-path) + .c-now {border-top:1px solid var(--line-strong);padding-top:8px}
-.card.asks .rv-btn {background:var(--warn-soft);border-color:transparent;color:var(--warn)}
-.card.asks:is(:hover,:focus-within,.lit) .rv-btn {background:var(--warn);color:var(--on-warn)}
+.card.asks .rv-btn {background:var(--ask);border-color:transparent;color:var(--on-ask)}
+.card.asks:is(:hover,:focus-within,.lit) .rv-btn {background:var(--ask-hover);color:var(--on-ask-hover)}
 .card .c-state {text-transform:capitalize}
 .card[data-job] .rv-btn {font-weight:550;font-size:.78125rem;padding:7px;gap:6px;border-radius:8px}
 .card .person-mark {box-shadow:0 0 0 1.5px var(--card),inset 0 0 0 1px var(--line-strong)}
-body[data-density=compact] .card[data-job] {padding:10px}
-body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-clamp:2}
 @container (width < 235px) {
   .card .c-actions {width:24px;margin-left:1px}
 }
 /* ---- Card ------------------------------------------------------------------------ */
 /* A thin frame in the card's type colour, and a shadow that lifts it off the lane. */
-.card { position: relative; background: var(--card-ground); border: 1px solid color-mix(in srgb, var(--tc, var(--line-strong)) 65%, var(--line)); border-radius: 6px;
+.card { --fill: var(--card-ground); position: relative; background: var(--fill); border: 1px solid color-mix(in srgb, var(--tc, var(--line-strong)) 65%, var(--line)); border-radius: 6px;
         padding: 11px 13px; box-shadow: var(--shadow-card); cursor: pointer; transition: background .15s, box-shadow .15s, opacity 200ms var(--ease-out), filter 200ms var(--ease-out); }
-@media (hover: hover) and (pointer: fine) { .card:hover { background: var(--card-ground-hover); box-shadow: var(--shadow-lift); } }
+@media (hover: hover) and (pointer: fine) { .card:hover { background: color-mix(in srgb, var(--text) 3%, var(--fill)); box-shadow: var(--shadow-lift); } }
 /* With one card picked, the others turn grey, faint and soft, in place and still clickable; one comes back on
    hover or keyboard focus. The picked card gets an accent ring. #board outranks the per-tone opacity below. */
 #board .card.dim { opacity: .45; filter: grayscale(1) blur(.5px); box-shadow: none; }
@@ -220,21 +217,36 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
 #board .card.lit { box-shadow: var(--shadow-pick); }
 .card:has(.open-btn:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .card.t-story { --tc: var(--t-story); } .card.t-bug { --tc: var(--t-bug); } .card.t-issue { --tc: var(--t-issue); } .card.t-task { --tc: var(--t-task); }
-/* The card's short bar carries the type. The frame and status describe its state. */
-.card[data-job] { border-radius: 12px; border-color: var(--line-card); padding: 14px; container-type: inline-size; }
-.card.tone-run { border-color: color-mix(in srgb, var(--accent) 48%, var(--line-card)); }
-.card.working { border-color: var(--busy-line); }
-.card.tone-stop { border-color: color-mix(in srgb, var(--stop) 55%, var(--line)); }
+/* The short bar carries the type and never moves. Every card has the same thin frame and ground,
+   so the ones that need you or failed are the only ones with a colour of their own. */
+.card[data-job] { border-radius: 12px; border-color: var(--card-frame); padding: 14px; container-type: inline-size; }
+.card.asks { --fill: color-mix(in srgb, var(--need) var(--card-tint), var(--card-ground)); }
+.card.asks[data-job] { border-color: color-mix(in srgb, var(--need) 55%, var(--card-ground)); }
+.card.asks .c-state { color: var(--need-ink); }
+.card.tone-stop { --fill: color-mix(in srgb, var(--stop) var(--card-tint), var(--card-ground)); }
+.card.tone-stop[data-job] { border-color: color-mix(in srgb, var(--stop) 55%, var(--card-frame)); }
+/* Not working and not asking: the job waits for a runner, for checks or for its time. */
+.card.waits[data-job] { border: 1.5px dashed var(--wait-line); }
+.card.waits.long[data-job] { border-color: var(--need-long); }
+.wt { display: flex; align-items: center; gap: 7px; min-height: 32px; margin-top: 10px; padding: 5px 10px; border: 1px dashed var(--wait-line); border-radius: 8px; color: var(--text); font-size: .8125rem; font-weight: 600; white-space: nowrap; }
+.wt svg.i { color: var(--muted); }
+.wt time { margin-left: auto; font-variant-numeric: tabular-nums; }
+.long .wt { border-color: var(--need-long); color: var(--need-long); } .long .wt svg.i { color: inherit; }
+/* Where the job works and who works on it. */
+.c-where, .c-run { display: flex; align-items: center; min-width: 0; font-size: .78125rem; }
+.c-where { gap: 6px; margin-top: 7px; font-weight: 550; } .c-run { gap: 7px; margin-top: 11px; color: var(--muted); }
+.c-where svg.i { width: 14px; height: 14px; color: var(--muted); } .c-run .cli-logo { width: 15px; height: 15px; }
+:is(.c-where, .c-run) b { font-weight: 550; color: color-mix(in srgb, var(--text) 82%, var(--card-ground)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-where small, .c-run span { flex: none; color: var(--muted); font-size: inherit; }
 .card.tone-done .c-state { color: var(--card-ok); }
-.card.tone-rejected { border-color: color-mix(in srgb, var(--card-rejected) 40%, var(--line));
-  background: color-mix(in srgb, var(--stop) 6%, var(--card-ground)); }
+.card.tone-rejected { --fill: color-mix(in srgb, var(--stop) 6%, var(--card-ground)); }
 .card.tone-rejected .c-state { color: var(--card-rejected); }
 .card[data-job] .c-type { color: var(--muted); font-size: .75rem; font-weight: 550;
   padding: 0; background: none; letter-spacing: normal; text-transform: none; max-width: 100%; overflow-wrap: anywhere; }
 .card[data-job] .c-state { gap: 5px; font-size: .71875rem; }
 .card[data-job] .c-state svg.i { width: 16px; height: 16px; }
 .card[data-job] .c-state i { width: 6px; height: 6px; background: currentColor; }
-.type-bar { flex: none; width: clamp(22px, 11cqi, 39px); height: 5px; overflow: hidden; border-radius: 4px; background: var(--tc, var(--faint)); }
+.type-bar { flex: none; width: 28px; height: 5px; overflow: hidden; border-radius: 4px; background: var(--tc, var(--faint)); }
 @container (width < 235px) {
   .card[data-job] .c-state { gap:3px; font-size: .6875rem; }
   .card[data-job] .c-head { gap: 4px; }
@@ -262,12 +274,10 @@ body[data-density=compact] .card .c-now {border:none;padding-top:0;-webkit-line-
   70% { box-shadow: 0 0 0 6px transparent; }
   100% { box-shadow: 0 0 0 0 transparent; background: currentColor; }
 }
-.card .c-tags { margin: 8px 0 0; }
 .c-topics { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 2px; }
 .c-topics span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 22px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--muted); font-size: .75rem; line-height: 1; }
 .c-topics b { overflow: hidden; font-weight: inherit; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .c-topics i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--f); }
-body[data-density=compact] .c-topics { display: none; }
 /* Jobs: where a job is described and started, then a row per job. */
 /* One writing card, capped to a readable measure and aligned with the page heading. */
 .composer { max-width: min(var(--page-max), 56rem); margin: 0 0 28px max(0px, calc((100% - var(--page-max)) / 2)); }
@@ -316,7 +326,7 @@ body[data-density=compact] .c-topics { display: none; }
 .home-view [data-clis] .chip { height: 34px; padding: 0 10px; font-weight: 500; }
 .home-view [data-clis] .chip[aria-pressed=false] { border-color: transparent; }
 .home-view [data-clis] .chip[aria-pressed=false]:hover { background: var(--sunken); }
-.home-view [data-clis] .chip[aria-pressed=true] { border-color: #375caa; background: #202c47; }
+.home-view [data-clis] .chip[aria-pressed=true] { border-color: color-mix(in srgb, var(--busy) 60%, var(--panel)); background: color-mix(in srgb, var(--busy) 20%, var(--panel)); }
 .home-view .composer-field { width: auto; margin-left: auto; max-width: calc(100% - 48px); }
 .home-view .composer-field select { field-sizing: content; width: auto; max-width: min(100%, 16rem); height: 34px; border-color: transparent; background-color: transparent; color: var(--muted); font-size: .8125rem; }
 .home-view .composer-field select:hover { color: var(--text); }
@@ -419,16 +429,16 @@ body[data-density=compact] .c-topics { display: none; }
 .jobs-head .count { margin-left: 2px; font-weight: 600; }
 /* Jobs in the same situation share a heading. Each open job is its own dark card. */
 .job-group { --g: var(--muted); margin: 0 0 36px; }
-.job-group.is-needs { --g: var(--warn); }
+.job-group.is-needs { --g: var(--need); }
 .job-group.is-failed { --g: var(--stop); } .job-group.is-running { --g: var(--busy); } .job-group.is-finished { --g: var(--good); }
 .job-group-head { display: flex; align-items: center; gap: 10px; margin: 0; padding: 0 2px 12px; font-size: 1rem; font-weight: 600; }
-.is-needs .job-group-head { color: var(--warn); font-size: 1.125rem; } .is-running .job-group-head { color: var(--on-busy); } .is-finished .job-group-head { color: var(--muted); font-size: .9375rem; }
+.is-needs .job-group-head { color: var(--need-ink); font-size: 1.125rem; } .is-running .job-group-head { color: var(--on-busy); } .is-finished .job-group-head { color: var(--muted); font-size: .9375rem; }
 .job-group-head i { width: 8px; height: 8px; border-radius: 50%; background: var(--g); }
 .job-group-head b { font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
-:is(.is-needs, .is-running) .job-group-head i { color: var(--g); animation: live-dot 1.8s ease-out infinite; } .is-needs .job-group-head b { color: var(--warn); }
+:is(.is-needs, .is-running) .job-group-head i { color: var(--g); animation: live-dot 1.8s ease-out infinite; } .is-needs .job-group-head b { color: var(--need-ink); }
 .job-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
 .job-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) 176px 190px 124px; gap: 18px; align-items: center; position: relative; padding: 18px 20px; cursor: pointer; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-.is-needs .job-row { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
+.is-needs .job-row { border-color: color-mix(in srgb, var(--need) 40%, var(--line)); }
 .is-failed .job-row { border-color: color-mix(in srgb, var(--stop) 55%, var(--line)); }
 /* Finished jobs are one still, flat list. */
 .is-finished .job-list { gap: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
@@ -442,30 +452,28 @@ body[data-density=compact] .c-topics { display: none; }
 .is-needs .job-row::after, .job-row.running:not(.silent)::after { content: ""; position: absolute; inset: -1px; border: 2px solid var(--g); border-radius: inherit; pointer-events: none;
   box-shadow: 0 0 18px -3px color-mix(in srgb, var(--g) 55%, transparent); animation: job-pulse 2.2s ease-in-out infinite; }
 @keyframes job-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .18; } }
-#monitor-body .is-needs .jr-side :is(.btn, .rv-btn) { min-height: 36px; border-color: transparent; background: var(--warn-soft); color: var(--warn); }
-#monitor-body .is-needs .job-row:hover .jr-side :is(.btn, .rv-btn), #monitor-body .is-needs .jr-side :is(.btn, .rv-btn):focus-visible { background: var(--warn); color: var(--on-warn); }
+#monitor-body .is-needs .jr-side :is(.btn, .rv-btn) { min-height: 36px; border-color: transparent; background: var(--attn-soft); color: var(--attn); }
+#monitor-body .is-needs .job-row:hover .jr-side :is(.btn, .rv-btn), #monitor-body .is-needs .jr-side :is(.btn, .rv-btn):focus-visible { background: var(--ask-hover); color: var(--on-ask-hover); }
 :is(.is-needs, .is-running) .jr-title .monitor-open-job { font-size: 1rem; }
 /* The frame follows the request for an answer, even outside the default waiting column. */
-.card.asks::after { content: ""; position: absolute; inset: -1px; border: 2px solid var(--warn); border-radius: inherit; pointer-events: none;
-  box-shadow: 0 0 16px -2px color-mix(in srgb, var(--warn) 45%, transparent); animation: needs-breathe 2.4s ease-in-out infinite; }
-@keyframes needs-breathe { 0%, 100% { opacity: .95; } 50% { opacity: .3; } }
+.card.asks::after { content: ""; position: absolute; inset: -1px; border: 2px solid var(--need); border-radius: inherit; pointer-events: none; animation: needs-breathe 2.2s ease-in-out infinite; }
+@keyframes needs-breathe { 0%, 100% { opacity: 1; box-shadow: 0 0 14px -1px color-mix(in srgb, var(--need) 60%, transparent); } 50% { opacity: .25; box-shadow: 0 0 0 0 transparent; } }
+/* The step being worked on breathes in grey: alive, without calling for you. */
+.card.working:not(.silent) .visit.run { animation: step-breathe 2.2s ease-in-out infinite; }
+@keyframes step-breathe { 0%, 100% { border-color: var(--step-low); background-color: transparent; } 50% { border-color: var(--step-high); background-color: var(--step-fill); } }
 @keyframes live-dot { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 70%, transparent); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }
-/* A job being worked on: a turning ring with a running clock, and a bar across the top of its card. */
+/* A job being worked on: a turning ring with a running clock. Quiet grey on a card, blue where it stands alone. */
 .wk { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 5px 10px; border-radius: 8px; background: color-mix(in srgb, var(--busy) 20%, transparent); color: var(--on-busy); font-size: .8125rem; font-weight: 600; white-space: nowrap; }
-.wk time { margin-left: auto; color: #fff; font-variant-numeric: tabular-nums; }
+.wk time { margin-left: auto; color: var(--text); font-variant-numeric: tabular-nums; }
 .wk-ring { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--busy) 32%, transparent); border-top-color: var(--accent); animation: work-spin .9s linear infinite; }
 .card .wk { margin-top: 11px; }
-.wk-bar { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
-.wk-bar::before, .wk-bar::after { content: ""; position: absolute; top: 0; left: 0; height: 3px; }
-.wk-bar::before { right: 0; background: color-mix(in srgb, var(--busy) 30%, transparent); }
-.wk-bar::after { width: 34%; border-radius: 3px; background: var(--accent); animation: work-slide 1.9s ease-in-out infinite; }
+.card .c-run + .wk { margin-top: 8px; }
+.card .wk:not(.silent) { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.card .wk:not(.silent) .wk-ring { border-color: var(--card-frame); border-top-color: var(--text); }
 @keyframes work-spin { to { transform: rotate(360deg); } }
-@keyframes work-slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 /* No sign of life from the agent: everything stands still in amber. */
 .wk.silent { background: var(--warn-soft); color: var(--warn); }
 .wk.silent .wk-ring { border-color: color-mix(in srgb, var(--warn) 32%, transparent); border-top-color: var(--warn); animation: none; }
-.wk-bar.silent::before { background: color-mix(in srgb, var(--warn) 45%, transparent); }
-.wk-bar.silent::after { display: none; }
 .jr-type { color: var(--tc, var(--muted)); align-self: start; margin-top: 2px; }
 .jr-type svg.i { width: 18px; height: 18px; }
 .jr-main { min-width: 0; }
@@ -483,7 +491,7 @@ body[data-density=compact] .c-topics { display: none; }
 .jr-marks { display: flex; gap: 4px; }
 .jr-marks i { flex: 1; height: 5px; border-radius: 3px; background: var(--line-strong); }
 .jr-marks i.on { background: var(--g); }
-.is-needs .jr-marks i.on { animation: needs-breathe 2.4s ease-in-out infinite; }
+.is-needs .jr-marks i.on { animation: job-pulse 2.4s ease-in-out infinite; }
 .job-row.running:not(.silent) .jr-marks i.on { position: relative; overflow: hidden; }
 .job-row.running:not(.silent) .jr-marks i.on::before { content: ""; position: absolute; inset: 0; width: 46%; background: linear-gradient(90deg, transparent, white, transparent); animation: mark-sweep 1.65s ease-in-out infinite; }
 @keyframes mark-sweep { from { transform: translateX(-105%); } 80%, to { transform: translateX(225%); } }
@@ -494,8 +502,8 @@ body[data-density=compact] .c-topics { display: none; }
 #monitor-body .jr-side :is(.btn, .rv-btn) { margin: 0; min-height: 32px; }
 .jr-time { display: grid; gap: 4px; justify-items: end; font-size: .8125rem; line-height: 18px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
-  .card.asks::after, .job-row::after, .job-group-head i, .jr-marks i.on, .wk-ring { animation: none !important; }
-  .wk-bar::after, .jr-marks i.on::before { animation: none !important; display: none; }
+  .card.asks::after, .job-row::after, .job-group-head i, .jr-marks i.on, .wk-ring, .card .visit.run { animation: none !important; }
+  .jr-marks i.on::before { animation: none !important; display: none; }
 }
 .jobs-filter [data-more-filters] {display:none}
 @media (max-width: 1100px) { .job-row { grid-template-columns: 22px minmax(0, 1fr) 190px; gap: 10px 16px; } .jr-track { grid-column: 2; grid-row: 2; max-width: 220px; } .jr-track:empty { display: none; } .jr-side { grid-column: 3; grid-row: 1; } .jr-time { grid-column: 3; grid-row: 2; } }
@@ -517,8 +525,6 @@ body[data-density=compact] .c-topics { display: none; }
   .jr-title .monitor-open-job { display: -webkit-box; white-space: normal; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
   .jr-now { -webkit-line-clamp: 4; }
 }
-body[data-density=standard] .card .c-end :is(.agent,.cost),
-body[data-density=compact] .card :is(.c-path,.c-crew,.c-by,.agent,.cost) {display:none}
 .card .rv-btn { margin-top: 10px; border-radius: 6px; }
 /* Keep the current column's steps separate from the members of the active step. */
 .c-path, .c-crew { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -528,7 +534,7 @@ body[data-density=compact] .card :is(.c-path,.c-crew,.c-by,.agent,.cost) {displa
 .card.tone-stop .c-stopped svg { stroke: var(--stop); }
 .c-marks { display: flex; flex-wrap: wrap; gap: 2px; }
 .c-path small { overflow-wrap: anywhere; }
-body:not([data-density=compact]) .card:has(.c-path) .c-step { display: none; }
+.card:has(.c-path) .c-step { display: none; }
 .c-path small, .c-crew small { margin-right: 0; font-size: .6875rem; font-weight: 600; color: var(--muted); }
 .visit, .member { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; border: 1.5px solid transparent; color: var(--muted); }
 .visit svg.i, .member svg.i { width: 18px; height: 18px; stroke-width: 1.9; }
@@ -542,6 +548,7 @@ body:not([data-density=compact]) .card:has(.c-path) .c-step { display: none; }
 :is(.visit, .member).run { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 :is(.visit, .member).ask { color: var(--warn); background: var(--warn-soft); border-color: var(--warn); }
 :is(.visit, .member).stop { color: var(--stop); background: var(--stop-soft); border-color: var(--stop); }
+.card .visit.run { color: var(--step-ink); background: none; border-color: var(--step-low); }
 :is(.visit, .member).halt { border-color: var(--muted); border-style: dashed; }
 :is(.visit, .member).todo { color: var(--faint); border: 1px solid var(--line); opacity: .85; }
 .c-crew { margin-top: 9px; gap: 6px; }
@@ -562,7 +569,7 @@ body:not([data-density=compact]) .card:has(.c-path) .c-step { display: none; }
 .c-by:hover .person-mark { box-shadow: 0 0 0 1px var(--accent); }
 .c-end .cost { color: var(--text); }
 .c-end .c-step { overflow-wrap: anywhere; }
-body[data-density=standard] .c-end .c-step { min-width: 0; flex: 1 1 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-end .c-step { min-width: 0; flex: 1 1 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .c-people { display: inline-flex; align-items: center; column-gap: inherit; margin-left: auto; white-space: nowrap; }
 .c-end .agent { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .c-stop { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 2px 9px;
@@ -575,8 +582,6 @@ body[data-density=standard] .c-end .c-step { min-width: 0; flex: 1 1 0; text-ali
 a.pill { text-decoration: none; } a.pill:hover { color: var(--accent); border-color: var(--accent); }
 .c-title { margin: 9px 0 0; font-size: .9375rem; line-height: 1.34; font-weight: 575; letter-spacing:-.18px; }
 .card .c-title { display: flex; align-items: flex-start; gap: 6px; }
-.c-source { position: relative; z-index: 1; display: flex; align-items: center; height: 1.38em; color: var(--muted); }
-.c-source svg.i { width: 16px; height: 16px; }
 
 
 /* A verdict as a ring around an icon: the checks in the review. */
@@ -818,7 +823,7 @@ body.open .drawer { visibility: visible; opacity: 1; transform: none; }
 #d-work span { display: flex; gap: 8px; }
 .d-meta .pill { padding: 4px 12px; font-size: .8125rem; }
 .d-meta .pill.code { font-size: .75rem; }
-.d-meta .pill.warn { background: var(--warn); color: var(--on-warn); font-weight: 700; }
+.d-meta .pill.warn { background: var(--need); color: var(--on-warn); font-weight: 700; }
 .d-meta .wk { min-height: 28px; padding: 2px 10px; border-radius: 999px; }
 .d-meta .wk-ring { width: 13px; height: 13px; border-width: 2px; }
 .d-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
@@ -886,6 +891,8 @@ body.open .drawer { visibility: visible; opacity: 1; transform: none; }
 .diff .token.number,.diff .token.call {color:#8ed8ff}
 .diff .token.string {color:#70edbe}
 .diff .token.comment {color:#bfc3cf}
+[data-theme=light] .diff .token.keyword {color:#6537c0} [data-theme=light] .diff .token:is(.number,.call) {color:#0a5484}
+[data-theme=light] .diff .token.string {color:#0c563b} [data-theme=light] .diff .token.comment {color:#5a5e6b}
 .diff mark {background:var(--good-soft);color:inherit;border-radius:2px}
 .diff .del mark {background:var(--stop-soft)}
 table.diff .line-draft td {padding:12px;background:var(--panel);white-space:normal;font:.8125rem system-ui}
@@ -1001,7 +1008,7 @@ button[aria-busy="true"]::before, .spin { content: ""; display: inline-block; fl
 .signal-camera .btn {padding:5px 10px;font-variant-numeric:tabular-nums}
 .signal-controls {top:10px;left:10px;display:flex;flex-direction:column;max-width:calc(100% - 20px)}
 .signal-controls span:empty {display:none}
-.signal-viewport {--signal-runner:#b294ff; --signal-contact:#bce95e}
+.signal-viewport {--signal-runner:#b294ff; --signal-contact:#bce95e} [data-theme=light] .signal-viewport {--signal-runner:#6a45c9; --signal-contact:#4d7a0a}
 .signal-controls [role=status] {display:flex;flex-wrap:wrap;gap:4px 14px}
 .signal-controls [role=status] span {display:inline-flex;align-items:center;gap:6px}
 .signal-controls [role=status] span::before {content:"";width:8px;height:8px;border-radius:50%;background:var(--signal-tone)}
@@ -1080,7 +1087,7 @@ button[aria-busy="true"]::before, .spin { content: ""; display: inline-block; fl
    card-coloured bubbles on the left, muted orange while a question waits for you and muted red when a run
    stopped; you (a person) answer in muted blue on the right. The answer form is the usual one. */
 .cv-chat { --ai: var(--card); --on-ai: var(--text); --ai-ask: var(--card); --ai-stop: #a8403f; --on-tone: #fff;
-  --mine: #243250; --on-mine: var(--text); max-width: 46rem; margin: 0 auto; display: flex; flex-direction: column; }
+  --mine: color-mix(in srgb, var(--busy) 22%, var(--panel)); --on-mine: var(--text); max-width: 46rem; margin: 0 auto; display: flex; flex-direction: column; }
 .cv-post { display: flex; flex-direction: column; gap: 12px; margin: 0 0 22px; min-width: 0; }
 .cv-chat .cv-in { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .cv-avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--ai); color: var(--muted); box-shadow: var(--shadow); }
@@ -1295,6 +1302,9 @@ body.monitor-open .board-strip {display:none}
 /* A label for the row, not one of its tabs. */
 .settings-title {margin-right:14px;padding-right:14px;border-right:1px solid var(--line);font-weight:700;font-size:.6875rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .settings-tabs .d-tab {text-decoration:none}
+.theme-choice {display:flex;align-items:center;gap:9px;margin-left:auto;padding-block:6px;color:var(--muted);font-size:.8125rem}
+.theme-choice select {--field-h:34px}
+@media (max-width:650px) {.theme-choice span {position:absolute;clip-path:inset(50%)} .theme-choice select {padding-inline:9px} .settings-tabs .d-tab {padding-inline:9px}}
 .d-tab[aria-current="page"] {color:var(--text);border-bottom-color:var(--accent)}
 body.settings-open #monitor-page:not([hidden]) {padding:0;display:flex;flex-direction:column}
 
@@ -1998,21 +2008,33 @@ body.settings-open > header > .repo-select {display:none}
 .unit-av { position: relative; flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 13px; background: color-mix(in srgb, var(--busy) 20%, var(--sunken)); color: var(--accent); }
 .unit-av > .i { width: 27px; height: 27px; }
 .unit-av > .cli-logo { width: 28px; height: 28px; }
-.unit-av:has(> .cli-logo) { width: 52px; height: 52px; background: rgb(255 255 255 / .07); } .unit-av:has(> .claude) { background: rgb(217 119 87 / .17); }
+.unit-av:has(> .cli-logo) { width: 52px; height: 52px; background: color-mix(in srgb, var(--text) 7%, transparent); } .unit-av:has(> .claude) { background: rgb(217 119 87 / .17); }
 .unit-av .unit-badge { position: absolute; right: -6px; bottom: -6px; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--raised); border-radius: 8px; background: var(--bg); }
 .unit-badge .cli-logo { width: 14px; height: 14px; }
-.unit-av.host { background: color-mix(in srgb, var(--t-task) 17%, var(--sunken)); color: #6fd6c6; } .unit.off .unit-av { background: var(--sunken); color: var(--faint); }
+.unit-av.host { background: color-mix(in srgb, var(--t-task) 17%, var(--sunken)); color: color-mix(in srgb, var(--t-task) 78%, var(--text)); } .unit.off .unit-av { background: var(--sunken); color: var(--faint); }
 .unit-led { position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; border: 3px solid var(--raised); border-radius: 50%; background: var(--good); } .unit.off .unit-led { border-color: var(--panel); background: var(--faint); }
-.cli-logo { flex: none; display: inline-grid; place-items: center; width: 17px; height: 17px; color: var(--text); font: 600 .6875rem/1 var(--mono); } .cli-logo.claude { color: #e58d6d; }
+.cli-logo { flex: none; display: inline-grid; place-items: center; width: 17px; height: 17px; color: var(--text); font: 600 .6875rem/1 var(--mono); } .cli-logo.claude { color: #e58d6d; } [data-theme=light] .cli-logo.claude { color: #b9512c; }
 .cli-logo svg { width: 100%; height: 100%; fill: currentColor; stroke: none; }
 .state-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: var(--sunken); color: var(--muted); font-size: .75rem; font-weight: 600; white-space: nowrap; }
 .state-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.state-pill.ok { background: var(--good-soft); color: #63d49d; } .state-pill.stop { background: var(--stop-soft); color: #ff8a8c; } .state-pill.warn { background: var(--warn-soft); color: var(--warn); }
+.state-pill.ok { background: var(--good-soft); color: color-mix(in srgb, var(--good) 88%, var(--text)); } .state-pill.stop { background: var(--stop-soft); color: color-mix(in srgb, var(--stop) 85%, var(--text)); } .state-pill.warn { background: var(--warn-soft); color: var(--warn); }
 .unit-facts { flex: 1; display: grid; align-content: start; margin: 0; padding: 6px 18px; border-top: 1px solid var(--line-raised); }
 .unit-facts > div { display: grid; grid-template-columns: 18px 84px minmax(0, 1fr); gap: 9px; align-items: center; padding: 7px 0; font-size: .8125rem; line-height: 1.45; }
 .unit-facts .i { width: 16px; height: 16px; color: var(--faint); } .unit-facts dt, .unit-facts .mut { color: var(--muted); } .unit-facts dd { min-width: 0; margin: 0; }
 .unit-facts .stop { color: var(--stop); } .unit-facts .warn { color: var(--warn); }
 .unit-facts code { padding: 3px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font: .75rem var(--mono); }
-.unit-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line-raised); background: rgb(0 0 0 / .13); }
+.unit-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line-raised); background: rgb(0 0 0 / .13); } [data-theme=light] .unit-foot { background: var(--sunken); }
 .unit-foot > .quiet { margin-left: auto; }
 @media (max-width: 650px) { .count-strip { gap: 8px 22px; } .unit-top { flex-wrap: wrap; padding: 16px; } .unit-top > div:not(.wk) { flex-basis: calc(100% - 70px); } .unit-facts, .unit-foot { padding-inline: 16px; } .unit-facts > div { grid-template-columns: 18px 74px minmax(0, 1fr); } }
+
+/* The light page lies as a sheet on the indigo ground that the top bar and the menu share. */
+[data-theme=light] body:has(> .factory-rail) { background: linear-gradient(165deg, #475577, #565278 52%, #4d4f7c) fixed; }
+[data-theme=light] :is(.board-strip, .layout) { background: var(--bg); }
+[data-theme=light] :is(.board-strip, body.monitor-open .layout) { border-top-left-radius: 16px; overflow: clip; }
+[data-theme=light] .factory-rail a[aria-current=page] { background: rgb(24 24 48 / .42); }
+[data-theme=light] :is(.job-row, .composer-box, .home-view .composer-box, .home-view .composer-repos, .alert) { background: var(--raised); }
+[data-theme=light] .job-row { box-shadow: var(--shadow-card); }
+/* Board colours stay in the headings. On light lanes a tint competes with the cards. */
+[data-theme=light] .lane:is(.tinted, .attention) { background: var(--lane); }
+[data-theme=light] #board .lane:is(.tinted, .attention) { outline-color: transparent; }
+@media (max-width: 650px) { [data-theme=light] .rail-wide .factory-rail { background: linear-gradient(165deg, #475577, #565278 52%, #4d4f7c); } }

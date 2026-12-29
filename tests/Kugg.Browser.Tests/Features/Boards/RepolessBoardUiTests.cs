@@ -220,10 +220,9 @@ public sealed class RepolessBoardUiTests(BrowserFixture browser)
         await page.Locator("#workspace").SelectOptionAsync(new SelectOptionValue { Label = "Discovery" });
         var unclaimedCard = page.Locator(".card", new() { HasTextString = "Unclaimed discovery question" });
         await Assertions.Expect(unclaimedCard).ToBeVisibleAsync();
-        await Assertions.Expect(unclaimedCard.Locator(".c-title .c-source")).ToHaveAccessibleNameAsync("Started via Dashboard");
         await Assertions.Expect(unclaimedCard.Locator(".c-state")).ToContainTextAsync("waiting for CLI");
         await Assertions.Expect(unclaimedCard.Locator("[data-copy-cli]")).ToBeVisibleAsync();
-        await Assertions.Expect(unclaimedCard.Locator(".c-path, .c-crew, .wk, .wk-bar")).ToHaveCountAsync(0);
+        await Assertions.Expect(unclaimedCard.Locator(".c-path, .c-crew, .wk, .wt")).ToHaveCountAsync(0);
         Assert.Equal("none", await unclaimedCard.EvaluateAsync<string>("el => getComputedStyle(el, '::after').animationName"));
         await BrowserLayout.CheckAsync(page, "unclaimed card on board", allSizes: true);
 

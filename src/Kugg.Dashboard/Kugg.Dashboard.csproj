@@ -82,6 +82,7 @@
     <EmbeddedResource Include="Features\Guide\mermaid.min.js" LogicalName="Kugg.Dashboard.mermaid.min.js" />
     <EmbeddedResource Include="Features\Guide\mermaid-diagrams.js" LogicalName="Kugg.Dashboard.mermaid-diagrams.js" />
     <EmbeddedResource Include="Infrastructure\Web\theme.css" LogicalName="Kugg.Dashboard.theme.css" />
+    <EmbeddedResource Include="Infrastructure\Web\theme.js" LogicalName="Kugg.Dashboard.theme.js" />
     <EmbeddedResource Include="Infrastructure\Web\kugg-mark.svg" LogicalName="Kugg.Dashboard.kugg-mark.svg" />
     <EmbeddedResource Include="Features\Guide\flow.css" LogicalName="Kugg.Dashboard.flow.css" />
     <EmbeddedResource Include="Features\Guide\flow.js" LogicalName="Kugg.Dashboard.flow.js" />

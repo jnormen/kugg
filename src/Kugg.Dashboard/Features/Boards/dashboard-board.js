@@ -93,7 +93,7 @@ const BoardControls = (() => {
     if (!entry || entry.repo.id !== repo) return null
     const {stage, workflow, actions, publishedHead, mergeCommit, pullRequest, title} = entry.job
     return JSON.stringify([repo, job, stage, workflow?.visit, actions, publishedHead, mergeCommit,
-      pullRequest?.url, title, card.querySelector('.c-state').textContent,
+      pullRequest?.url, title, cardStatus(entry.job, entry.live)[0],
       card.querySelector('.c-stop')?.disabled, card.classList.contains('lit')])
   }
   function sync() {

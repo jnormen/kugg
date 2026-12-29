@@ -39,21 +39,16 @@ public sealed class BoardTagTests(BrowserFixture browser)
     }
 
     [Fact]
-    public async Task Cards_ShowTwoTagsAndTheRestAsANumber_ButNoneInCompact()
+    public async Task Cards_ShowTwoTagsAndTheRestAsANumber()
     {
         // Arrange
         await using var context = await browser.NewContextAsync();
-        var page = await DemoAsync(context);
-        var sut = page.Locator("#board .card[data-job^='008'] .c-topics");
 
         // Act
-        await page.Locator("#card-density").SelectOptionAsync("standard");
+        var page = await DemoAsync(context);
 
         // Assert
-        await Assertions.Expect(sut).ToHaveTextAsync("PaymentsSecurity+1");
-        await page.Locator("#card-density").SelectOptionAsync("compact");
-        await Assertions.Expect(sut).ToBeHiddenAsync();
-        await Assertions.Expect(Tags(page)).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#board .card[data-job^='008'] .c-topics")).ToHaveTextAsync("PaymentsSecurity+1");
     }
 
     [Fact]

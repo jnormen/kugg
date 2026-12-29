@@ -6,8 +6,8 @@ public sealed class DashboardConfigurations : TheoryData<int, bool>
 {
     public DashboardConfigurations()
     {
-        // Kugg is always dark. JobsTests checks every width against both system preferences,
-        // so the other tests cover each width and each preference once.
+        // The theme follows the computer. ThemeTests covers the choice, so the other tests
+        // see each width and each theme once.
         Add(1440, true);
         Add(390, false);
     }

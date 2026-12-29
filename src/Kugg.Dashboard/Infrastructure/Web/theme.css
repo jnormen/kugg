@@ -1,18 +1,24 @@
-:root {
+/* Kugg in the dark. The game keeps it in the light theme too. */
+:root, #star-shift {
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --mono: "Cascadia Mono", ui-monospace, Consolas, monospace;
   color-scheme: dark;
-  --bg: #0f1114; --panel: #16191d; --lane: #13161a; --raised: #1b1f24; --card: #282e36; --card-hover: #2f3640; --card-ground: #1b1f24; --card-ground-hover: #21262c; --sunken: #1a1e23;
+  --bg: #0f1114; --panel: #16191d; --lane: #13161a; --raised: #1b1f24; --card: #282e36; --card-hover: #2f3640; --card-ground: #1b1f24; --sunken: #1a1e23;
   --line: #272c33; --line-strong: #3a414b; --line-raised: #323943; --line-card: #434c59;
   --text: #eef0f3; --muted: #a3abb8; --faint: #97a0ae;
   --accent: #8fb0ff; --accent-soft: rgb(91 140 255 / .13);
   /* The one main button of a page, and a job that is being worked on. */
   --solid: #306bfc; --busy: #5b8cff; --busy-line: #5b83d6; --on-busy: #b9ceff;
+  /* A card: one quiet frame for all of them, a colour of its own only when it needs you or failed. */
+  --card-frame: #4a525e; --card-tint: 15%; --wait-line: #7b8592;
+  --step-low: #39414b; --step-high: #7d8794; --step-fill: #303740; --step-ink: #c3c9d1;
+  --need: var(--warn); --need-ink: var(--warn); --need-long: var(--warn);
+  --ask: var(--warn-soft); --on-ask: var(--warn); --ask-hover: var(--warn); --on-ask-hover: var(--on-warn);
   --card-ok: #8eb9a3; --card-rejected: #ff9090;
   --good: #4cc38a; --warn: #f0b34a; --stop: #f2696b; --done: #6c8cff; --on-warn: #161719;
   --good-soft: rgb(76 195 138 / .2); --warn-soft: rgb(240 179 74 / .16); --stop-soft: rgb(242 105 107 / .2);
   /* Needs you and warnings share one amber. Boards may name either token. */
-  --attn: var(--warn); --attn-soft: var(--warn-soft);
+  --attn: var(--need-ink); --attn-soft: var(--warn-soft);
   --t-story: #5e9bff; --t-bug: #ef6f73; --t-issue: #d9905a; --t-task: #45bfae;
   /* What a card is about. Never amber, red or blue: those mean needs you, failed and running. */
   --tag-1: #c084fc; --tag-2: #2dd4bf; --tag-3: #f472b6; --tag-4: #94a3b8; --tag-5: #a3b85c; --tag-6: #c4a08a;
@@ -21,6 +27,46 @@
   --shadow-lift: 0 2px 4px rgb(0 0 0 / .5), 0 18px 32px -8px rgb(0 0 0 / .9), inset 0 1px 0 rgb(255 255 255 / .09);
   --shadow-pick: 0 8px 18px -8px rgb(0 0 0 / .65), 0 4px 10px rgb(0 0 0 / .25);
   --sk: #282d34; --sk-shine: #363d47;
+  --code: #101620; --on-code: #e2e8f4;
+  /* The colours of the flow map and of the boards in the workspace view. */
+  --flow-1: #8fb9ff; --flow-2: #b7a1ff; --flow-3: #82ccf9; --flow-4: #67dac7; --flow-5: #9fdeb6; --flow-6: #efba88; --flow-7: #a8b6d2;
+  --node-1: #a9b6d3; --node-2: #6f9cff; --node-3: #7fd1ae; --node-4: #e39a5c; --node-5: #c79bf2;
+}
+
+/* Kugg in the light: white cards on a grey-lilac page, with the menu on an indigo ground around it. */
+[data-theme=light] {
+  color-scheme: light;
+  --bg: #d9d8de; --panel: #e4e3e9; --lane: #cfcdd5; --raised: #f7f6fa; --card: #e9e8ee; --card-hover: #e2e0e8; --card-ground: #fff; --sunken: #edecf1;
+  --line: #c6c4ce; --line-strong: #bbb9c5; --line-raised: #d0ced8; --line-card: #8b8a96;
+  --text: #17171d; --muted: #4f4e5a; --faint: #4b4a54;
+  --accent: #2a4bad; --accent-soft: rgb(49 87 200 / .12);
+  --solid: #3d5bd0; --busy: #3f62e0; --busy-line: #8299e2; --on-busy: #24409f;
+  --card-frame: #8b8a96; --card-tint: 13%; --wait-line: #7d7c88;
+  --step-low: #d0cfd8; --step-high: #85848f; --step-fill: #e3e2e9; --step-ink: #3a3a44;
+  --need: #d0450b; --need-ink: #9c3307; --need-long: #9a4a00;
+  --ask: #d0450b; --on-ask: #fff; --ask-hover: #a83706; --on-ask-hover: #fff;
+  --card-ok: #226a48; --card-rejected: #97262c;
+  --good: #145c3c; --warn: #8d3c00; --stop: #97262c; --done: #3d5bd0; --on-warn: #fff;
+  --good-soft: rgb(27 122 79 / .14); --warn-soft: rgb(226 110 20 / .17); --stop-soft: rgb(187 47 54 / .13);
+  --attn-soft: rgb(212 70 11 / .13);
+  --t-story: #0a7aff; --t-bug: #f03a3f; --t-issue: #f08015; --t-task: #00a895;
+  --tag-1: #9b45ff; --tag-2: #00b3a4; --tag-3: #f5358f; --tag-4: #8a8d99; --tag-5: #86a81c; --tag-6: #b9743f;
+  --shadow: 0 1px 2px rgb(40 36 70 / .08);
+  --shadow-card: 0 1px 2px rgb(30 28 50 / .1);
+  --shadow-lift: 0 2px 4px rgb(40 36 70 / .12), 0 12px 24px -8px rgb(40 36 70 / .25);
+  --shadow-pick: 0 8px 18px -8px rgb(40 36 70 / .35), 0 4px 10px rgb(40 36 70 / .12);
+  --sk: #d2d0d9; --sk-shine: #e6e5eb;
+  --code: #f4f3f8; --on-code: #22222b;
+  --flow-1: #2f62c4; --flow-2: #6a4bc4; --flow-3: #1f6f9f; --flow-4: #117568; --flow-5: #2a7548; --flow-6: #9a5414; --flow-7: #4f5d7c;
+  --node-1: #55637f; --node-2: #2f62c4; --node-3: #227a55; --node-4: #a3560f; --node-5: #7a45b0;
+}
+/* The top bar and the menu are light on dark in both themes. */
+[data-theme=light] :is(body > header:not(#browser-status), .factory-rail) {
+  --text: #fff; --muted: #d9dbea; --faint: #c9cce0; --line: rgb(255 255 255 / .16); --line-strong: rgb(255 255 255 / .26);
+  --panel: transparent; --raised: rgb(20 20 45 / .28); --card: rgb(20 20 45 / .32); --sunken: rgb(20 20 45 / .28);
+  --warn: #ffc66b; --attn: #ffc66b; --good: #63d9a0; --stop: #ffb0b0; --accent: #c4d2ff; --accent-soft: rgb(255 255 255 / .14);
+  --chrome: linear-gradient(165deg, #475577, #565278 52%, #4d4f7c);
+  color: var(--text); border-color: transparent;
 }
 
 /* Text sizes are in rem: from 1600 px, type and the page frame grow with the window up to 18 px and 1880 px, without zooming layout. */

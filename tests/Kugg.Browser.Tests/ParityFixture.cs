@@ -146,9 +146,10 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         const anim = (selector, pseudo) => page.getComputedStyle(card.querySelector(selector), pseudo).animationName
         const animations = [anim('.c-path .visit.run'), anim('.c-crew .member.run')]
         """);
-        await CheckAsync("animations", new[] { "none", "none" }, "running step and agent icons stay still");
-        await DefineAsync("const cost = card.querySelector('.cost').textContent");
-        await CheckAsync("cost", "$0.50", "card cost");
+        await CheckAsync("card.classList.contains('silent')", true, "the agent has gone silent");
+        await CheckAsync("animations", new[] { "none", "none" }, "step and agent icons stay still on a silent card");
+        await DefineAsync("const cost = page.costOf(job)");
+        await CheckAsync("cost", "$0.50", "job cost");
         await CheckAsync("doc.querySelector('#kpis .kpi:last-child b').textContent", await page.EvaluateAsync<JsonElement>("cost"), "board spend");
         await DefineAsync("""
         const runs = doc.createElement('div')
@@ -204,7 +205,6 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         await page.EvaluateAsync("active?.ready");
         await DefineAsync("const added = intakeCard()");
         await CheckAsync("added.querySelector('.c-path')", null, "compact intake card");
-        await CheckAsync("added.querySelector('.cost')", null, "unreported cost");
         if (!reduced)
         {
             await CheckAsync("entryEffect", "card-in", "entry animation");
@@ -250,9 +250,8 @@ internal sealed class ParityFixture(IPage page, bool reduced)
         await CheckAsync("[...implementing.querySelectorAll('.c-path .visit')].map(el => el.classList[1])",
             new[] { "run", "todo" }, "returning to Build resets its checks without repeating previous rounds");
         await CheckAsync("reviewing.querySelectorAll('.c-path .visit').length", 1, "only this column's steps appear");
-        await CheckAsync("implementing.querySelector('.c-now').textContent.replace(/ · active [^—]*ago/, '')", "builder · claude-sonnet-5.5 — Add the assertion missing for AC-2", "what the running member does now, with its model");
-        await CheckAsync("/ · active [^—]*ago — /.test(implementing.querySelector('.c-now').textContent)", true, "how long ago the running member was last heard from");
-        await CheckAsync("!!implementing.querySelector('.c-end .agent')", true, "the card names the CLI and the model");
+        await CheckAsync("implementing.querySelector('.c-run').title", "GitHub Copilot · claude-sonnet-5.5", "the card names the harness and the model");
+        await CheckAsync("implementing.querySelector('.c-now')", null, "a card that works as usual needs no text about it");
         await CheckAsync("/undefined|NaN/.test(reviewing.textContent + implementing.textContent)", false, "nothing unset is printed on the cards");
     }
 

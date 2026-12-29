@@ -1,6 +1,7 @@
 // Render the chapter overview on entry. Defer diagrams in later sections until they approach the viewport.
 (() => {
-  const theme = 'dark';
+  const theme = () => document.documentElement.dataset.theme === 'light' ? 'neutral' : 'dark';
+  const drawn = new Set();
   const runtimeUrl = new URL('mermaid.min.js', document.currentScript.src).href;
   let runtime, sequence = 0, queue = Promise.resolve();
   const entries = new WeakMap();
@@ -19,7 +20,7 @@
     queue = queue.then(async () => {
       try {
         const mermaid = await load();
-        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme, fontFamily: 'system-ui, sans-serif' });
+        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: theme(), fontFamily: 'system-ui, sans-serif' });
         // Isolate Mermaid's temporary measuring elements, including when parsing fails.
         const scratch = document.createElement('div');
         scratch.style.cssText = 'position:absolute;left:-100000px;top:0';
@@ -35,7 +36,8 @@
           picture.setAttribute('role', 'img');
           picture.setAttribute('aria-label', entry.label);
         }
-        entry.host.dataset.diagramTheme = theme;
+        entry.host.dataset.diagramTheme = theme();
+        drawn.add(entry);
       } catch {
         const status = document.createElement('p');
         status.setAttribute('role', 'status');
@@ -70,4 +72,5 @@
     if (heading?.matches('h1') || (heading?.id && location.hash === '#' + heading.id)) draw(entry);
     else observer.observe(host);
   }
+  addEventListener('themechange', () => drawn.forEach(draw));
 })();

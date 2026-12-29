@@ -98,7 +98,7 @@
 .lib-ref span {flex:1;min-width:0}
 .lib-ref small {display:block;color:var(--muted);font-size:.75rem}
 .lib-ref .i {width:16px;height:16px;color:var(--muted)}
-.lib-var {padding:2px 5px;border:0;border-radius:5px;background:color-mix(in srgb,var(--busy) 17%,transparent);color:#bcd0ff;font:.8125em var(--mono)}
+.lib-var {padding:2px 5px;border:0;border-radius:5px;background:color-mix(in srgb,var(--busy) 17%,transparent);color:var(--on-busy);font:.8125em var(--mono)}
 @media(max-width:1180px) {
   .lib-content:has(.lib-side) {grid-template-columns:minmax(0,1fr);gap:0}
   .lib-side {padding:22px 0 0;margin-top:22px;border-left:0;border-top:1px solid var(--line)}

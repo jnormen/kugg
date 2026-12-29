@@ -52,10 +52,12 @@ function render() {
     $('repo').parentElement.hidden = repositories.length === 1
   }
   // The repositories the shown boards' cards work in.
-  const cardRepos = [...new Set(visibleSources().flatMap(r => r.jobs.map(e => cardRepo(e.job) || NO_REPOSITORY)))].sort((a, b) => repoName(a).localeCompare(repoName(b)))
+  const repoCounts = new Map()
+  for (const {job} of visibleSources().flatMap(r => r.jobs)) for (const id of filterRepos(job)) repoCounts.set(id, (repoCounts.get(id) || 0) + 1)
+  const cardRepos = [...repoCounts.keys()].sort((a, b) => repoName(a).localeCompare(repoName(b)))
   if (selectedCardRepo && !cardRepos.includes(selectedCardRepo)) selectedCardRepo = ''
   $('card-repo').parentElement.hidden = cardRepos.length < 2
-  setHtml($('card-repo'), [['', 'All repositories'], ...cardRepos.map(r => [r, repoName(r)])].map(([id, name]) =>
+  setHtml($('card-repo'), [['', 'All repositories'], ...cardRepos.map(r => [r, `${repoName(r)} (${repoCounts.get(r)})`])].map(([id, name]) =>
     `<option value="${esc(id)}" ${id === selectedCardRepo ? 'selected' : ''}${id && id !== NO_REPOSITORY ? ` title="${esc(id)}"` : ''}>${esc(name)}</option>`).join(''))
   const boards = new Map(repoSources().filter(r => r.workspaceId).map(r => [r.workspaceId, r.workspaceName]))
   if (!boards.has(selectedWorkspace)) selectedWorkspace = ''
@@ -179,9 +181,12 @@ function costOf(job) {
 }
 
 // A card names its repository when the cards shown work in more than one.
-const repoTag = (repo, job) => !$('card-repo').parentElement.hidden && !selectedCardRepo
-  ? `<span class="tag" title="${esc(cardRepo(job))}">${esc(repoName(cardRepo(job)))}</span>`
-  : selectedRepo === 'all' && !data.repos.some(r => r.teamId) && data.repos.length > 1 ? `<span class="tag">${esc(repo.name)}</span>` : ''
+function repoLine(repo, job) {
+  const line = (name, title, more = 0) => `<div class="c-where" title="${esc(title)}">${actionIcon('repo')}<b>${esc(name)}</b>${more ? `<small>+${more}</small>` : ''}</div>`
+  const repos = jobRepos(job)
+  if (!$('card-repo').parentElement.hidden && !selectedCardRepo) return repos.length ? line(repoName(repos[0]), repos.join(', '), repos.length - 1) : ''
+  return selectedRepo === 'all' && !data.repos.some(r => r.teamId) && data.repos.length > 1 ? line(repo.name, repo.name) : ''
+}
 const reviewButton = (job, repo, inline = false) => reviewable(job) ? `<button class="rv-btn${inline ? ' inline' : ''}" data-review data-repo="${esc(repo.id)}" data-job="${esc(job.id)}">${icon('diff')}${
   inline ? 'Review' : job.stage === 'needs-human' ? 'Review before you decide' : 'Review the change'}</button>` : ''
 const cardAge = job => job.ended ? `<span>${ago(job.created, job.ended)}</span>` : since(job.created)
@@ -274,11 +279,44 @@ function tagRow(tags = []) {
     more.length ? `<span title="${esc(more.join(', '))}" aria-label="${esc(more.join(', '))}">+${more.length}</span>` : ''}</div>`
 }
 
+// Who runs a working card: the harness, its model and the thinking level when one was asked for or reported.
+function runLine(job) {
+  const run = (job.steps || []).findLast(s => s.status === 'running' && !isConsultation(s) && !isToolRun(s))
+  if (!run) return ''
+  const harness = run.tool || job.tool, model = run.models?.[0] || (/^auto(matic)?$/i.test(run.requestedModel || '') ? '' : run.requestedModel), level = run.reportedEffort || run.requestedEffort
+  if (!harness && !model) return ''
+  const title = [harness && harnessName(harness), model, level && 'thinking ' + level].filter(Boolean).join(' · ')
+  return `<div class="c-run" title="${esc(title)}">${harness ? harnessLogo(harness) : ''}<b>${esc(model || harnessName(harness))}</b>${level ? `<span>${esc(level)}</span>` : ''}</div>`
+}
+
+// A card that waits for something other than the owner says what for. A runner that has not come in ten minutes
+// may need the owner after all, so the row turns amber and the card says which runner the job needs.
+const LONG_WAIT = 10 * 60000
+function waitState(job, live) {
+  if (cardStatus(job, live)[0] !== 'waiting') return null
+  if (prIsWaiting(job)) return { text: 'Waiting for checks', since: waitStart(job), title: job.pullRequest.waitReason || 'Waiting for PR checks or merge confirmation.' }
+  const delayed = scheduled(job, live)
+  if (delayed) {
+    const at = new Date(job.workflow.notBefore), today = at.toDateString() === new Date(now()).toDateString()
+    return { text: 'Starts at', at: at.toLocaleString(undefined, today ? {timeStyle: 'short'} : {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}), title: delayed }
+  }
+  const since = waitStart(job), title = runnerWaitText(job), long = now() - ms(since) >= LONG_WAIT
+  const needs = title.match(/waits for a runner: (.+)/i)?.[1] || ''
+  return { text: 'Waiting for runner', since, title, long, reason: long && needs ? needs[0].toUpperCase() + needs.slice(1) : '' }
+}
+// The wait began when the runner was asked for after the last run, otherwise when the card entered the step.
+function waitStart(job) {
+  const events = job.events || [], entered = events.findLast(e => /^Entered /.test(e.text || ''))?.at
+  const from = Math.max(ms(entered) || 0, ...(job.steps || []).map(s => ms(s.ended)).filter(Number.isFinite))
+  return events.find(e => ms(e.at) >= from && /waits for a runner/i.test(e.text || ''))?.at || entered || job.updated
+}
+const waitRow = wait => `${wait.reason ? `<p class="c-now" title="${esc(wait.title)}">${esc(wait.reason)}</p>` : ''}<div class="wt" title="${esc(wait.title)}">${
+  actionIcon('clock')}${wait.text}<time>${wait.since ? since(wait.since) : esc(wait.at)}</time></div>`
+
 // Each card shows its current work and the owner's action.
 function card({ job, repo, live, files }, column) {
   const [state, tone] = cardStatus(job, live), finished = tone === 'done' || tone === 'quiet', dim = !boardLit(job, repo), lit = boardLitOnly(job, repo)
   const waitingCli = awaitingCli(job)
-  const tags = repoTag(repo, job), cost = costOf(job)
   const action = waitingCli ? copyCliButton(repo.id, job.id)
     : prNeedsHuman(job) ? pullRequestLink(job.pullRequest.url)
     : decisionLabel(job, repo, live) && !stopOnly(job) ? actionButton(job, repo, live) : reviewButton(job, repo)
@@ -286,26 +324,26 @@ function card({ job, repo, live, files }, column) {
   const cardTone = state === 'rejected' ? 'rejected' : waitingCli ? 'unclaimed' : tone
   const step = job.workflow?.stepName || (job.stage === 'rejected' ? state : job.stage)
   const progress = finished || waitingCli ? '' : columnProgress(job, repo, live, column), stopped = progress || column?.compact ? '' : stopLine(job, repo, state)
-  const work = workStrip({job, repo, live}), asks = state === 'needs you'
-  return `<article class="card tone-${cardTone} t-${esc(job.type || 'none')}${asks ? ' asks' : ''}${work ? ' working' : ''}${dim ? ' dim' : lit ? ' lit' : ''}" data-repo="${esc(repo.id)}" data-job="${esc(job.id)}" style="view-transition-name:${transitionName(repo, job)}">
+  const work = workStrip({job, repo, live}), asks = state === 'needs you', wait = waitState(job, live)
+  // Work and waiting have their own row. The word in the corner is for everything else.
+  const word = state === 'running' || wait ? '' : `<span class="c-state">${asks ? icon('human') : cardTone === 'rejected' ? icon('stopped') : tone === 'done' ? icon('done') : '<i></i>'}${state}</span>`
+  return `<article class="card tone-${cardTone} t-${esc(job.type || 'none')}${asks ? ' asks' : ''}${work ? ' working' : ''}${work && isSilent(job, repo, live) ? ' silent' : ''}${wait ? ' waits' : ''}${wait?.long ? ' long' : ''}${dim ? ' dim' : lit ? ' lit' : ''}" data-repo="${esc(repo.id)}" data-job="${esc(job.id)}" style="view-transition-name:${transitionName(repo, job)}">
     <button type="button" class="c-actions" aria-label="Actions for ${esc(job.title)}" aria-haspopup="dialog" aria-controls="card-actions" title="Actions">${actionIcon('more')}</button>
     <div class="c-head"><span class="c-type"><span class="type-bar" aria-hidden="true"></span>${esc(typeName(job.type))}</span><span class="c-id"${
-      job.reference ? ` title="Reference: ${esc(job.reference)}"` : ''}>#${esc(job.id.split('-')[0])}${job.reference ? ' · ' + esc(referenceLabel(job.reference)) : ''}</span><span class="c-state">${asks ? icon('human') : cardTone === 'rejected' ? icon('stopped') : tone === 'done' ? icon('done') : '<i></i>'}${state}</span></div>
-    <div class="c-title ${job.stage === 'rejected' ? 'struck' : ''}">${cardSource(job)}<button class="open-btn" aria-label="Open ${esc(job.id)}: ${esc(job.title)}">${esc(job.title)}</button></div>
+      job.reference ? ` title="Reference: ${esc(job.reference)}"` : ''}>#${esc(job.id.split('-')[0])}${job.reference ? ' · ' + esc(referenceLabel(job.reference)) : ''}</span>${word}</div>
+    <div class="c-title ${job.stage === 'rejected' ? 'struck' : ''}"><button class="open-btn" aria-label="Open ${esc(job.id)}: ${esc(job.title)}">${esc(job.title)}</button></div>
+    ${repoLine(repo, job)}
     ${tagRow(job.tags)}
     ${stopped}
-    ${tags ? `<div class="c-tags">${tags}</div>` : ''}
     ${progress}
-    ${finished ? '' : waitingCli ? '<p class="c-now">Paste the command into your agent CLI to start.</p>' : nowLine(job, repo, live)}
+    ${finished || wait ? '' : waitingCli ? '<p class="c-now">Paste the command into your agent CLI to start.</p>' : nowLine(job, repo, live)}
     ${action}
-    ${work}
+    ${work ? runLine(job) + work : ''}${wait ? waitRow(wait) : ''}
     <div class="c-end">
       ${conversationButton(job, files)}
-      ${cost ? `<span class="cost">${esc(cost)}</span>` : ''}${agentOf(job)}
       ${asks || stopped ? '' : `<span class="c-step" title="${esc(step)}">${esc(step)}</span>`}
-      <span class="c-people">${work ? '' : cardAge(job)}${peopleButton(job)}</span>${stop}
+      <span class="c-people">${work || wait ? '' : cardAge(job)}${peopleButton(job)}</span>${stop}
     </div>
-    ${work ? `<span class="wk-bar${isSilent(job, repo, live) ? ' silent' : ''}" aria-hidden="true"></span>` : ''}
   </article>`
 }
 
@@ -492,16 +530,15 @@ function nowState(job, repo, live) {
   return question ? { question } : null
 }
 
-// One line of what happens now: the running members and their last action, or the start of the question.
+// One line only when something is not as usual: the question, the failure, a stopped or a silent agent.
 function nowLine(job, repo, live) {
+  if (live && contactLost(job)) return `<p class="c-now stall">No contact with the runner${job.assignment.lastContact ? ' for ' + since(job.assignment.lastContact) : ''}</p>`
   const state = nowState(job, repo, live)
   if (!state) return ''
   if (state.question) return `<p class="c-now" title="${esc(state.question)}">${esc(state.question)}</p>`
-  const {last, model, what, hung} = state
-  const names = `<b>${esc(state.names)}</b>${model ? ` · ${esc(model)}` : ''}`
-  if (!live) return `<p class="c-now">${names} stopped ${since(last.lastEventAt || last.started)} ago — last: ${esc(what)}</p>`
-  return hung ? `<p class="c-now stall" title="Nothing from the agent since this command started. It is stopped as hung after ${repo.stallTimeoutMinutes || 20} min without output.">${
-    names} — no output for ${since(hung.lastEventAt || hung.started)}: ${esc(what)}</p>` : `<p class="c-now">${names} · active ${since(last.lastEventAt || last.started)} ago — ${esc(what)}</p>`
+  const {last, what, hung} = state
+  if (!live) return `<p class="c-now" title="${esc(what)}">Last: ${esc(what)}, ${since(last.lastEventAt || last.started)} ago</p>`
+  return hung ? `<p class="c-now stall" title="Last: ${esc(what)}. The agent is stopped as hung after ${repo.stallTimeoutMinutes || 20} min without output.">No output for ${since(hung.lastEventAt || hung.started)}</p>` : ''
 }
 
 // ---- Activity feed -------------------------------------------------------------------------

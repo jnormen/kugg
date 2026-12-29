@@ -40,17 +40,11 @@ const unitFact = (glyph, label, html) => `<div>${glyph}<dt>${label}</dt><dd>${ht
 const statePill = (tone, text, cls = '') => `<span class="state-pill ${tone} ${cls}">${esc(text)}</span>`
 const countStrip = (counts, cls = '') => `<div class="count-strip ${cls}">${counts.map(([value, label, tone]) =>
   `<div class="${tone || ''}"><strong>${esc(value)}</strong> ${label}</div>`).join('')}</div>`
-function cardSource({source, sourceCli}) {
+// Where a job came from, in words: a harness, the dashboard or a connection.
+function sourceName({source, sourceCli}) {
   if (!source) return ''
-  const cli = source === 'mcp' || source === 'cli'
-  const key = cli ? sourceCli : source
-  const mark = Object.hasOwn(SOURCE_MARKS, key) && SOURCE_MARKS[key]
-  const name = mark ? mark.name : cli ? 'CLI / MCP' : triggerLabel(source)
-  const label = esc('Started via ' + name)
-  const glyph = mark
-    ? `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="${mark.path}"/></svg>`
-    : triggerIcon(cli ? 'mcp' : source)
-  return `<span class="c-source" role="img" aria-label="${label}" title="${label}">${glyph}</span>`
+  const cli = source === 'mcp' || source === 'cli', key = cli ? sourceCli : source
+  return Object.hasOwn(SOURCE_MARKS, key) ? SOURCE_MARKS[key].name : cli ? 'CLI / MCP' : triggerLabel(source)
 }
 // The mark on a column that receives new cards; pointing at it names the sources.
 // Whether cards can be started on a board from the dashboard: one of its columns lists that trigger.
@@ -266,14 +260,8 @@ function setActivity(show, remember = true) {
   if (remember) localStorage.setItem('factory.activity', show ? 'on' : 'off')
 }
 setActivity(localStorage.getItem('factory.activity') === 'on', false)
-const density = $('card-density')
-density.value = localStorage.getItem('factory.density') || 'standard'
-if (!density.value) density.value = 'standard'
-document.body.dataset.density = density.value
-density.onchange = () => {
-  document.body.dataset.density = density.value
-  localStorage.setItem('factory.density', density.value)
-}
+$('theme').value = KuggTheme.choice()
+$('theme').onchange = e => KuggTheme.choose(e.target.value)
 $('activity-toggle').onclick = () => setActivity($('activity').hidden)
 $('activity-close').onclick = () => setActivity(false)
 
@@ -622,6 +610,9 @@ const ownerName = r => r.teamName || r.name
 // A card's first repository: its git address, shown by its last part.
 const cardRepo = job => job.repo || ''
 const NO_REPOSITORY = 'none'
+const jobRepos = job => [...new Set([job.repo, ...(job.otherRepositories || []).map(other => other.repo)].filter(Boolean))]
+// A job is found on every repository it changes.
+const filterRepos = job => jobRepos(job).length ? jobRepos(job) : [NO_REPOSITORY]
 const repoName = repo => repo && repo !== NO_REPOSITORY ? repo.split(/[\\/]/).filter(Boolean).pop() : 'No repository'
 let selectedCardRepo = ''
 // A board by its owner and name: "unsquared / Dark Factory".
@@ -634,7 +625,7 @@ const visibleSources = () => repoSources().filter(r => monitorView !== 'boards' 
 function visible() {
   const sources = visibleSources()
   return sources.flatMap(repo => repo.jobs.map(j => ({...j, repo})))
-    .filter(e => monitorView !== 'boards' || !selectedCardRepo || (cardRepo(e.job) || NO_REPOSITORY) === selectedCardRepo)
+    .filter(e => monitorView !== 'boards' || !selectedCardRepo || filterRepos(e.job).includes(selectedCardRepo))
 }
 
 function boardLanes() {

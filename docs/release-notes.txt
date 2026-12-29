@@ -1,0 +1,6 @@
+[new] Choose System, Light or Dark in Settings. System follows your computer, and the handbook uses the same theme.
+[new] A card that waits has a dashed frame and says what it waits for and for how long: a runner, checks or a start time.
+[new] Each card shows its repository, and the repository filter shows how many jobs each one has.
+[improved] Cards are calmer. A strip shows the type, the background shows the state, and only a card that needs you pulses.
+[improved] A working card shows its harness, model and thinking level. How the job started is in the opened card.
+[improved] The choice between Compact, Standard and Detailed cards is gone.

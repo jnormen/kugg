@@ -98,26 +98,27 @@ internal sealed partial class ParityChecks
         await WaitAsync("(render(), document.querySelectorAll('#board .card').length > 2)", "the demo board");
         var board = await ReadWhenAsync("""
         (() => {
-          const cards = [...document.querySelectorAll('#board .card')], word = c => c.querySelector('.c-state').textContent.trim()
+          const cards = [...document.querySelectorAll('#board .card')], word = c => c.querySelector('.c-state')?.textContent.trim() || (c.querySelector('.wk') ? 'running' : 'waiting')
           const running = cards.find(c => word(c) === 'running' && c.querySelector('.wk:not(.silent)')), waits = cards.find(c => ['needs you', 'asks you', 'read the spec'].includes(word(c)))
           const others = cards.filter(c => !['running', 'judging', 'needs you'].includes(word(c)))
           if (!running || !waits) return null
-          const type = running.querySelector('.c-type .type-bar'), work = running.querySelector('.wk'), bar = running.querySelector('.wk-bar'), probe = document.createElement('i')
+          const type = running.querySelector('.c-type .type-bar'), work = running.querySelector('.wk'), step = running.querySelector('.visit.run'), probe = document.createElement('i')
           probe.style.color = 'var(--' + [...running.classList].find(c => c.startsWith('t-')) + ')'; running.append(probe); const typeColour = getComputedStyle(probe).color; probe.remove()
-          return {ring: work ? getComputedStyle(work.querySelector('.wk-ring')).animationName : 'no ring', bar: bar ? getComputedStyle(bar, '::after').animationName : 'no bar',
+          return {ring: work ? getComputedStyle(work.querySelector('.wk-ring')).animationName : 'no ring', step: step ? getComputedStyle(step).animationName : 'no step',
             work: work?.textContent.trim() || '', typed: getComputedStyle(type).backgroundColor === typeColour,
-            dot: getComputedStyle(running.querySelector('.c-state i')).animationName,
+            strip: getComputedStyle(type).animationName, runs: running.querySelector('.c-run')?.textContent.trim() || '',
             waitDot: getComputedStyle(waits.querySelector('.c-state svg')).animationName,
-            waits: getComputedStyle(waits, '::after').animationName, waitsWork: !!waits.querySelector('.wk, .wk-bar'),
-            stray: others.filter(c => c.querySelector('.wk, .wk-bar') || getComputedStyle(c, '::after').animationName !== 'none' ||
-              getComputedStyle(c.querySelector('.c-state > :first-child')).animationName !== 'none').map(c => c.dataset.job)}
+            waits: getComputedStyle(waits, '::after').animationName, waitsWork: !!waits.querySelector('.wk'),
+            stray: others.filter(c => c.querySelector('.wk') || getComputedStyle(c, '::after').animationName !== 'none' ||
+              [...c.querySelectorAll('.c-state > :first-child, .visit')].some(e => getComputedStyle(e).animationName !== 'none')).map(c => c.dataset.job)}
         })()
         """, "a running and a waiting card on the board");
         Assert.Equal(reduced ? "none" : "work-spin", Text(board, "ring"));
-        Assert.Equal(reduced ? "none" : "work-slide", Text(board, "bar"));
+        Assert.Equal(reduced ? "none" : "step-breathe", Text(board, "step"));
         Assert.Matches(@"^Working(\d+h )?\d+m \d\ds$", Text(board, "work"));
         Assert.True(Flag(board, "typed"));
-        Assert.Equal("none", Text(board, "dot"));
+        Assert.Equal("none", Text(board, "strip"));
+        Assert.StartsWith("claude-sonnet-5.5", Text(board, "runs"));
         Assert.Equal("none", Text(board, "waitDot"));
         Assert.Equal(reduced ? "none" : "needs-breathe", Text(board, "waits"));
         Assert.False(Flag(board, "waitsWork"));
@@ -184,19 +185,17 @@ internal sealed partial class ParityChecks
         var waitState = await ReadWhenAsync("""
         (() => {
           const card = document.querySelector('#board .card[data-job="' + window.__waitJobId + '"]')
-          const now = card?.querySelector('.c-now')?.textContent.trim() || ''
+          const now = card?.querySelector('.wt')?.title || ''
           if (!card || !now.includes('waits for a runner')) return null
           return {
-            state: card.querySelector('.c-state')?.textContent.trim(),
-            light: !!card.querySelector('.wk, .wk-bar'),
-            dot: getComputedStyle(card.querySelector('.c-state i')).animationName,
+            state: card.querySelector('.wt').textContent.replace(/\d+s$/, '').trim(),
+            light: !!card.querySelector('.wk, .visit.run'),
             now
           }
         })()
         """, "a card queued for a runner shows waiting state and why");
-        Assert.Equal("waiting", Text(waitState, "state"));
+        Assert.Equal("Waiting for runner", Text(waitState, "state"));
         Assert.False(Flag(waitState, "light"));
-        Assert.Equal("none", Text(waitState, "dot"));
         Assert.Contains("waits for a runner", Text(waitState, "now"));
         await LayoutAsync("the board with an activity feed containing a long runner URL");
 
