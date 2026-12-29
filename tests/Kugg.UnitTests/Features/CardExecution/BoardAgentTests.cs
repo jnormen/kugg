@@ -418,6 +418,7 @@ public sealed class BoardAgentTests : IDisposable
     [InlineData("dark-factory", "build", "workflow/build", true)]
     [InlineData("dark-factory", "review", "review/test-mindset", false)]
     [InlineData("dark-factory", "review", "review/observability-review", false)]
+    [InlineData("bug-factory", "build", "workflow/repair", true)]
     [InlineData("github-factory", "spec", "workflow/spec", true)]
     [InlineData("github-factory", "build", "workflow/build", true)]
     [InlineData("github-factory", "specialists", "review/test-mindset", false)]
@@ -437,6 +438,39 @@ public sealed class BoardAgentTests : IDisposable
         Assert.Contains("`AGENTS.md`", sut);
         Assert.Equal(asks, sut.Contains("Which framework", StringComparison.Ordinal));
         Assert.Equal(skill == "review/observability-review", sut.Contains("## Missing baseline", StringComparison.Ordinal));
+        Assert.DoesNotContain("{{part:", sut);
+    }
+
+    [Theory]
+    [InlineData("dark-factory", "spec", "workflow/spec", true, false)]
+    [InlineData("dark-factory", "build", "workflow/build", true, true)]
+    [InlineData("dark-factory", "review", "review/observability-review", false, true)]
+    [InlineData("github-factory", "spec", "workflow/spec", true, false)]
+    [InlineData("github-factory", "build", "workflow/build", true, true)]
+    [InlineData("github-factory", "specialists", "review/observability-review", false, true)]
+    [InlineData("bug-factory", "build", "workflow/repair", false, true)]
+    public void AgentInstructions_ShareOneObservabilityStandard_When_BoardIsNew(
+        string template, string step, string skill, bool agrees, bool appliesRules)
+    {
+        // Arrange
+        _repo = TestWorkspace.NewCheckout("workspace-agent-tests-");
+        BoardInstaller.Create(_repo, "sample", template);
+        var definition = BoardDefinition.Load(BoardFolders.DirectoryFor(_repo, "sample"));
+        var member = definition.Steps[step].Agents.Single(a => a.Skill == skill);
+        static string Part(string name)
+        {
+            using var stream = typeof(BoardDefinition).Assembly.GetManifestResourceStream("KuggParts/" + name);
+            Assert.NotNull(stream);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd().TrimEnd();
+        }
+
+        // Act
+        var sut = StepPrompts.AgentInstructions(definition, member);
+
+        // Assert
+        Assert.Equal(agrees, sut.Contains(Part("observability-agreement"), StringComparison.Ordinal));
+        Assert.Equal(appliesRules, sut.Contains(Part("observability-rules"), StringComparison.Ordinal));
         Assert.DoesNotContain("{{part:", sut);
     }
 

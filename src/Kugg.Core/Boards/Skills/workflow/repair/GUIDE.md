@@ -37,6 +37,8 @@ Name the check `orderAlreadyExists` and skip the comment that repeats it. A brie
 
 ## Technical detail
 
+When neither the project's rules nor its existing tests say how to test, repair asks about framework and levels before it adds the regression test. The test is saved in the repository. Repair also checks that the same fault would now be visible in the logs, traces or metrics.
+
 Reuse an existing regression test that fails for the diagnosed reason. Add one only for a missing case. Keep the failing input, expected result and selection intact for a product fix. Document any separately proven test defect and its controls. A measured issue gets a repeat measurement and the agreed guard. The report includes the commit, changed paths, test names, selectors, actual target and before/after evidence.
 
 Identify each affected technology using the project-stack guide when assigned. When detection is unavailable, confirm tools and commands from the repository. Reproduce the original failure in the applicable environment.

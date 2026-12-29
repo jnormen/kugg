@@ -80,7 +80,7 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         var editor = page.Locator(".lib-editor");
         await page.Locator("[data-edit]").ClickAsync();
         await Expect(editor.Locator("[name=scope]:checked")).ToHaveValueAsync("workspace");
-        await editor.GetByText("Cancel").ClickAsync();
+        await editor.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true }).ClickAsync();
         Assert.False(Directory.Exists(Path.GetDirectoryName(original)));
         await page.Locator("[data-edit]").ClickAsync();
         var instructions = editor.Locator("textarea[name=body]");
@@ -110,14 +110,14 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         }
         await EditCopy();
         await BrowserLayout.CheckAsync(page, "board copy destination");
-        await editor.GetByText("Cancel").ClickAsync();
+        await editor.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true }).ClickAsync();
         Assert.False(Directory.Exists(board));
         await EditCopy();
         File.WriteAllText(original, "Changed elsewhere.");
         await editor.GetByText("Save copy").ClickAsync();
         await Expect(editor.GetByRole(AriaRole.Alert)).ToContainTextAsync("has changed");
         Assert.False(Directory.Exists(board));
-        await editor.GetByText("Cancel").ClickAsync();
+        await editor.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true }).ClickAsync();
         await Expect(page.Locator(".lib-code")).ToContainTextAsync("Changed elsewhere.");
         await EditCopy();
         await editor.GetByText("Save copy").ClickAsync();
@@ -414,7 +414,7 @@ public sealed class SkillsLibraryTests(BrowserFixture browser)
         await BrowserLayout.CheckAsync(page, "remembered decision");
         await page.Locator("[data-edit]").ClickAsync();
         await form.Locator("textarea").FillAsync("## Sorting\nOldest first.");
-        await form.GetByText("Cancel").ClickAsync();
+        await form.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true }).ClickAsync();
         await Expect(page.Locator(".lib-content")).ToContainTextAsync("Newest first.");
         await page.Locator("[data-edit]").ClickAsync();
         await form.Locator("textarea").FillAsync("## Sorting\nOldest first.");

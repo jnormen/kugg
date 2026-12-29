@@ -1,0 +1,6 @@
+[improved] New services and APIs get error handling, logs, traces and metrics as standard, with OpenTelemetry unless the project uses something else. An existing service that lacks them gets a question first.
+[improved] The Observability review checks for errors logged twice, noisy logs, misplaced spans, metric tags with too many values and duplicate tags. Missing parts that belong to the job send it back.
+[improved] The Test review works like a tester. It lists what should be tested before it reads the tests, asks for the cases nobody thought of and checks that expected values follow the requirement.
+[improved] Bug Factory asks which tests you want when the project has none, and saves the regression test in the repository.
+[improved] Reviewers go through the whole change and report everything they find in one round.
+[fixed] A click is no longer lost when the page refreshes while the button is held.

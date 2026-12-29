@@ -82,6 +82,33 @@ public sealed class JobsTests(BrowserFixture browser)
         await Expect(page.Locator("#d-title")).ToHaveTextAsync("Make acceptance criteria readable");
     }
 
+    [Fact]
+    public async Task ClickOpensTheJob_When_TheListChangesWhileTheButtonIsHeld()
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync(1440);
+        var page = await OpenJobsAsync(context);
+        var job = page.Locator("#monitor-body .monitor-open-job").First;
+        var id = await job.GetAttributeAsync("data-job");
+        var box = (await job.BoundingBoxAsync())!;
+        await page.Mouse.MoveAsync(box.X + box.Width / 2, box.Y + box.Height / 2);
+
+        // Act
+        await page.Mouse.DownAsync();
+        await page.EvaluateAsync("""
+            id => {
+              data.repos.flatMap(r => r.jobs).find(e => e.job.id === id).job.title = 'Changed while pressed'
+              pollLoop()
+              return new Promise(done => setTimeout(done, 150))
+            }
+            """, id);
+        await page.Mouse.UpAsync();
+
+        // Assert
+        await Expect(page.Locator($"#board .card[data-job='{id}']")).ToBeVisibleAsync();
+        await Expect(page.Locator($"#board .card[data-job='{id}']")).ToContainTextAsync("Changed while pressed");
+    }
+
     [Theory]
     [InlineData(1440, true)]
     [InlineData(1440, false)]

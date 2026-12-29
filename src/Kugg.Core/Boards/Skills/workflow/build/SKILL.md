@@ -16,7 +16,7 @@ Follow agreed criteria, repository rules and caller contracts. Identify affected
 Always apply assigned test-checks and mandatory checks. Choose other assigned guides from the task and actual diff, including on rework.
 
 - For code use project-stack and AI-native guidance. Match feature, endpoint, MCP tool, test and snapshot guides to affected surfaces.
-- Check UI and UX for user journeys, observability for failures and diagnostics, documentation-workflow for changed instructions or examples, to-adr for architectural decisions.
+- Check UI and UX for user journeys, documentation-workflow for changed instructions or examples, to-adr for architectural decisions.
 - Use mutation-check for elevated risk, refresh-branch for required updates and resolve-merge-conflict for actual conflicts.
 
 ## Implement and verify
@@ -34,6 +34,14 @@ Always apply assigned test-checks and mandatory checks. Choose other assigned gu
 - For defects, use these controls. {{part:regression}}
 - Verify each criterion through its required interface. For a running app, launch this revision in isolation, perform the user's action, observe the result and stop the instance you started. Inspect focused results. Consolidate only new duplication, preserving distinct risks and levels. Rerun affected checks. Classify new cases for full Regression and applicable critical Smoke or bounded read-only Health. Verify selectors locally with isolated data. Tags grant no live access.
 - Follow assigned Git operations and check timing. For required commits use the assigned skill, verify a clean tree and report files, full commit and results. Reuse pre-commit proof only with identical inputs, no unstaged changes and tested `git write-tree` equal to `git rev-parse HEAD^{tree}`. Otherwise reverify.
+
+## Make it observable
+
+{{part:observability-agreement}}
+
+Follow the choice in the specification or an earlier answer when there is one. Cover important signals with a saved test, such as one that an error is recorded once. Run the change once and look at the signals it produces. Report what you added and what you left out.
+
+{{part:observability-rules}}
 
 ## Report (`{{output}}`)
 

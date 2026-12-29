@@ -1,0 +1,5 @@
+Code that runs as a service, API, worker or scheduled job is observable as standard: errors handled in one place, structured logs, traces and metrics. Take the libraries, names and exporter from the project's rules, then from its existing code. If neither settles them, use OpenTelemetry with the platform's own logging, tracing and metrics interfaces and an OTLP exporter configured from the environment. Do not ask whether to include it.
+
+- When this job creates the service, the foundation belongs to the job.
+- When an existing service lacks part of the foundation and no earlier answer settles it, ASK one question: add what is missing in this job, or in a separate job. Say what is missing and what it means during a fault. Recommend this job unless the change is small and urgent. The code this job adds or changes follows the standard either way.
+- A library exposes signals and leaves the exporter to its host. A command-line tool or script handles errors and reports them clearly. Documents, static pages and wording need none of this. Leave out what does not apply and give the reason in one line.

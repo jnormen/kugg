@@ -2070,7 +2070,9 @@ Put the rules a project always follows in its `AGENTS.md`: structure, libraries,
 
 The shipped Specification, Build, Test review and Observability review skills read that file and the links that fit the task. The project's choices come before Kugg's general guides. They never widen the agent's access or the agreed scope. Skills found in the checkout still stay out of the job's skill list, so a skill file without a link may go unread. Add a `CLAUDE.md` with the line `@AGENTS.md` for Claude Code.
 
-When neither the rules, existing tests nor an earlier answer say how to test, the job asks which framework and levels to use and what runs as Regression and Smoke. Answer **ok** to accept the recommendations. The builder saves the decision in the repository. Changed behaviour without saved tests goes back for correction unless you declined the tests in that answer.
+When neither the rules, existing tests nor an earlier answer say how to test, the job asks which framework and levels to use and what runs as Regression and Smoke. Answer **ok** to accept the recommendations. The builder saves the decision in the repository. Changed behaviour without saved tests goes back for correction unless you declined the tests in that answer. Bug Factory asks the same questions before it adds a regression test.
+
+Services, APIs, workers and scheduled jobs get error handling, structured logs, traces and metrics as standard. OpenTelemetry is used when the project has not chosen something else. In an existing service that lacks them, the job asks whether to add them now or in a separate job. The Observability reviewer holds new and changed code to the same rules as the builder: record an error once, log what someone can act on, put spans around meaningful work, tag metrics only with a small set of values and avoid tags with the same meaning. Libraries, scripts, documents and static pages get only what applies to them.
 
 ### Change health and report comparisons
 

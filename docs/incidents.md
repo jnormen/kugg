@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A click did nothing when the page refreshed under it
+
+A live refresh between press and release replaced the button, and the browser sends a click only when both land on the same element. Refreshes now wait for the release, at most two seconds. Test a control with separate press and release and a refresh in between.
+
 ## Insights Overview asked the server hundreds of times a second
 
 Each drawing outside the Evaluations tab dropped the follow-ups that Overview had just read, so every answer started a new read and the change failure rate never appeared. The demo skips that request and an unstable test looked like bad luck. A view must not drop data it shows while drawing. Count the requests of a view that stays open and find the cause of an unstable test.

@@ -17,6 +17,9 @@ Separate required behaviour from implementation choices
 Settle the tests
 ├─ Project rules, existing tests or an earlier answer decide → follow them
 └─ Nothing decides → ask about framework, levels and when they run
+Settle the observability
+├─ New service → errors, logs, traces and metrics are included as standard
+└─ Existing service that lacks them → ask: in this job or a separate one
               ↓
 Pair each promise with a check, a plausible failure and a neighbouring success
 ├─ Clear, low-risk, within authority → ready to build

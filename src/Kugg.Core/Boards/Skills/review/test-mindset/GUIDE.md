@@ -1,6 +1,6 @@
 # Do the tests catch real faults and tolerate harmless changes?
 
-Test review checks whether the evidence proves the promised behaviour and which new checks add maintenance or runtime cost without protecting it.
+Test review works like an experienced tester. It looks for ways the change can fail without a test noticing, checks that the tests expect the right thing and points out new checks that add cost without protecting anything.
 
 ## What it uses
 
@@ -12,6 +12,15 @@ The project’s own test rules from `AGENTS.md`, each promised outcome, the chan
 Look for saved tests of the changed behaviour
 ├─ Missing without the owner’s explicit no → request changes
 └─ Present at the agreed levels → continue
+             ↓
+List what should be tested, before reading the tests
+├─ A realistic fault that no test catches → request that test with input and expected result
+├─ The specification forgot the case and the answer is unclear → ask
+└─ The change cannot affect it → skip
+             ↓
+Plant faults in thought in the most important decisions, and read the mutation report
+├─ No test would fail → request the missing check
+└─ A test would fail → name it
              ↓
 Match a promise to an actual assertion
 ├─ Product defect → require the unchanged failing case to pass after repair
@@ -38,6 +47,8 @@ Check the runner's actual selections
 
 ## Example
 
+An order endpoint has tests for a valid order and an empty basket, and all pass. The reviewer's own list also holds the same order sent twice after a timeout. No test covers it, and the customer would be charged twice. The review asks for an integration test that sends the same request twice and expects one order.
+
 A test injects a saved selection into the reader. If the real writer omits the selection, that test still passes. Ask for a save and reload that fails with the omission and passes with a real write.
 
 A deadline includes second 60. Moving the test input to second 61 can conceal a bug even though the assertion is unchanged. Request changes. If the original test expected rejection at second 60, check the inclusive rule and evidence that the corrected assertion catches an exclusive comparison but passes with the inclusive one.
@@ -47,5 +58,8 @@ A successful save can hide a discarded address. A browser test that reloads the 
 A readiness check that creates a user during setup is unsafe for production even if the request itself only reads status. Cite the fixture and selector. Verify that only authorized, time-limited, read-only Health probes can reach production, with no customer data, side effects or fallback to the full suite. Smoke covers fast critical paths. Regression keeps every case, including older untagged tests.
 
 ## Technical detail
+
+The reviewer reads and reasons but runs nothing. The Mutation tests step runs a real tool for elevated risk, when the project has one. Independent acceptance also tries its own case, and runs it when the risk is elevated.
+
 
 Looks for bypassed paths, shared state and brittle timing. A finding names the tests, shows the cost or missed fault and explains how to verify the fix. Consolidate only additions from this change. Preserve existing coverage. The reviewer leaves files untouched, distinguishes inspection from execution and reports evidence gaps using the assigned outcomes.

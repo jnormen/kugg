@@ -477,6 +477,20 @@ async function loadArchive() {
 // A refresh under way reads the archive itself, just before it draws.
 const requestArchive = () => { if (loaded && !refreshing) pollLoop() }
 
+// A redraw between press and release replaces the button, and the browser then sends no click. Refreshes wait
+// for the release. The limit keeps a held button or a lost release from stopping the live view.
+const PRESS_LIMIT_MS = 2000
+let released = null, release = () => {}
+document.addEventListener('pointerdown', () => {
+  release()
+  released = new Promise(done => {
+    const limit = setTimeout(() => release(), PRESS_LIMIT_MS)
+    release = () => { clearTimeout(limit); released = null; release = () => {}; done() }
+  })
+}, true)
+// The click follows the release in the same turn, so let it through first.
+for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end, () => setTimeout(() => release()), true)
+
 let demo
 async function poll(revision) {
   let fetched = false
@@ -501,6 +515,7 @@ async function poll(revision) {
     fetched = true
     loaded = true
     clockSkew = DEMO_MODE ? 0 : Date.now() - new Date(data.now).getTime()
+    await released
     if (monitorView === 'home') {
       await renderWorkspaces()
       snapshotReady()
@@ -553,7 +568,7 @@ function stopwatch(millis) {
 }
 function tick() {
   FactoryRunners.updateCard()
-  if (FactorySignals.contactDue(now())) renderMonitor(visible())
+  if (!released && FactorySignals.contactDue(now())) renderMonitor(visible())
   document.querySelectorAll('[data-since]').forEach((el) => { const value = ago(el.dataset.since); if(el.textContent !== value) el.textContent = value })
   document.querySelectorAll('[data-worked]').forEach((el) => { const value = stopwatch(Number(el.dataset.worked) + Math.max(0, now() - ms(el.dataset.from))); if(el.textContent !== value) el.textContent = value })
   document.querySelectorAll('[data-title-since]').forEach((el) => { const value = el.dataset.before + ago(el.dataset.titleSince) + el.dataset.after; if(el.title !== value) el.title = value })

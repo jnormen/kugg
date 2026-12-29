@@ -24,6 +24,12 @@ For code changes, use the AI-native code guideline when assigned to identify the
 
 Write the settled choice in `spec.md` and name the test that proves each criterion. When it is new, include saving it as a decision record and in `AGENTS.md`.
 
+## Settle the observability
+
+{{part:observability-agreement}}
+
+Write the choice in `spec.md`. Add a criterion for each signal an operator needs from this change and name the fault it helps to find. Ask this together with the test questions.
+
 ## Write `{{job_dir}}/spec.md`
 For a complete agreement with an assigned short format, use that format and retain the scope and verification rules. Otherwise include the following.
 1. **Goal** — 2–4 sentences on the desired behaviour and scope boundary.
