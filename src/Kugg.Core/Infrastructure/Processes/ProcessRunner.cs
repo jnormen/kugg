@@ -23,10 +23,36 @@ public sealed class ProcessRunner
 {
     private readonly string? _searchFirst;
     private readonly string[] _missing = [];
+    private readonly Func<string> _path = CurrentPath;
 
     public ProcessRunner() { }
 
     private ProcessRunner(string? searchFirst, string[] missing) => (_searchFirst, _missing) = (searchFirst, missing);
+
+    private ProcessRunner(Func<string> path) => _path = path;
+
+    /// <summary>A runner that reads PATH from <paramref name="path"/> each time it looks for a command.</summary>
+    internal static ProcessRunner WithPath(Func<string> path) => new(path);
+
+    /// <summary>This process's PATH, and on Windows also what installers added to it since the process started.</summary>
+    /// <remarks>Windows gives a new PATH to new processes only, while a background runner can live for weeks.</remarks>
+    internal static string CurrentPath()
+    {
+        var own = Environment.GetEnvironmentVariable("PATH");
+        return !OperatingSystem.IsWindows() ? own ?? string.Empty : JoinPaths(own,
+            Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Machine),
+            Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User));
+    }
+
+    /// <summary>The first path as it is, followed by the directories that only the later ones have.</summary>
+    internal static string JoinPaths(string? first, params string?[] later)
+    {
+        static string Key(string directory) => directory.Trim().TrimEnd('/', '\\');
+        var known = (first ?? "").Split(Path.PathSeparator).Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var added = later.SelectMany(path => (path ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Where(directory => known.Add(Key(directory)));
+        return string.Join(Path.PathSeparator, new[] { first ?? "" }.Concat(added).Where(part => part.Length > 0));
+    }
 
     /// <summary>A runner that looks in <paramref name="directory"/> before PATH, and starts its
     /// children with it first on their PATH, without changing PATH for this whole process: tests put
@@ -38,8 +64,8 @@ public sealed class ProcessRunner
     internal static ProcessRunner Without(params string[] commands) => new(null, commands);
 
     private string SearchPath => _searchFirst is null
-        ? Environment.GetEnvironmentVariable("PATH") ?? string.Empty
-        : _searchFirst + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
+        ? _path()
+        : _searchFirst + Path.PathSeparator + _path();
 
     /// <summary>Run a command, delivering each output line (stdout+stderr) to <paramref name="onLine"/>
     /// as it arrives. Lets the caller tail the last N lines live and tee everything to a log. On
@@ -227,8 +253,9 @@ public sealed class ProcessRunner
             RedirectStandardInput = true,
         };
 
-        if (_searchFirst is not null)
-            info.Environment["PATH"] = SearchPath;
+        // A tool found through a newer PATH can need its neighbours there too, such as node for an npm launcher.
+        if (SearchPath is { Length: > 0 } path && path != Environment.GetEnvironmentVariable("PATH"))
+            info.Environment["PATH"] = path;
         foreach (var (key, value) in environment ?? new Dictionary<string, string>())
             info.Environment[key] = value;
         foreach (var key in unset ?? [])

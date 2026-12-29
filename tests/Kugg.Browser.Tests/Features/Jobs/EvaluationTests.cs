@@ -152,6 +152,8 @@ public sealed class EvaluationTests(BrowserFixture browser)
         await dialog.Locator("[data-dismiss]").ClickAsync();
         await page.Keyboard.PressAsync("Escape");
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");
+        // A drawing between press and release takes the click with it, so let the page finish first.
+        await Expect(page.Locator(".metric").Filter(new() { HasText = "Change failure rate" })).ToContainTextAsync("No delivery follow-ups yet");
         await page.Locator("[data-insights-tab=evaluations]").ClickAsync();
         await page.Locator("[data-eval-filter=metric]").SelectOptionAsync("goal");
         await Expect(page.Locator(".metric-grid")).ToContainTextAsync("1 / 1");

@@ -53,18 +53,22 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await page.GetByRole(AriaRole.Button, new() { Name = "Back to search" }).ClickAsync();
         await Expect(search).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Escape");
+        // The browser keeps its own use of these keys.
         await page.Keyboard.PressAsync("Control+k");
+        await page.Keyboard.PressAsync("Meta+k");
+        await Expect(page.Locator("#quick-access")).ToBeHiddenAsync();
+        await page.Locator("#quick-open").ClickAsync();
         await search.FillAsync("inbox");
         await search.PressAsync("Enter");
         await Expect(page.Locator("#quick-access")).ToContainTextAsync("Inbox");
         await page.Keyboard.PressAsync("Escape");
-        await page.Keyboard.PressAsync("Control+k");
+        await page.Locator("#quick-open").ClickAsync();
         await search.FillAsync("health");
         await search.PressAsync("Enter");
         await Expect(page.Locator("#quick-access")).ToContainTextAsync("Health");
         Assert.True(await page.Locator("#quick-access").EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth"));
         await page.Keyboard.PressAsync("Escape");
-        await page.Keyboard.PressAsync("Meta+k");
+        await page.Locator("#quick-open").ClickAsync();
         await search.FillAsync("boards settings");
         await Expect(page.Locator("#quick-list [aria-selected=true]")).ToContainTextAsync("Settings / Boards", new() { Timeout = 1000 });
         await search.FillAsync("settings / boards");
@@ -362,7 +366,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         Assert.Contains("\"tool\":\"local-tool\"", submitted);
         await Expect(form.Locator("[name=tool]")).ToHaveValueAsync("");
         await Expect(chips.First).ToHaveAttributeAsync("aria-pressed", "false");
-        await page.Keyboard.PressAsync("Control+k");
+        await page.Locator("#quick-open").ClickAsync();
         var query = page.Locator("#quick-query");
         await query.FillAsync("activity");
         await query.PressAsync("Enter");
@@ -506,8 +510,7 @@ public sealed class WorkspaceNavigationTests(BrowserFixture browser)
         await page.GotoAsync("/");
         await page.Locator("[data-home-inbox]").ClickAsync(new() { Timeout = 2500 });
         await Expect(page.Locator("#quick-title")).ToHaveTextAsync("Inbox");
-        await page.Keyboard.PressAsync("Escape");
-        await page.Keyboard.PressAsync("Meta+k");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Back to search" }).ClickAsync();
         await Expect(page.Locator("#quick-list")).ToContainTextAsync("Activity");
         var board = await page.EvaluateAsync<string[]>("""
             () => {const b=data.repos.find(r=>r.workspaceId && r.teamId)

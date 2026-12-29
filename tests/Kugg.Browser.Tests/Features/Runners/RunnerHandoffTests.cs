@@ -60,7 +60,7 @@ public sealed class RunnerHandoffTests(BrowserFixture browser)
         await Expect(list).Not.ToContainTextAsync("can report");
         await Expect(list).ToContainTextAsync("studio");
         await Expect(list).ToContainTextAsync("Up to 9 steps at once");
-        await page.Keyboard.PressAsync("Control+k");
+        await page.Locator("#quick-open").ClickAsync();
         await page.Locator("#quick-query").FillAsync("health");
         await page.Keyboard.PressAsync("Enter");
         await Expect(page.Locator("#quick-access")).ToContainTextAsync("Up to 9 steps at once", new() { Timeout = 2500 });

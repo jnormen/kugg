@@ -1922,9 +1922,7 @@ body.settings-open > header > .repo-select {display:none}
 #quick-list time {font-variant-numeric:tabular-nums;white-space:nowrap}
 #quick-list small {display:block;margin-top:3px}
 #quick-access footer {display:flex;gap:20px;border-top:1px solid var(--line);padding:14px 24px;color:var(--muted);font-size:.75rem}
-#quick-access kbd,#quick-open kbd {font:inherit;font-size:.75rem;color:var(--muted);padding:2px 5px;background:var(--card);border-radius:5px}
-#quick-open kbd {margin-left:auto;margin-right:10px}
-body:not(.rail-wide) #quick-open kbd {display:none}
+#quick-access kbd {font:inherit;font-size:.75rem;color:var(--muted);padding:2px 5px;background:var(--card);border-radius:5px}
 #quick-open .rail-tile svg {fill:none;stroke-width:2.5}
 #quick-open .rail-tile circle {fill:currentColor;fill-opacity:.16}
 #quick-open .rail-tile path {stroke-width:3.5}

@@ -321,6 +321,7 @@ function initMonitor() {
     renderMonitor(visible())
   }
   const pickTab=(id,focus)=>{
+    if(insightsTab!==id) Evaluations.invalidate()
     entering=insightsTab!==id||entering
     insightsTab=id
     localStorage.setItem('factory.insightsTab',id)
@@ -403,7 +404,8 @@ function dailyPage(jobs) {
 }
 
 function renderMonitor(jobs) {
-  if(monitorView!=='insights' || insightsTab!=='evaluations') Evaluations.invalidate()
+  // Overview shows the follow-ups. Dropping them on each drawing there would read them again without end.
+  if(monitorView!=='insights' || !['evaluations','overview'].includes(insightsTab)) Evaluations.invalidate()
   if(monitorView==='home') return
   const scope=repoSources()
   const waiting=allJobs(scope).filter(inInbox).length
@@ -1923,7 +1925,6 @@ async function openRunLog(trigger,repo,job,log,title) {
 // A shortcut into existing views. No state-changing action runs from a search result.
 function initQuickAccess() {
   const button = $('quick-open'), dialog = $('quick-access'), input = $('quick-query'), list = $('quick-list')
-  if(/Mac|iPhone|iPad/.test(navigator.platform)) button.querySelector('kbd').textContent='⌘ K'
   let rows = [], index = 0, mode = '', skills = [], generation = 0
   const visit = view => () => { location.hash = '#view-'+view }
   const action = (label, detail, run, symbol='right', stay=false) => ({label,detail,run,symbol,stay})
@@ -2127,10 +2128,4 @@ function initQuickAccess() {
   $('quick-back').onclick = () => show('')
   $('quick-close').onclick = () => dialog.close()
   dialog.oncancel = () => { input.value = '' }
-  document.addEventListener('keydown',e=>{
-    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase()!=='k' || e.altKey || e.shiftKey ||
-        document.querySelector('dialog[open]') || open || reviewing || (!home() && !button.getClientRects().length)) return
-    e.preventDefault()
-    button.click()
-  })
 }

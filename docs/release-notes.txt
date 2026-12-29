@@ -1,0 +1,4 @@
+[fixed] On Windows, an agent CLI installed after Kugg started is found without a restart.
+[improved] Search opens from the menu only. Ctrl+K and Cmd+K belong to the browser again.
+[fixed] Insights Overview shows the change failure rate and no longer asks the server for it without pause.
+[fixed] kugg init shows the choice of agent CLIs at once, not after the first key.

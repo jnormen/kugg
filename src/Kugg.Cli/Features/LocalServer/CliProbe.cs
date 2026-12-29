@@ -1,3 +1,5 @@
+using Kugg.Infrastructure.Processes;
+
 namespace Kugg.Cli.Features.LocalServer;
 
 /// <summary>Locates installed agent CLIs on the process PATH.</summary>
@@ -9,7 +11,7 @@ internal static class CliProbe
 
     public static bool IsOnPath(string toolName)
     {
-        var pathEnv = Environment.GetEnvironmentVariable("PATH");
+        var pathEnv = ProcessRunner.CurrentPath();
         if (string.IsNullOrEmpty(pathEnv)) return false;
 
         var extensions = OperatingSystem.IsWindows() ? WindowsExtensions : UnixExtensions;

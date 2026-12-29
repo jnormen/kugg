@@ -4,6 +4,18 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## Insights Overview asked the server hundreds of times a second
+
+Each drawing outside the Evaluations tab dropped the follow-ups that Overview had just read, so every answer started a new read and the change failure rate never appeared. The demo skips that request and an unstable test looked like bad luck. A view must not drop data it shows while drawing. Count the requests of a view that stays open and find the cause of an unstable test.
+
+## An installed agent CLI stayed missing on Windows
+
+The background runner looked in the PATH it started with, and restarting `kugg` keeps a runner of the same version. Windows gives a new PATH to new processes only. Read the machine's and the user's PATH again when looking for a tool, and pass it on to the tool.
+
+## The first question in kugg init was invisible
+
+Spectre draws a live display on its first refresh, and the menu waited for a key before that. Its tests drew the menu directly. Test what is on the screen when the first key is read.
+
 ## New tests passed only on a computer with a Git identity
 
 Five regression tests made commits in a bare repository without a name and stopped the release build. The author's computer supplied the name, and smoke does not include them. Give every test commit its own identity. Push new Git tests with the level that runs them in the CI image.

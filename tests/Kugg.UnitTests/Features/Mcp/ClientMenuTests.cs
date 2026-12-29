@@ -41,6 +41,31 @@ public sealed class ClientMenuTests
     }
 
     [Fact]
+    public void Show_DrawsTheChoicesBeforeItWaitsForAKey()
+    {
+        // Arrange
+        var output = new StringWriter();
+        var console = AnsiConsole.Create(new()
+        {
+            Ansi = AnsiSupport.Yes, Interactive = InteractionSupport.Yes, ColorSystem = ColorSystemSupport.NoColors, Out = new AnsiConsoleOutput(output),
+            Enrichment = new() { UseDefaultEnrichers = false }
+        });
+        var sut = new ClientMenu(States);
+        string? seen = null;
+
+        // Act
+        sut.Show(console, () =>
+        {
+            seen ??= output.ToString();
+            return new ConsoleKeyInfo('\0', ConsoleKey.Enter, false, false, false);
+        });
+
+        // Assert
+        Assert.Contains("Claude Code", seen);
+        Assert.Contains("Enter: connect", seen);
+    }
+
+    [Fact]
     public void Selected_ContainsOnlyTheConnectedClient_When_ReconnectingIt()
     {
         // Arrange

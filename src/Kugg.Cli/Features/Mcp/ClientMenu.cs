@@ -33,15 +33,7 @@ internal sealed class ClientMenu
         Console.TreatControlCAsInput = true;
         try
         {
-            console.Live(menu.Render(console)).Start(context =>
-            {
-                while (!menu.Done)
-                {
-                    menu.Handle(Console.ReadKey(intercept: true));
-                    context.UpdateTarget(menu.Render(console));
-                    context.Refresh();
-                }
-            });
+            menu.Show(console, () => Console.ReadKey(intercept: true));
         }
         finally
         {
@@ -49,6 +41,19 @@ internal sealed class ClientMenu
         }
         return menu.Cancelled ? null : menu.Selected;
     }
+
+    internal void Show(IAnsiConsole console, Func<ConsoleKeyInfo> readKey) =>
+        console.Live(Render(console)).Start(context =>
+        {
+            // Spectre draws a live display on the first refresh, not when it starts.
+            context.Refresh();
+            while (!Done)
+            {
+                Handle(readKey());
+                context.UpdateTarget(Render(console));
+                context.Refresh();
+            }
+        });
 
     internal void Handle(ConsoleKeyInfo key)
     {

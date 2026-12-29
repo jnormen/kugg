@@ -6,6 +6,35 @@ namespace Kugg.Tests.Infrastructure.Processes;
 
 public sealed class ProcessRunnerTests
 {
+    [Fact]
+    public async Task AToolInstalledInANewFolder_IsFoundAndSeesItsNeighbours_When_TheRunnerWasAlreadyRunning()
+    {
+        // Arrange: an npm launcher needs node from the same new PATH.
+        var folder = Directory.CreateTempSubdirectory("installed-later-");
+        try
+        {
+            var path = ProcessRunner.CurrentPath();
+            var sut = ProcessRunner.WithPath(() => path);
+            var windows = OperatingSystem.IsWindows();
+            foreach (var (name, body) in new[] { ("kugg-late-node", "echo from node"), ("kugg-late-tool", "kugg-late-node") })
+            {
+                var file = Path.Combine(folder.FullName, windows ? name + ".cmd" : name);
+                File.WriteAllText(file, windows ? "@" + body + "\r\n" : "#!/bin/sh\n" + body + "\n");
+                if (!windows) File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+            Assert.Null(sut.Locate("kugg-late-tool"));
+
+            // Act
+            path = ProcessRunner.JoinPaths(path, folder.FullName);
+            var result = await sut.CaptureAsync("kugg-late-tool", "", cancellationToken: TestContext.Current.CancellationToken);
+
+            // Assert
+            Assert.NotNull(sut.Locate("kugg-late-tool"));
+            Assert.Equal(new ProcessResult(0, "from node", ""), result);
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

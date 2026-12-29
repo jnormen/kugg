@@ -247,15 +247,15 @@ public sealed class ComposerTests(BrowserFixture browser)
         var starters = page.Locator("[data-starters] [data-starter]");
         await Expect(starters.First).ToBeVisibleAsync();
         var starter = await starters.First.GetAttributeAsync("data-starter") ?? "";
-        await request.FillAsync("Before\nAfter");
-        await request.EvaluateAsync("t => t.setSelectionRange(0, 6)");
+        // WebKit on a Mac undoes simulated typing and the starter in one step. Text set here stays out of the undo history.
+        await request.EvaluateAsync("t => { t.focus(); t.value = 'Before\\nAfter'; t.dispatchEvent(new Event('input', {bubbles: true})); t.setSelectionRange(0, 6) }");
 
         // Act
         await starters.First.ClickAsync();
         var inserted = await request.InputValueAsync();
         var selected = await request.EvaluateAsync<string>("t => t.value.slice(t.selectionStart, t.selectionEnd)");
         var stillVisible = await starters.First.IsVisibleAsync();
-        await page.Keyboard.PressAsync("Control+z");
+        await page.Keyboard.PressAsync("ControlOrMeta+z");
 
         // Assert
         Assert.Equal("Before\n" + starter + "\nAfter", inserted);

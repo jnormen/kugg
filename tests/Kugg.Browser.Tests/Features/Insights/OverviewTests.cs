@@ -61,6 +61,30 @@ public sealed class OverviewTests(BrowserFixture browser)
         Assert.DoesNotContain("NaN", sut);
     }
 
+    [Fact]
+    public async Task Overview_ReadsTheFollowUpsOnce_When_ItStaysOpen()
+    {
+        // Arrange
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        await ws.RunAsync(ws.Source.Id, "Risky greeting");
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        var sut = 0;
+        page.Request += (_, request) => { if (request.Url.EndsWith("/api/evaluations", StringComparison.Ordinal)) Interlocked.Increment(ref sut); };
+
+        // Act
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");
+        await Expect(page.Locator(".metric").Filter(new() { HasText = "Change failure rate" })).ToContainTextAsync("No delivery follow-ups yet");
+        for (var i = 0; i < 3; i++) await page.EvaluateAsync("() => renderMonitor(visible())");
+        await page.EvaluateAsync("() => pollLoop()");
+
+        // Assert: opening Evaluations reads them again, since others can have added some.
+        Assert.Equal(1, sut);
+        await page.Locator("[data-insights-tab=evaluations]").ClickAsync();
+        await Expect(page.Locator("#monitor-body")).ToContainTextAsync("No jobs in this selection are ready to evaluate");
+        Assert.Equal(2, sut);
+    }
+
     // Jobs are created evenly. Rate two doubles the pace of the current period only.
     [Theory]
     [InlineData("7", 1)]

@@ -60,7 +60,7 @@ public sealed class JobAttentionTests(BrowserFixture browser)
             """);
 
         // Act
-        await page.Keyboard.PressAsync("Control+k");
+        await page.Locator("#quick-open").ClickAsync();
         await page.Locator("#quick-query").FillAsync(name);
         await Expect(page.Locator("#quick-list [role=option] small").Filter(new() { HasText = "twin-board" })).ToHaveCountAsync(1);
         var sut = await page.EvaluateAsync<string[]>("""
