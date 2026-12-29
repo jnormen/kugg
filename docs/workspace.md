@@ -2059,6 +2059,19 @@ For your own board, add `guidelines/project-stack` to a member's supporting `ski
 
 The helpers use Python 3.9+ with its standard library. The detector and commit index also use Git. Kugg does not install these tools. Without them inspect the project, results and receipts directly and disclose any checks that cannot be verified. The optional JUnit/TRX summary and commit index help locate gaps. Always verify the original evidence. Run `python3 -B tools/test-skill-scripts.py` from Kugg for offline fixtures.
 
+### Let a project bring its own rules
+
+Put the rules a project always follows in its `AGENTS.md`: structure, libraries, logging, error handling, test framework and test levels. Link longer guides, decision records and skill files from there with a relative path and say when each one applies.
+
+```markdown
+- Adding an endpoint: read [add-endpoint](.agents/skills/add-endpoint/SKILL.md) first.
+- Decisions: see [docs/adr](docs/adr).
+```
+
+The shipped Specification, Build, Test review and Observability review skills read that file and the links that fit the task. The project's choices come before Kugg's general guides. They never widen the agent's access or the agreed scope. Skills found in the checkout still stay out of the job's skill list, so a skill file without a link may go unread. Add a `CLAUDE.md` with the line `@AGENTS.md` for Claude Code.
+
+When neither the rules, existing tests nor an earlier answer say how to test, the job asks which framework and levels to use and what runs as Regression and Smoke. Answer **ok** to accept the recommendations. The builder saves the decision in the repository. Changed behaviour without saved tests goes back for correction unless you declined the tests in that answer.
+
 ### Change health and report comparisons
 
 Checks compare the Git merge base with the tested commit. Use target repository architecture tests, cycle and duplication analysis and the [optional scanner](../src/Kugg.Core/Boards/Skills/review/code-health/measure.py). Run it from a checkout with Python 3.9 or later and the name of the base branch as its single argument. It uses the later merge base of the fetched `origin` branch and the local one. Run `python3 tools/test-change-health.py` from Kugg to verify the scanner with isolated Git fixtures. The [guide](../src/Kugg.Core/Boards/Skills/review/code-health/GUIDE.md) defines the counts and the optional baseline file for forbidden .NET project references. Project tools supply semantic measures including cohesion and cyclomatic complexity. Record missing results with a cause, consequence and next check. A required check that cannot run blocks success.

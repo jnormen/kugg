@@ -4,11 +4,15 @@ Test review checks whether the evidence proves the promised behaviour and which 
 
 ## What it uses
 
-Each promised outcome, the changed code, nearby tests, required checks, test setup, assertions, runner configuration and available selection evidence.
+The project’s own test rules from `AGENTS.md`, each promised outcome, the changed code, nearby tests, required checks, test setup, assertions, runner configuration and available selection evidence.
 
 ## How it works
 
 ```text
+Look for saved tests of the changed behaviour
+├─ Missing without the owner’s explicit no → request changes
+└─ Present at the agreed levels → continue
+             ↓
 Match a promise to an actual assertion
 ├─ Product defect → require the unchanged failing case to pass after repair
 ├─ Test correction → check the independent rule and evidence for both controls

@@ -6,7 +6,7 @@ For code changes, use the AI-native code guideline when assigned to keep the rul
 
 ## What it uses
 
-Use the agreed specification, open findings, the card’s working copy and the project’s own conventions and test tools. Select supporting guidance only where it applies to the affected projects.
+Use the agreed specification, open findings, the card’s working copy and the project’s own conventions and test tools. Conventions come from `AGENTS.md` and the files it links, and go before Kugg’s general guides. Select supporting guidance only where it applies to the affected projects.
 
 The agent checks the assigned branch and reports target changes. It preserves recovery work and uses only the agreed files from earlier steps. A newer target does not authorize rewriting the branch.
 
@@ -20,7 +20,8 @@ For agreed wording, the builder checks the wording, paths, commands and links. A
 Read the agreement and each requested correction from the returning visit
 Preserve hosted request IDs and check scope
 ├─ Unclear or conflicting requirement → ask for a decision
-├─ Behaviour change → reuse or add a test and observe the intended failure
+├─ No agreed tests and no test project → ask about framework, levels and when they run
+├─ Behaviour change → reuse or add a saved test and observe the intended failure
 ├─ Proven test defect → correct separately and demonstrate both controls
 └─ Cleanup → establish passing coverage first
 Structural or recurring problem → compare repair, moving ownership and removal
@@ -42,6 +43,8 @@ Use `hasUnsavedChanges` for the condition that triggers a warning. A comment say
 If reopening a form drops the saved value, fix persistence and keep the original expectation. If the test opens a different account by mistake, show which account the requirement specifies, correct the fixture and demonstrate that a lost value still fails the test.
 
 If a reviewer asks for a failed-save case, link the correction and its result to that request ID on the same branch. Ask about conflicting scope. For a remembered filter, a save test alone leaves reload unverified. If a browser test already selects the filter and reloads, extend it to check the restored selection. The same run can prove both criteria if it checks the selection before and after reload. A separate check of the private storage key would make a harmless refactor fail. Before reporting, start the app from this revision, select the filter, reload and see the selection restored. Then stop the instance you started.
+
+Tests are saved in the repository. A script beside the job report can add evidence but disappears from the next change, so it never replaces them.
 
 Saving a filter writes data. A new test belongs in Regression and might also qualify for Smoke if this is a fast critical path. Health is reserved for bounded read-only readiness probes.
 

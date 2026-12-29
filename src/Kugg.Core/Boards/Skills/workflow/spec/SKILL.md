@@ -16,6 +16,13 @@ For code changes, use the AI-native code guideline when assigned to identify the
 ## Read
 - `{{job_dir}}/feature.md`, `{{config}}`, and the intake report.
 - Existing code and conventions adjacent to the change.
+- {{part:project-rules}}
+
+## Settle the tests
+
+{{part:test-agreement}}
+
+Write the settled choice in `spec.md` and name the test that proves each criterion. When it is new, include saving it as a decision record and in `AGENTS.md`.
 
 ## Write `{{job_dir}}/spec.md`
 For a complete agreement with an assigned short format, use that format and retain the scope and verification rules. Otherwise include the following.

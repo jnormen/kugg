@@ -7,6 +7,10 @@ tools: Read, Grep, Glob
 
 # Test review
 
+{{part:project-rules}}
+
+Check that changed behaviour in code has automated tests saved in the repository, at the levels the project or the owner chose. Request changes when they are missing. The only exception is an owner's answer in this job that declines the tests. A script in the job folder, a manual call or a specification that leaves tests out by itself does not count.
+
 Pair every acceptance criterion with an observable result and the assertion that checks it. Mentally restore the old behaviour. If the test would still pass, identify the missing assertion.
 Trace one realistic wrong value from the production writer through the public entry to the
 assertion. Identify which assertion rejects it and which correct case passes. Check the evidence

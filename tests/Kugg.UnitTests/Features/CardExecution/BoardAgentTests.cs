@@ -413,6 +413,33 @@ public sealed class BoardAgentTests : IDisposable
             Assert.DoesNotContain($"guidelines/{guideline}", sut);
     }
 
+    [Theory]
+    [InlineData("dark-factory", "spec", "workflow/spec", true)]
+    [InlineData("dark-factory", "build", "workflow/build", true)]
+    [InlineData("dark-factory", "review", "review/test-mindset", false)]
+    [InlineData("dark-factory", "review", "review/observability-review", false)]
+    [InlineData("github-factory", "spec", "workflow/spec", true)]
+    [InlineData("github-factory", "build", "workflow/build", true)]
+    [InlineData("github-factory", "specialists", "review/test-mindset", false)]
+    [InlineData("github-factory", "specialists", "review/observability-review", false)]
+    public void AgentInstructions_FollowTheProjectsRulesAndAskAboutTests_When_BoardIsNew(string template, string step, string skill, bool asks)
+    {
+        // Arrange
+        _repo = TestWorkspace.NewCheckout("workspace-agent-tests-");
+        BoardInstaller.Create(_repo, "sample", template);
+        var definition = BoardDefinition.Load(BoardFolders.DirectoryFor(_repo, "sample"));
+        var member = definition.Steps[step].Agents.Single(a => a.Skill == skill);
+
+        // Act
+        var sut = StepPrompts.AgentInstructions(definition, member);
+
+        // Assert
+        Assert.Contains("`AGENTS.md`", sut);
+        Assert.Equal(asks, sut.Contains("Which framework", StringComparison.Ordinal));
+        Assert.Equal(skill == "review/observability-review", sut.Contains("## Missing baseline", StringComparison.Ordinal));
+        Assert.DoesNotContain("{{part:", sut);
+    }
+
     [Fact]
     public void Create_ShipsStepsAndSkillsWithoutToolsOrAgentFiles_When_WorkspaceIsAdded()
     {
