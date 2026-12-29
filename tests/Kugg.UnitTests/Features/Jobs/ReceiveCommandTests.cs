@@ -158,6 +158,32 @@ public sealed class ReceiveCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Accept_PutsTheLabelsOfTheIssueOnTheJob()
+    {
+        // Arrange
+        var input = new ReceiveSettings { Workspace = _workspace.Id, Board = Key, GitHub = "org/repo", Accept = true };
+
+        // Act
+        var receipt = await ReceiveAsync(input);
+
+        // Assert
+        var sut = Assert.Single(_store.Board.Read().Jobs);
+        Assert.Equal(["Security", "good first issue"], sut.Tags);
+        Assert.Equal(["Security", "good first issue"], receipt.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()));
+        Assert.DoesNotContain("Security", sut.Title);
+    }
+
+    [Fact]
+    public async Task Accept_LeavesTheJobWithoutTags_When_TheSourceHasNone()
+    {
+        // Act
+        await ReceiveAsync(Event());
+
+        // Assert
+        Assert.Null(Assert.Single(_store.Board.Read().Jobs).Tags);
+    }
+
+    [Fact]
     public async Task Feedback_ReportsAnArchivedJobOnce()
     {
         // Arrange
@@ -188,7 +214,7 @@ public sealed class ReceiveCommandTests : IDisposable
             if (request.Method == HttpMethod.Post) Comments++;
             var body = request.Method == HttpMethod.Post
                 ? """{"id":751,"issue_url":"https://api.github.com/repos/org/repo/issues/42"}"""
-                : list ? """[{"number":42}]""" : """{"id":42,"number":42,"html_url":"https://github.com/org/repo/issues/42"}""";
+                : list ? """[{"number":42,"labels":[{"name":"Security"},{"name":"good first issue"}]}]""" : """{"id":42,"number":42,"html_url":"https://github.com/org/repo/issues/42"}""";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
         }
     }

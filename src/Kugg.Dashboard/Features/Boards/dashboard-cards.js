@@ -260,6 +260,20 @@ function workStrip({job, repo, live}) {
   return `<div class="wk${isSilent(job, repo, live) ? ' silent' : ''}" title="Time agents have worked on this job, without waiting"><span class="wk-ring" aria-hidden="true"></span>Working${time}</div>`
 }
 
+// A tag keeps its colour everywhere: the name picks it. None of them means a state.
+const TAG_COLORS = 6
+function tagDot(name) {
+  let sum = 0
+  for (const letter of name.toLowerCase()) sum = (sum * 31 + letter.codePointAt(0)) % 997
+  return `<i style="--f:var(--tag-${sum % TAG_COLORS + 1})"></i>`
+}
+function tagRow(tags = []) {
+  if (!tags?.length) return ''
+  const more = tags.slice(2)
+  return `<div class="c-topics" aria-label="Tags">${tags.slice(0, 2).map(name => `<span>${tagDot(name)}<b>${esc(name)}</b></span>`).join('')}${
+    more.length ? `<span title="${esc(more.join(', '))}" aria-label="${esc(more.join(', '))}">+${more.length}</span>` : ''}</div>`
+}
+
 // Each card shows its current work and the owner's action.
 function card({ job, repo, live, files }, column) {
   const [state, tone] = cardStatus(job, live), finished = tone === 'done' || tone === 'quiet', dim = !boardLit(job, repo), lit = boardLitOnly(job, repo)
@@ -278,6 +292,7 @@ function card({ job, repo, live, files }, column) {
     <div class="c-head"><span class="c-type"><span class="type-bar" aria-hidden="true"></span>${esc(typeName(job.type))}</span><span class="c-id"${
       job.reference ? ` title="Reference: ${esc(job.reference)}"` : ''}>#${esc(job.id.split('-')[0])}${job.reference ? ' · ' + esc(referenceLabel(job.reference)) : ''}</span><span class="c-state">${asks ? icon('human') : cardTone === 'rejected' ? icon('stopped') : tone === 'done' ? icon('done') : '<i></i>'}${state}</span></div>
     <div class="c-title ${job.stage === 'rejected' ? 'struck' : ''}">${cardSource(job)}<button class="open-btn" aria-label="Open ${esc(job.id)}: ${esc(job.title)}">${esc(job.title)}</button></div>
+    ${tagRow(job.tags)}
     ${stopped}
     ${tags ? `<div class="c-tags">${tags}</div>` : ''}
     ${progress}

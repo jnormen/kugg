@@ -49,6 +49,9 @@ public sealed record AgentRunOptions
     internal IReadOnlyList<string> Outcomes { get; init; } = [];
     internal ReportProcessor? Processor { get; init; }
 
+    /// <summary>The step also says what the card is about: see <see cref="Kugg.Features.CardExecution.CardTagging"/>.</summary>
+    public bool WantsTags { get; init; }
+
     /// <summary>Optional tool allowlist from a Markdown subagent's <c>tools:</c> header (e.g. Read, Grep, Glob).</summary>
     public IReadOnlyList<string> AllowedTools { get; init; } = [];
 
@@ -200,7 +203,7 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
         var instruction = JobInstruction(Tool, options.PromptFile, environment);
         var reply = options.Processor != null || Tool == "copilot" && run.Access == "read-only"
             && options.ReportFile != null && options.Outcomes.Count > 0 && !options.AllowedTools.Contains(CardTypeDecision.Capability);
-        if (reply) instruction += FinalReport.Instruction(options.Processor != null, options.Outcomes);
+        if (reply) instruction += FinalReport.Instruction(options.Processor != null, options.Outcomes, options.WantsTags);
         if (options.Processor != null)
         {
             environment["KUGG_REVIEW_CONTEXT"] = Convert.ToHexString(

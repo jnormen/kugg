@@ -182,6 +182,14 @@ public sealed class Card
     /// URL. The engine never reads it. Tools get it as <c>KUGG_REF</c>, prompts as <c>{{ref}}</c>.</summary>
     public string? Reference { get; set; }
 
+    /// <summary>What the card is about: see <see cref="CardTags"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Tags { get; set; }
+
+    /// <summary>Tags the board used when an untagged card was created. The first step picks from them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? TagChoices { get; set; }
+
     /// <summary>The repository the card works in: its git address (<see cref="RepoAddress"/>), or the
     /// local path of a repository without a remote.</summary>
     public string? Repo { get; set; }

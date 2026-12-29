@@ -73,6 +73,26 @@ public sealed class FinalReportTests
         Assert.Throws<InvalidDataException>(() => FinalReport.Parse("@ask\nWhich region?", ["OK"], scored));
     }
 
+    [Theory]
+    [InlineData("Fits.\nTags: Security, UX", "Fits.", "Security, UX")]
+    [InlineData("Fits.\nNo subject", "Fits.\nNo subject", null)]
+    [InlineData("Tags: Security", "Tags: Security", null)]
+    public void SplitTags_TakesTheLastLineOnly_When_AReportIsLeft(string body, string report, string? tags)
+    {
+        // Act
+        var sut = FinalReport.SplitTags(body);
+
+        // Assert
+        Assert.Equal((report, tags), sut);
+    }
+
+    [Fact]
+    public void Instruction_MentionsTagsOnly_When_TheStepWantsThem()
+    {
+        Assert.Contains("Tags:", FinalReport.Instruction(scored: false, ["OK"], tags: true));
+        Assert.DoesNotContain("Tags:", FinalReport.Instruction(scored: false, ["OK"]));
+    }
+
     [Fact]
     public void ScoringAcceptsQuestionsButNeverAnAgentVerdict()
     {

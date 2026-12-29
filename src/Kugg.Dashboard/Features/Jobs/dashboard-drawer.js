@@ -83,7 +83,7 @@ function showOnBoard(repoId, jobId, link) {
   if (!entry) return
   if (entry.archived) return openDrawer(repoId, jobId, link, null, 'details')
   if (DEMO_MODE) selectedRepo = ownerId(entry.repo)
-  $('board-search').value = ''
+  BoardControls.showAll()
   selectedWorkspace = entry.repo.workspaceId || ''
   if (selectedCardRepo && (cardRepo(entry.job) || NO_REPOSITORY) !== selectedCardRepo) selectedCardRepo = ''
   // The job keeps its colour on the board; every other card turns grey until the owner shows all again.

@@ -93,7 +93,7 @@ internal sealed class ConnectionsApi(DashboardContext context, bool local)
         {
             var matches = await ConnectionPreview.Local.ReadAsync(item.Definition,
                 input.Rule ?? new(item.Definition.Id), input.Method ?? "", input.ClientId, input.Secret ?? "", token);
-            return Json(new { matches });
+            return Json(new { matches = matches.Select(m => m.Reference), tags = matches.Where(m => m.Tags.Count > 0).ToDictionary(m => m.Reference, m => m.Tags) });
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException
             or InvalidOperationException or FormatException or ArgumentException or IOException)

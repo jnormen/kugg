@@ -1,0 +1,2 @@
+[new] Jobs get tags for what they are about, such as Security or Payments. The first step or /factory picks them, and labels from Jira, Azure DevOps and GitHub come along.
+[new] Choose a tag above the board to see only its jobs.

@@ -69,7 +69,7 @@ const FactoryConnections = (() => {
       result.textContent = ''
       const pending = post('test', {...ref(item), rule, method:method.value, clientId:client.value.trim(), secret:secret.value}, signal)
       secret.value = ''
-      const {matches} = await pending
+      const {matches, tags} = await pending
       result.textContent = matches.length ? 'Read succeeded · ' + matches.join(' · ') : 'Read succeeded. No visible items match.'
       if (offerDraft && !signal.aborted) {
         for (const id of new Set(matches)) {
@@ -87,6 +87,7 @@ const FactoryConnections = (() => {
             d.close()
             form.dataset.reference = id
             form.elements.request.value = id + ': '
+            form.dataset.tags = JSON.stringify(tags?.[id] || [])
             newCardFrom()
           }
           result.append(document.createElement('br'),draft)

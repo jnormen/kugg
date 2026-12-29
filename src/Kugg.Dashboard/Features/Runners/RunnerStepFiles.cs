@@ -57,6 +57,7 @@ internal static class RunnerStepFiles
         if (usesRepository && string.IsNullOrEmpty(current.Base)) current.Base = state.Base;
         current.Title = state.Title;
         current.Type = state.Type;
+        CardTagging.Fill(current, state.Tags);
         current.CardFields = state.CardFields;
         current.CardFieldsVisit = state.CardFieldsVisit;
         current.Progress.Activities = state.Progress.Activities;

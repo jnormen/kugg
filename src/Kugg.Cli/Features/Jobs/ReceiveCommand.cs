@@ -36,7 +36,8 @@ public sealed class ReceiveSettings : CommandSettings
     public bool Send { get; set; }
 }
 
-// The local operator owns destination and credentials. Only provider-issued IDs cross into cards.
+// The local operator owns destination and credentials. Only provider-issued IDs cross into requests.
+// Labels become tags, which only sort the board.
 public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
 {
     public override async Task<int> ExecuteAsync(CommandContext context, ReceiveSettings settings, CancellationToken token)
@@ -96,19 +97,19 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
             var runtime = CardStore.Runtime(root, board);
             return [await FeedbackAsync(input, secret, reader, runtime, connection?.Definition.Spec, Recheck, token)];
         }
-        string[] references;
+        ConnectionPreview.Issue[] issues;
         string scope;
         if (trigger != null)
         {
             var spec = connection!.Definition.Spec;
             scope = JsonSerializer.Serialize(new[] { spec.Provider, spec.Organization, spec.CloudId, spec.Project });
-            references = await reader.ReadAsync(connection.Definition, trigger.Definition.Spec.PreviewRule(),
+            issues = await reader.ReadAsync(connection.Definition, trigger.Definition.Spec.PreviewRule(),
                 input.Method, input.ClientId, secret, token);
         }
         else if (input.GitHub != null)
         {
             scope = "github";
-            references = await reader.IssuesAsync(input.GitHub.ToLowerInvariant(), secret, token);
+            issues = await reader.IssuesAsync(input.GitHub.ToLowerInvariant(), secret, token);
         }
         else
         {
@@ -116,12 +117,12 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
                 Cards.Reference(input.Event ?? input.Schedule) is not { } key)
                 throw new InvalidDataException("Supply an event or schedule ID and trusted --request.");
             scope = input.Event != null ? "event" : "schedule";
-            references = [input.Event != null ? key : $"{key}/{now.UtcDateTime:yyyy-MM-dd}"];
+            issues = [new(input.Event != null ? key : $"{key}/{now.UtcDateTime:yyyy-MM-dd}", [])];
         }
         var receipts = new List<string>();
-        foreach (var value in references.Distinct(StringComparer.Ordinal))
+        foreach (var issue in issues.DistinctBy(i => i.Reference, StringComparer.Ordinal))
         {
-            var reference = Cards.Reference(value) ?? throw new InvalidDataException("Missing issue ID.");
+            var reference = Cards.Reference(issue.Reference) ?? throw new InvalidDataException("Missing issue ID.");
             string? id = null, stage = null;
             if (input.Accept)
             {
@@ -135,7 +136,7 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
                 {
                     await Cards.CreateAsync(new(root, board, request)
                     {
-                        Source = source, Reference = reference, TriggerId = input.Trigger, Intake = intake,
+                        Source = source, Reference = reference, Tags = issue.Tags, TriggerId = input.Trigger, Intake = intake,
                         AwaitingTakeover = true, RecheckIntake = Recheck
                     }, token);
                     received = Received();
@@ -144,7 +145,7 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
                     throw new InvalidDataException("This delivery ID already belongs to a different request. Check the original before retrying.");
                 (id, stage) = (received.Id, received.Stage);
             }
-            receipts.Add(JsonSerializer.Serialize(new { workspace = ws.Id, board, reference, id, stage }));
+            receipts.Add(JsonSerializer.Serialize(new { workspace = ws.Id, board, reference, tags = issue.Tags, id, stage }));
         }
         return receipts.ToArray();
     }

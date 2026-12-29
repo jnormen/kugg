@@ -81,7 +81,7 @@ internal sealed partial class RemoteRunner
         var state = assignment.SharesCardStore ? null : new Card
         {
             Id = job.Id, Stage = job.Stage, Branch = job.Branch, Base = job.Base, Workflow = job.Workflow,
-            Title = job.Title, Type = job.Type, Running = job.Running,
+            Title = job.Title, Type = job.Type, Tags = job.Tags, Running = job.Running,
             CardFields = job.CardFields, CardFieldsVisit = job.CardFieldsVisit,
         };
         var call = new RunnerCall(Assignment: assignment.Assignment, LeaseId: assignment.LeaseId, State: state, Home: Home);

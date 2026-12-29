@@ -3,7 +3,8 @@ const BoardControls = (() => {
   const area = document.querySelector('.board-area')
   const search = document.getElementById('board-search')
   const dialog = document.getElementById('card-actions')
-  let pendingLink, menuCard, menuState, anchor
+  const tagRow = document.getElementById('board-tags')
+  let pendingLink, menuCard, menuState, anchor, tag = '', unfiltered = 0
 
   function navigate(board, params) {
     dialog.close()
@@ -14,8 +15,8 @@ const BoardControls = (() => {
       }
     } else {
       pendingLink = null
-      if (search.value) {
-        search.value = ''
+      if (search.value || tag) {
+        showAll()
         render()
       }
     }
@@ -36,7 +37,39 @@ const BoardControls = (() => {
     render()
     if (search.value.trim()) area.querySelector('article.card')?.scrollIntoView({block:'nearest', inline:'nearest'})
   }
+  // A job opened from elsewhere must be on the board that opens.
+  function showAll() {
+    search.value = tag = ''
+  }
+
+  // Tags that differ only in case are the same tag. The row counts every card, whatever is chosen.
+  function drawTags(jobs) {
+    const tags = new Map()
+    for (const {job} of jobs) for (const name of job.tags || []) {
+      const key = name.toLowerCase()
+      tags.set(key, {name:tags.get(key)?.name || name, count:(tags.get(key)?.count || 0) + 1})
+    }
+    if (!tags.has(tag)) tag = ''
+    unfiltered = jobs.length
+    tagRow.hidden = !tags.size
+    const focused = tagRow.contains(document.activeElement) ? document.activeElement.dataset.tag : null
+    const chip = (key, name, count) => `<button type="button" data-tag="${esc(key)}" aria-pressed="${key === tag}">${
+      key ? `<span class="mark">${tagDot(name)}</span>` : ''}${esc(name)}<span class="count">${count}</span></button>`
+    setHtml(tagRow, chip('', 'All', jobs.length) + [...tags].sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, {name, count}]) => chip(key, name, count)).join(''))
+    if (focused !== null) [...tagRow.children].find(button => button.dataset.tag === focused)?.focus({preventScroll:true})
+  }
+  tagRow.onclick = event => {
+    const button = event.target.closest('[data-tag]')
+    if (!button) return
+    tag = button.dataset.tag === tag ? '' : button.dataset.tag
+    boardFocus = null
+    render()
+  }
+
   function filter(jobs) {
+    drawTags(jobs)
+    if (tag) jobs = jobs.filter(({job}) => job.tags?.some(name => name.toLowerCase() === tag))
     const query = search.value.trim().toLowerCase()
     return query ? jobs.filter(({job}) => [job.title, '#' + job.id, job.reference]
       .some(value => value?.toLowerCase().includes(query))) : jobs
@@ -44,7 +77,7 @@ const BoardControls = (() => {
 
   function refresh(boards, jobs) {
     const total = jobs.length
-    const count = total + (total === 1 ? ' card' : ' cards')
+    const count = tag && !search.value.trim() ? total + ' of ' + unfiltered + ' cards' : total + (total === 1 ? ' card' : ' cards')
     const label = search.value.trim() ? (total ? count + ' found' : 'No matching cards')
       : (boards.length > 1 ? boards.length + ' boards · ' : '') + count
     if ($('board-total').textContent !== label) $('board-total').textContent = label
@@ -181,5 +214,5 @@ const BoardControls = (() => {
   }
   const waiting = () => !!pendingLink && !locate(pendingLink)
 
-  return {navigate, filter, refresh, sync, show, waiting}
+  return {navigate, filter, refresh, sync, show, showAll, waiting}
 })()

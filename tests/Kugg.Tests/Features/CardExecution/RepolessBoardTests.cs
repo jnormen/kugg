@@ -547,6 +547,42 @@ public sealed class RepolessBoardTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null, "security, Pears", new[] { "Security", "Pears" })]
+    [InlineData(null, null, null)]
+    [InlineData("Payments", "Pears", new[] { "Payments" })]
+    public async Task FirstStep_TagsTheCard_UnlessThePersonDid(string? own, string? written, string[]? expected)
+    {
+        // Arrange
+        var token = TestContext.Current.CancellationToken;
+        var workspace = Workspaces.Create("Fruit " + Guid.NewGuid().ToString("N"));
+        try
+        {
+            WriteCustomBoard(workspace, "garden", StepDefinition.RepositoryNone, ("pack", "done"));
+            await Cards.CreateAsync(new(workspace.Folder, "garden", "Lock the shed")
+                { Tool = "claude", Source = ColumnTrigger.Mcp, Tags = ["Security"] }, token);
+            var id = await Cards.CreateAsync(new(workspace.Folder, "garden", "Fill basket")
+                { Tool = "claude", Source = ColumnTrigger.Mcp, Tags = own == null ? [] : [own] }, token);
+            var prompt = "";
+            var agent = new WorkspaceAgent(async (options, stop) =>
+            {
+                prompt = await File.ReadAllTextAsync(options.PromptFile, stop);
+                if (written != null) await File.WriteAllTextAsync(options.ReportFile + ".tags", written, stop);
+                return ("Packed", "completed");
+            });
+
+            // Act
+            var exit = await Cards.ExecuteAsync(new CardRequest(workspace.Folder, "garden", id) { Agents = agent }, TextWriter.Null, _ => { }, token);
+
+            // Assert
+            var sut = CardStore.Runtime(workspace.Folder, "garden").Board.Find(id)!;
+            Assert.Equal(0, exit);
+            Assert.Equal(expected, sut.Tags);
+            Assert.Equal(own == null, prompt.Contains("The board already uses: Security.", StringComparison.Ordinal));
+        }
+        finally { TestWorkspace.DeleteDirectory(workspace.Folder); }
+    }
+
+    [Theory]
     [InlineData("CRATE", false, 1)]
     [InlineData("bulk", false, 2)]
     [InlineData("parcel\nbulk", false, 2)]

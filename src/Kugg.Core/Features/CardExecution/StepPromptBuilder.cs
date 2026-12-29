@@ -64,6 +64,7 @@ internal sealed class StepPromptBuilder(BoardRuntime workspace, StepSettings set
             foreach (var choice in choices)
                 template += choice.Instructions(step.Id, member.Id, definition.Folder, sources);
         }
+        template += CardTagging.Instructions(task);
         var promptFile = Path.Combine(visit, member.Id + ".prompt.txt");
         var workdir = WorkingFolder(definition, job);
         var handoff = new PromptHandoff(CardRepository.UsesRepository(definition, job),

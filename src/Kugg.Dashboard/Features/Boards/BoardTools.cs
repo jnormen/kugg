@@ -27,7 +27,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
     private const int MaxContentChars = 200_000;
 
     [McpServerTool(Name = "list_boards", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("Visible boards with full IDs, workspace, name, first work step (start), columns, step IDs, triggers and card counts. Any board can receive create_card. The mcp trigger identifies a preferred board when none is specified.")]
+    [Description("Visible boards with full IDs, workspace, name, first work step (start), columns, step IDs, triggers, card counts and the tags its cards use. Any board can receive create_card. The mcp trigger identifies a preferred board when none is specified.")]
     public IReadOnlyList<BoardSummary> ListBoards() => McpErrors.Explained(Boards);
 
     private IReadOnlyList<BoardSummary> Boards()
@@ -43,12 +43,12 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
                 [.. definition?.Board.Columns.Select(c => new ColumnSummary(c.Name, c.Steps, c.States, [.. c.Triggers.Select(t => t.Source)])) ?? []],
                 cards[board.Id].GroupBy(c => c.Job.Stage).OrderBy(g => g.Key, StringComparer.Ordinal)
                     .ToDictionary(g => g.Key, g => g.Count()),
-                error ?? errors.GetValueOrDefault(board.Id));
+                error ?? errors.GetValueOrDefault(board.Id), CardTags.InUse(cards[board.Id].Select(c => c.Job)));
         })];
     }
 
     [McpServerTool(Name = "list_cards", ReadOnly = true, Idempotent = true, OpenWorld = false)]
-    [Description("The cards on one board, newest first: ID, title, type, stage, assigned CLI, whether its runner is alive, whether it waits for a CLI takeover (awaitingTakeover / canTakeOver), and the question it waits on when it waits for a person.")]
+    [Description("The cards on one board, newest first: ID, title, type, tags, stage, assigned CLI, whether its runner is alive, whether it waits for a CLI takeover (awaitingTakeover / canTakeOver), and the question it waits on when it waits for a person.")]
     public IReadOnlyList<CardSummary> ListCards([Description("The board's ID from list_boards.")] string board) =>
         McpErrors.Explained(() => Cards(board));
 
@@ -63,7 +63,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
             return new CardSummary(
                 Reference(source, c), c.Job.Title, c.Job.Type, c.Job.Stage, live,
                 c.Job.Stage == Stage.NeedsHuman ? c.Job.Note : null, c.Job.StartedBy, c.Job.Tool,
-                c.Job.AwaitingTakeover, CardHandoff.CanTakeOver(c.Job, live), c.Job.Created, c.Job.Updated);
+                c.Job.AwaitingTakeover, CardHandoff.CanTakeOver(c.Job, live), c.Job.Created, c.Job.Updated, c.Job.Tags);
         })];
     }
 
@@ -97,7 +97,7 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
             files, job.Created, job.Updated, job.Ended, job.PublishedHead, job.Assignment?.RunnerName, job.Recovery?.SavedAt, job.RecoveryStatus,
             [.. job.Steps.Select(step => step.TraceId).OfType<string>().Distinct()], InsightsTools.Learning(job, DateTimeOffset.UtcNow),
             job.Interactions.FirstOrDefault(item => item.Action == "created")?.Actor, CardHandoff.Note(job, live),
-            live ? CardHandoff.QueuedAssignment(job) : null, CardHandoff.RestartWithoutDraft(job, live), CardHandoff.UnpushedWork(job), job.OldWork, job.OtherRepositories?.Select(other => other.Repo).ToList());
+            live ? CardHandoff.QueuedAssignment(job) : null, CardHandoff.RestartWithoutDraft(job, live), CardHandoff.UnpushedWork(job), job.OldWork, job.OtherRepositories?.Select(other => other.Repo).ToList(), job.Tags);
     }
 
     [McpServerTool(Name = "read_card_file", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -182,19 +182,19 @@ internal sealed class BoardTools(BoardIndex index, CardFilesApi filesApi)
 }
 
 internal sealed record BoardSummary(string Id, string Workspace, string Name, string? Start,
-    IReadOnlyList<ColumnSummary> Columns, IReadOnlyDictionary<string, int> CardsByStage, string? Error);
+    IReadOnlyList<ColumnSummary> Columns, IReadOnlyDictionary<string, int> CardsByStage, string? Error, IReadOnlyList<string>? Tags = null);
 
 internal sealed record ColumnSummary(string Name, IReadOnlyList<string> Steps, IReadOnlyList<string> States, IReadOnlyList<string> Triggers);
 
 internal sealed record CardSummary(string Id, string Title, string? Type, string Stage, bool Live, string? WaitingOn,
-    string? StartedBy, string? Cli, bool AwaitingTakeover, bool CanTakeOver, DateTimeOffset Created, DateTimeOffset Updated);
+    string? StartedBy, string? Cli, bool AwaitingTakeover, bool CanTakeOver, DateTimeOffset Created, DateTimeOffset Updated, IReadOnlyList<string>? Tags = null);
 
 internal sealed record CardDetail(string Id, string Title, string? Type, string Stage, string? Note, string Branch, string Base,
     string? Repo, string? Reference, string? StartedBy, string? Cli, bool Live, bool AwaitingTakeover, bool CanTakeOver,
     IReadOnlyList<string> Actions, IReadOnlyList<CardEvent> RecentEvents,
     IReadOnlyList<string> Files, DateTimeOffset Created, DateTimeOffset Updated, DateTimeOffset? Ended, string? PublishedHead, string? RunnerName,
     DateTimeOffset? RecoverySavedAt, string? RecoveryStatus, IReadOnlyList<string> TraceIds, LearningReport Learning,
-    string? CreatedBy, string? HandoffNote, string? QueuedAssignment, string? RestartWithoutDraft, UnpushedWork? UnpushedWork = null, IReadOnlyList<OldWork>? OldWork = null, IReadOnlyList<string>? OtherRepositories = null);
+    string? CreatedBy, string? HandoffNote, string? QueuedAssignment, string? RestartWithoutDraft, UnpushedWork? UnpushedWork = null, IReadOnlyList<OldWork>? OldWork = null, IReadOnlyList<string>? OtherRepositories = null, IReadOnlyList<string>? Tags = null);
 
 internal sealed record CardFileContent(string Board, string Card, string Path, string Content, bool Truncated);
 

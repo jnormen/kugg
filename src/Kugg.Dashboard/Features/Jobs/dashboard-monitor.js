@@ -305,7 +305,7 @@ function initMonitor() {
     if(e.target.closest('[data-monitor=boards]') && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
       selectedWorkspace = selectedCardRepo = ''
       boardFocus = lastBoard = null
-      $('board-search').value = ''
+      BoardControls.showAll()
       render()
     }
     if(open && e.target.closest('[data-monitor]')) closeDrawer()
@@ -1570,7 +1570,7 @@ function initComposer() {
       try {
         const boardId=board.value
         const result=await fetch('/api/workspace/run',{method:'POST',headers:{'Content-Type':'application/json','X-Kugg-Dashboard':'workspace'},
-          body:JSON.stringify({workspace:boardId,tool:tool||undefined,model:model||undefined,request:request.value,reference:draftedReference(form),repository:repository.value||null,otherRepositories:markedRepositories().slice(1),attachments:Attachments.ids})})
+          body:JSON.stringify({workspace:boardId,tool:tool||undefined,model:model||undefined,request:request.value,reference:draftedReference(form),tags:draftedReference(form) ? JSON.parse(form.dataset.tags || '[]') : [],repository:repository.value||null,otherRepositories:markedRepositories().slice(1),attachments:Attachments.ids})})
         if(!result.ok) {
           const message = (await result.text()).trim()
           if(result.status >= 500) throw Error()
@@ -1579,7 +1579,7 @@ function initComposer() {
         }
         const cardId=(await result.text()).trim()
         Attachments.clear()
-        request.value='';request.style.height='';delete form.dataset.reference
+        request.value='';request.style.height='';delete form.dataset.tags;delete form.dataset.reference
         pick(form.querySelector('[data-clis]'),form.elements.tool,'')
         status.textContent=''
         showCreatedJob(cardId)
@@ -2042,7 +2042,7 @@ function initQuickAccess() {
             }
             selectedWorkspace=r.workspaceId
             selectedCardRepo=''
-            $('board-search').value=''
+            BoardControls.showAll()
             boardFocus=null
             location.hash='#view-boards'
             render()

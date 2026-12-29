@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Kugg.Domain.Cards;
 using Kugg.Features.Connections;
 
 namespace Kugg.Dashboard.Features.Connections;
@@ -27,7 +28,10 @@ internal sealed class ConnectionPreview(HttpClient http)
         return id;
     }
 
-    internal async Task<string[]> ReadAsync(ConnectionDefinition definition, ConnectionRule rule, string method,
+    /// <summary>One issue: its ID, and its labels without the one the rule selects on.</summary>
+    internal sealed record Issue(string Reference, List<string> Tags);
+
+    internal async Task<Issue[]> ReadAsync(ConnectionDefinition definition, ConnectionRule rule, string method,
         string? clientId, string secret, CancellationToken token)
     {
         definition.Validate();
@@ -43,12 +47,13 @@ internal sealed class ConnectionPreview(HttpClient http)
             using var request = new HttpRequestMessage(HttpMethod.Post,
                 $"https://api.atlassian.com/ex/jira/{Guid.Parse(spec.CloudId!)}/rest/api/3/search/jql")
             {
-                Content = JsonContent.Create(new { jql = query + " ORDER BY updated DESC", maxResults = 10, fields = new[] { "key" } })
+                Content = JsonContent.Create(new { jql = query + " ORDER BY updated DESC", maxResults = 10, fields = new[] { "labels" } })
             };
             request.Headers.Authorization = authorization;
             using var response = await SendAsync(request, token);
             return response.RootElement.GetProperty("issues").EnumerateArray().Take(10)
-                .Select(i => i.GetProperty("key").GetString() ?? throw new JsonException()).ToArray();
+                .Select(i => new Issue(i.GetProperty("key").GetString() ?? throw new JsonException(),
+                    CardTags.Imported(Labels(i.TryGetProperty("fields", out var fields) ? fields : default), rule.Label))).ToArray();
         }
 
         var wiql = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project";
@@ -62,9 +67,38 @@ internal sealed class ConnectionPreview(HttpClient http)
         };
         search.Headers.Authorization = authorization;
         using var result = await SendAsync(search, token);
-        return result.RootElement.GetProperty("workItems").EnumerateArray().Take(10)
-            .Select(i => "#" + i.GetProperty("id").GetInt32()).ToArray();
+        var ids = result.RootElement.GetProperty("workItems").EnumerateArray().Take(10).Select(i => i.GetProperty("id").GetInt32()).ToArray();
+        if (ids.Length == 0) return [];
+
+        var tags = await AzureTagsAsync(spec, ids, authorization, token);
+        return [.. ids.Select(id => new Issue("#" + id, CardTags.Imported(tags.GetValueOrDefault(id) ?? [], rule.Label)))];
     }
+
+    // A query returns IDs alone, so tags take a second read. It only decorates the matches: when it fails they are used without tags.
+    private async Task<Dictionary<int, string[]>> AzureTagsAsync(ConnectionSpec spec, int[] ids, AuthenticationHeaderValue authorization, CancellationToken token)
+    {
+        using var details = new HttpRequestMessage(HttpMethod.Get,
+            $"https://dev.azure.com/{spec.Organization}/{Uri.EscapeDataString(spec.Project)}/_apis/wit/workitems?ids={string.Join(',', ids)}&fields=System.Tags&errorPolicy=omit&api-version=7.1");
+        details.Headers.Authorization = authorization;
+        try
+        {
+            using var items = await SendAsync(details, token);
+            // A work item that was removed in between comes back as null.
+            return items.RootElement.GetProperty("value").EnumerateArray().Where(i => i.ValueKind == JsonValueKind.Object)
+                .ToDictionary(i => i.GetProperty("id").GetInt32(), i => i.TryGetProperty("fields", out var fields) &&
+                    fields.TryGetProperty("System.Tags", out var value) ? value.GetString()?.Split(';') ?? [] : []);
+        }
+        catch (Exception error) when (!token.IsCancellationRequested && error is HttpRequestException or TaskCanceledException
+            or IOException or InvalidDataException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            return [];
+        }
+    }
+
+    // Jira lists names. GitHub lists objects with a name.
+    private static IEnumerable<string?> Labels(JsonElement issue) =>
+        issue.ValueKind == JsonValueKind.Object && issue.TryGetProperty("labels", out var labels) && labels.ValueKind == JsonValueKind.Array
+            ? labels.EnumerateArray().Select(l => l.ValueKind == JsonValueKind.Object ? l.GetProperty("name").GetString() : l.GetString()) : [];
 
     private async Task<AuthenticationHeaderValue> CredentialsAsync(ConnectionSpec spec, string method,
         string? clientId, string secret, CancellationToken token)
@@ -102,7 +136,7 @@ internal sealed class ConnectionPreview(HttpClient http)
             throw new InvalidDataException("Choose a GitHub owner/repository.");
     }
 
-    internal async Task<string[]> IssuesAsync(string repository, string secret, CancellationToken token)
+    internal async Task<Issue[]> IssuesAsync(string repository, string secret, CancellationToken token)
     {
         ValidateRepository(repository);
         using var request = new HttpRequestMessage(HttpMethod.Get,
@@ -111,8 +145,8 @@ internal sealed class ConnectionPreview(HttpClient http)
         if (secret.Length > 0) request.Headers.Authorization = new("Bearer", secret);
         using var result = await SendAsync(request, token);
         return result.RootElement.EnumerateArray().Take(10).Where(i => !i.TryGetProperty("pull_request", out _))
-            .Select(i => i.GetProperty("number").GetInt64()).Where(n => n > 0)
-            .Select(n => $"https://github.com/{repository}/issues/{n}").ToArray();
+            .Where(i => i.GetProperty("number").GetInt64() > 0)
+            .Select(i => new Issue($"https://github.com/{repository}/issues/{i.GetProperty("number").GetInt64()}", CardTags.Imported(Labels(i), null))).ToArray();
     }
 
     internal async Task<string> CommentAsync(ConnectionSpec? spec, string? repository, string reference, string message,

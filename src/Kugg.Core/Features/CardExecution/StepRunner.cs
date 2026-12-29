@@ -280,6 +280,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
     {
         var (_, job, step, member, _) = task;
         var title = member.Action == null ? StepDelivery.Title(task.Output) : null;
+        var tags = CardTagging.Read(task);
         delivered.Run.Outcome = delivered.Outcome;
         if (delivered.Run.Status == StepStatus.Running) delivered.Run.Status = StepStatus.Done;
         delivered.Run.Ended ??= DateTimeOffset.Now;
@@ -292,6 +293,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
             j.Running.Remove(member.Id);
             if (title != null) j.Title = title;
             j.Type ??= delivered.Report?.CardType;
+            CardTagging.Fill(j, tags);
             if (delivered.Report is { Fields: { Count: > 0 } fields, FieldType: { } fieldType })
                 StepDelivery.MergeFields(j, fields, fieldType);
             StepDelivery.RecordStep(j, snapshot);
@@ -398,6 +400,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
         {
             File.Delete(output);
             File.Delete(output + ".type");
+            CardTagging.Discard(output);
         }
         File.Delete(output + StepDelivery.OutcomeExtension);
     }
@@ -543,7 +546,7 @@ internal sealed class StepRunner(BoardRuntime workspace, IAgentRunner agent, Pro
                 Offered = harnessed.Offered,
                 RepositoryCount = CardRepository.UsesRepository(step, job) ? 1 + (job.OtherRepositories?.Count ?? 0) : 0,
                 Outcomes = Chooses(step) ? [.. step.Routes.Select(r => r.Outcome)] : [],
-                Processor = Processor(definition, member),
+                Processor = Processor(definition, member), WantsTags = CardTagging.Asks(task),
                 Environment = CardEnvironment(job, visit, workingDirectory: workdir, usesRepository: CardRepository.UsesRepository(step, job)),
             }, run, snapshot => SaveProgress(job.Id, snapshot), token);
             if (run.EffortFallback is { } reason)

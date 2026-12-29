@@ -83,6 +83,9 @@ internal sealed record NewCard(string Root, string Workspace, string Request)
     public string? Tool { get; init; }
     public string? Reference { get; init; }
 
+    /// <summary>What the card is about, as a person wrote it or the ticket had it.</summary>
+    public IReadOnlyList<string> Tags { get; init; } = [];
+
     /// <summary>Hand the card to the team's runners instead of its starter's own.</summary>
     public bool TeamRuns { get; init; }
     public bool Runners { get; init; }
@@ -113,6 +116,7 @@ internal static class Cards
         string? Type, string Title, string? Reference, CardRepository.Origin? Origin)
     {
         internal List<JobRepository> Others { get; init; } = [];
+        internal List<string>? Tags { get; init; }
     }
 
     private sealed record CardTarget(BoardRuntime State, string Home, Card Job);
@@ -134,6 +138,7 @@ internal static class Cards
     {
         var live = ValidateNewCard(card);
         var source = Reference(card.Reference);
+        var tags = CardTags.Typed(card.Tags);
         if (string.IsNullOrWhiteSpace(card.Request)) throw new InvalidDataException("Enter a request for the card.");
         var attached = JobAttachments.Find(card.Attachments);
         // The card runs on the board as it is now: later changes reach new cards only.
@@ -150,7 +155,7 @@ internal static class Cards
                 throw new InvalidOperationException("The board moved or was removed. Refresh and try again.");
             card.RecheckIntake?.Invoke();
             var state = CardStore.Runtime(card.Root, card.Workspace);
-            var setup = new CardSetup(state, definition, version, entry, type, title, source, origin) { Others = others };
+            var setup = new CardSetup(state, definition, version, entry, type, title, source, origin) { Others = others, Tags = tags };
             return SaveNewCard(card, setup, attached);
         }, cancellationToken);
         // The card has its own copies. A leftover upload expires by itself.
@@ -239,6 +244,7 @@ internal static class Cards
             Directory.CreateDirectory(jobDir);
             JobAttachments.CopyTo(jobDir, attached);
             var started = BuildNewCard(id, jobDir, card, setup);
+            if (started.Tags == null) started.TagChoices = CardTags.InUse(board.Jobs);
             LogNewCardEvents(started, card, setup);
             File.WriteAllText(Path.Combine(jobDir, "feature.md"), setup.Title);
             board.Jobs.Add(started);
@@ -261,7 +267,7 @@ internal static class Cards
             AllowBranchDeletion = !setup.Definition.Steps[entry].RetainBranch,
             Base = setup.Origin?.Base ?? "", Branch = usesRepository ? $"workspace/{card.Workspace}/{id}" : "",
             Worktree = worktree, Stage = entry, Source = card.Source, SourceCli = card.SourceCli,
-            Repo = setup.Origin?.Repo, OtherRepositories = setup.Others.Count == 0 ? null : setup.Others, AutoBuild = card.Auto, Reference = setup.Reference,
+            Repo = setup.Origin?.Repo, OtherRepositories = setup.Others.Count == 0 ? null : setup.Others, AutoBuild = card.Auto, Reference = setup.Reference, Tags = setup.Tags,
             TeamRuns = card.TeamRuns, StartedBy = card.VerifiedStarter ?? setup.Origin?.StartedBy ?? card.Origin?.StartedBy,
             BoardVersions = { [card.Workspace] = setup.Version },
             Workflow = new()

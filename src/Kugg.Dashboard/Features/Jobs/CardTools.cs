@@ -31,12 +31,13 @@ internal sealed class CardTools(McpCards cards, IHttpContextAccessor http)
         [Description("The branch the card starts from: baseBranch from 'kugg checkout'. It must exist on origin. Leave out for origin's default branch.")] string? baseBranch = null,
         [Description("IDs returned by 'kugg attach <file>' for images, PDFs or text files the person wants the card to have. Never put file contents here.")] string[]? attachments = null,
         [Description("Other repositories of the workspace that the same job also changes, as identities from list_workspaces. Each gets its own worktree and branch. repo names the one the job starts in.")] string[]? otherRepositories = null,
+        [Description("What the job is about in one or two words each, such as Security or Payments, to sort the board by. The person's own or the ticket's tags, else one or two you pick from the request. Reuse the board's tags from list_boards when they fit. Never ask about it. Omit when no subject is clear.")] string[]? tags = null,
         CancellationToken cancellationToken = default) =>
         McpErrors.ExplainedAsync(() =>
         {
             var verified = SharedIdentity.Starter(http.HttpContext);
             return cards.CreateAsync(board, request, new(cli, model, reference, team, startedBy, verified)
-                { Workspace = workspace, Step = step, Attachments = attachments ?? [], OtherRepositories = otherRepositories ?? [] },
+                { Workspace = workspace, Step = step, Attachments = attachments ?? [], OtherRepositories = otherRepositories ?? [], Tags = tags ?? [] },
                 BuildOrigin(repo, baseBranch, verified ?? startedBy), cancellationToken);
         });
 

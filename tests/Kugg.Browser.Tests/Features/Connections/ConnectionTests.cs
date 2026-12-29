@@ -243,7 +243,7 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await Expect(dialog.Locator("[data-connection]")).ToHaveValueAsync("store");
         await dialog.Locator("[data-state]").FillAsync("Active");
         await dialog.Locator("[data-label]").FillAsync("kugg-pos");
-        await page.RouteAsync("**/api/connections/test", route => route.FulfillAsync(new() { Json = new { matches = new[] { "SD-42" } } }));
+        await page.RouteAsync("**/api/connections/test", route => route.FulfillAsync(new() { Json = new { matches = new[] { "SD-42" }, tags = new Dictionary<string, string[]> { ["SD-42"] = ["Payments"] } } }));
         await dialog.Locator("[data-preview]").ClickAsync();
         await dialog.Locator("[data-method]").SelectOptionAsync("bearer");
         await dialog.Locator("[data-secret]").FillAsync("fake-preview-token");
@@ -323,6 +323,7 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await Expect(request).ToHaveValueAsync("SD-42: ");
         async Task<string?> ReferenceAsync() => await page.EvaluateAsync<string?>("() => draftedReference(document.getElementById('composer'))");
         Assert.Equal("SD-42", await ReferenceAsync());
+        Assert.Equal("[\"Payments\"]", await page.Locator("#composer").GetAttributeAsync("data-tags"));
         await request.FillAsync("Something else");
         Assert.Null(await ReferenceAsync());
         await request.FillAsync("");

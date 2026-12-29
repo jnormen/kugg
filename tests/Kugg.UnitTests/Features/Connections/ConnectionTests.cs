@@ -183,11 +183,13 @@ public sealed class ConnectionTests
             Assert.Equal("Bearer temporary", request.Headers.Authorization!.ToString());
             using var json = JsonDocument.Parse(body);
             Assert.Equal("project = SD AND status = \"To Do\" AND issuetype = \"Bug\" AND labels = \"kugg-pos\" ORDER BY updated DESC", json.RootElement.GetProperty("jql").GetString());
-            return new(HttpStatusCode.OK) { Content = new StringContent("""{"issues":[{"key":"SD-42","text":"ignored"}]}""") };
+            return new(HttpStatusCode.OK) { Content = new StringContent("""{"issues":[{"key":"SD-42","text":"ignored","fields":{"labels":["kugg-pos","Payments"]}},{"key":"SD-43"}]}""") };
         }));
         var matches = await new ConnectionPreview(http).ReadAsync(Jira, new("store","To Do","kugg-pos", IssueType: "Bug"), "service-account",
             "app", "fake", TestContext.Current.CancellationToken);
-        Assert.Equal("SD-42", Assert.Single(matches));
+        Assert.Equal(["SD-42", "SD-43"], matches.Select(match => match.Reference));
+        Assert.Equal(["Payments"], matches[0].Tags);
+        Assert.Empty(matches[1].Tags);
         Assert.Equal(2, count);
     }
 
@@ -197,20 +199,67 @@ public sealed class ConnectionTests
         var count = 0;
         using var http = new HttpClient(new Handler((request, body) =>
         {
-            count++;
+            if (++count == 2)
+            {
+                Assert.Equal("https://dev.azure.com/retail/Store%20Dev/_apis/wit/workitems?ids=123,124&fields=System.Tags&errorPolicy=omit&api-version=7.1", request.RequestUri!.AbsoluteUri);
+                Assert.Equal(HttpMethod.Get, request.Method);
+                return new(HttpStatusCode.OK) { Content = new StringContent("""{"value":[{"id":123,"fields":{"System.Tags":"UX; Security"}},null]}""") };
+            }
             Assert.Equal("https://dev.azure.com/retail/Store%20Dev/_apis/wit/wiql?$top=10&api-version=7.1", request.RequestUri!.AbsoluteUri);
             Assert.Equal("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(":fake")), request.Headers.Authorization!.ToString());
             using var json = JsonDocument.Parse(body);
             Assert.Contains("[System.TeamProject] = @project AND [System.State] = 'Active' AND [System.WorkItemType] = 'Task'", json.RootElement.GetProperty("query").GetString());
-            return new(HttpStatusCode.OK) { Content = new StringContent("""{"workItems":[{"id":123}]}""") };
+            return new(HttpStatusCode.OK) { Content = new StringContent("""{"workItems":[{"id":123},{"id":124}]}""") };
         }));
         var preview = new ConnectionPreview(http);
         var token = TestContext.Current.CancellationToken;
         var matches = await preview.ReadAsync(Azure, new("dev","Active", IssueType: "Task"), "pat", null, "fake", token);
-        Assert.Equal("#123", Assert.Single(matches));
+        Assert.Equal(["#123", "#124"], matches.Select(match => match.Reference));
+        Assert.Equal(["UX", "Security"], matches[0].Tags);
+        Assert.Empty(matches[1].Tags);
         await Assert.ThrowsAsync<InvalidDataException>(() => preview.ReadAsync(Azure, new("dev","' OR"), "pat", null, "fake", token));
         await Assert.ThrowsAsync<InvalidDataException>(() => preview.ReadAsync(Azure with { Spec = Azure.Spec with { Organization = "../outside" } },
             new("dev"), "pat", null, "fake", token));
+        Assert.Equal(2, count);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, "{}")]
+    [InlineData(HttpStatusCode.OK, "{}")]
+    [InlineData(HttpStatusCode.OK, "<html>")]
+    public async Task AzureReturnsTheMatches_When_TheirTagsCannotBeRead(HttpStatusCode status, string body)
+    {
+        // Arrange
+        using var http = new HttpClient(new Handler((request, _) => request.Method == HttpMethod.Post
+            ? new(HttpStatusCode.OK) { Content = new StringContent("""{"workItems":[{"id":123}]}""") }
+            : new(status) { Content = new StringContent(body) }));
+        var sut = new ConnectionPreview(http);
+
+        // Act
+        var matches = await sut.ReadAsync(Azure, new("dev"), "pat", null, "fake", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal("#123", Assert.Single(matches).Reference);
+        Assert.Empty(matches[0].Tags);
+    }
+
+    [Fact]
+    public async Task AzureAsksForNoTags_When_NothingMatches()
+    {
+        // Arrange
+        var count = 0;
+        using var http = new HttpClient(new Handler((_, _) =>
+        {
+            count++;
+            return new(HttpStatusCode.OK) { Content = new StringContent("""{"workItems":[]}""") };
+        }));
+        var sut = new ConnectionPreview(http);
+
+        // Act
+        var matches = await sut.ReadAsync(Azure, new("dev"), "pat", null, "fake", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Empty(matches);
         Assert.Equal(1, count);
     }
 }
