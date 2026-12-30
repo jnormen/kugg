@@ -1,7 +1,7 @@
 'use strict'
 
 let monitorView = 'jobs', finishedLimit = 50, insightsPeriod = 'all'
-const INSIGHT_TABS=[['overview','Overview'],['signals','Signals'],['spending','Spending'],['agents','Agents'],['evaluations','Evaluations'],['cards','Cards']]
+const INSIGHT_TABS=[['overview','Overview'],['improvements','Improvements'],['signals','Signals'],['spending','Spending'],['agents','Agents'],['evaluations','Evaluations'],['cards','Cards']]
 let insightsTab = INSIGHT_TABS.some(([id]) => id === localStorage.getItem('factory.insightsTab')) ? localStorage.getItem('factory.insightsTab') : 'overview'
 const JOB_KINDS = [['needs', 'Needs you', 'warn'], ['running', 'Running', 'run'], ['failed', 'Failed', 'stop'],
   ['rejected', 'Rejected', 'stop'], ['cancelled', 'Cancelled', 'quiet'], ['done', 'Done', 'done']]
@@ -288,7 +288,7 @@ function initMonitor() {
     if (monitorView === 'insights') $('monitor-title').insertAdjacentHTML('beforeend',handbookHelp('metrics'))
     workspacesShown = ''; finishedLimit = 50
     $('monitor-controls').inert=false
-    $('monitor-controls').innerHTML = monitorView === 'insights' ? periodControl() + (DEMO_MODE ? '' : '<button type="button" class="btn" data-optimize>'+buttonLabel('optimize','Optimize')+'</button>')
+    $('monitor-controls').innerHTML = monitorView === 'insights' ? periodControl()
       : monitorView === 'jobs' ? '<button type="button" class="btn primary" data-new-job>'+buttonLabel('plus','New job')+'</button>' : ''
     if (loaded) render()
     else renderMonitor(visible())
@@ -312,8 +312,6 @@ function initMonitor() {
   })
   $('monitor-controls').onclick = e => {
     if(e.target.closest('[data-new-job]')) return newCardFromView()
-    const optimize = e.target.closest('[data-optimize]')
-    if(optimize) return once(optimize, FactoryAgents.optimize)
     const period=e.target.closest('[data-period]')
     if(!period) return
     insightsPeriod=period.dataset.period
@@ -338,6 +336,14 @@ function initMonitor() {
     e.preventDefault()
     const at=ids.indexOf(tab.dataset.insightsTab)
     pickTab(ids[e.key==='Home'?0:e.key==='End'?ids.length-1:(at+(e.key==='ArrowRight'?1:ids.length-1))%ids.length],true)
+  }
+  // A press is lost when the page draws the tabs again before the release. The tab under the pointer is still the one meant.
+  let pressedTab=null
+  $('monitor-body').onpointerdown = e => { pressedTab=e.target.closest('[data-insights-tab]') }
+  $('monitor-body').onpointerup = e => {
+    const id=pressedTab?.dataset.insightsTab, redrawn=pressedTab && !pressedTab.isConnected
+    pressedTab=null
+    if(redrawn && e.target.closest('[data-insights-tab]')?.dataset.insightsTab===id) pickTab(id,false)
   }
   $('monitor-body').onclick = e => {
     const tab=e.target.closest('[data-insights-tab]')
@@ -406,6 +412,10 @@ function dailyPage(jobs) {
 function renderMonitor(jobs) {
   // Overview shows the follow-ups. Dropping them on each drawing there would read them again without end.
   if(monitorView!=='insights' || !['evaluations','overview'].includes(insightsTab)) Evaluations.invalidate()
+  // Improvements asks for its own period when it searches. The control above filters by creation and would change nothing there.
+  const improving=monitorView==='insights' && insightsTab==='improvements'
+  if(!improving) Improvements.leave()
+  $('monitor-controls').hidden=improving
   if(monitorView==='home') return
   const scope=repoSources()
   const waiting=allJobs(scope).filter(inInbox).length
@@ -692,7 +702,7 @@ function jobRow({entry,status:[state,tone]},index,group,several) {
   const label=state[0].toUpperCase()+state.slice(1), named=label===group || group==='Finished' && state==='done'
   const chip=named || state==='stopped' && current?'':'<span class="job-chip c-state tone-'+tone+'"><i aria-hidden="true"></i>'+esc(label)+'</span>'
   const [number,...rest]=job.id.split('-'), slug=rest.join('-')
-  const action = jobAction(entry,tone) || Evaluations.button(entry)
+  const action = jobAction(entry,tone)
   const why=dailyView() && inInbox(entry) && (contactLost(job)||current?.hung) ? '<span class="jr-issue">'+esc(nextAction(entry))+'</span>' : ''
   const place=several?'<span class="jr-place">'+esc(cardPlace(repo,job))+'</span>':''
   return '<li class="job-row tone-'+tone+(job.stage==='rejected'?' struck':'')+(work?' running':'')+(work && isSilent(job,repo,live)?' silent':'')+'" style="--i:'+Math.min(index,8)+';--tc:'+(Object.hasOwn(TYPES,job.type)?'var(--t-'+job.type+')':'var(--muted)')+'">'
@@ -873,6 +883,7 @@ const insightsLoading=()=>insightTabs()+'<div aria-busy="true" aria-label="Loadi
 function insightsPage(entries,previous,ended,endedBefore) {
   const tabs=insightTabs()
   if(!loaded) return insightsLoading()
+  if(insightsTab==='improvements') return tabs+Improvements.page()
   if(!entries.length && !(insightsTab==='overview' && ended?.length)) return tabs+'<p class="lane-empty">No jobs match this repository, board and creation period.</p>'
   if(insightsTab==='evaluations') return tabs+Evaluations.insights(entries)
   const days=chartDays(), runs=entries.flatMap(e=>e.job.steps||[]), agentRuns=runs.filter(s=>!isToolRun(s))

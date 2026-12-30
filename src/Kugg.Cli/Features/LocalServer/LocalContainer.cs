@@ -107,12 +107,11 @@ internal sealed class LocalContainer(string engine, int port, string? sourceRoot
         var network = _name + "-private";
         if (!(await _process.CaptureAsync(engine, $"network inspect {network}", cancellationToken: token)).Succeeded)
             await RunAsync($"network create {network}", token);
-        var key = LocalAccess.Rotate(port);
-        await RunAsync($"run -d --rm --network {network} --env KUGG_LOCAL_KEY --name {_name} --label {Owner}={_name} --label {Session}={session:N} " +
+        await LocalAccess.RotateAsync(port, key => RunAsync($"run -d --rm --network {network} --env KUGG_LOCAL_KEY --name {_name} --label {Owner}={_name} --label {Session}={session:N} " +
             $"--env KUGG_LOCAL_SESSION={session:N} -p 127.0.0.1:{port}:{port} -v {_name}-data:/data " +
             export +
             $"--health-cmd \"dotnet Kugg.Server.dll probe --port {port}\" " +
-            $"{Image} --runners --any-address --port {port} --repo /data", token, new Dictionary<string, string> { ["KUGG_LOCAL_KEY"] = key });
+            $"{Image} --runners --any-address --port {port} --repo /data", token, new Dictionary<string, string> { ["KUGG_LOCAL_KEY"] = key }));
         AtomicFile.Write(EngineFile(port), engine);
     }
 

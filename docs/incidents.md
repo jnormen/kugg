@@ -4,6 +4,18 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A failed start locked the owner out of the running local server
+
+The CLI saved a new key before the container started. When the old server still held the name, the start failed and the saved key no longer matched the server that kept running. The CLI and the runner got 401 until `kugg down` and `kugg start`. Save a secret only after the process that uses it has started.
+
+## A card said that no report was written when Kugg had refused it
+
+A review was delivered and refused, but the card, Reports and the timeline all said that there was no report. The runner knew the reason and used it only for the retry. When a check refuses a result, say so everywhere the result is missing, with the reason the check gave.
+
+## A review was refused again and again without a reason
+
+The scorer knew what was wrong, but the agent got the same general advice every time, because raw error text must not enter its instructions. Seven refused attempts in one job cost about $2.30. Kugg now passes on the cause in its own words, with numbers only. When you hide a message for safety, replace it with a safe one that still says what to correct.
+
 ## A merged job said it changed no file
 
 After a local merge the branch and its base were the same commit. The changes were read again after the last step and an empty comparison replaced the real one. The same job was reported as unpushed work, because only origin counted as delivered. Test what a job shows after its merge, also in a repository without a remote.

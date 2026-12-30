@@ -106,7 +106,8 @@ internal sealed record EvaluationRatings(decimal? Goal, decimal? Correctness, de
 
 internal sealed record JobEvaluation(Guid Id, DateTimeOffset Saved, DateTimeOffset Ended, int Version,
     int? Visit, EvaluationCheck[] Checks, EvaluationRatings? Ratings, string? Reason, string? Improvement,
-    DiscoveryKey? AnswerKey = null, Discovery[]? DiscoveryResults = null, DeliveryEvidence? Delivery = null, FollowUp? FollowUp = null)
+    DiscoveryKey? AnswerKey = null, Discovery[]? DiscoveryResults = null, DeliveryEvidence? Delivery = null, FollowUp? FollowUp = null,
+    bool? Good = null)
 {
     internal const int CurrentVersion = 1;
 
@@ -157,13 +158,13 @@ internal sealed record JobEvaluation(Guid Id, DateTimeOffset Saved, DateTimeOffs
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
             new { CurrentVersion, job.Id, job.Created, job.Ended, job.Updated, job.Repo, job.MergeCommit, job.PullRequest, job.Milestones, job.Successful, checks }, BoardJson.Options)));
 
-    internal bool FollowUpOnly => FollowUp != null && AnswerKey == null && string.IsNullOrWhiteSpace(Reason) &&
+    internal bool FollowUpOnly => FollowUp != null && Good == null && AnswerKey == null && string.IsNullOrWhiteSpace(Reason) &&
         string.IsNullOrWhiteSpace(Improvement) && (Ratings == null || Ratings.Valid(null));
 
     internal object Summary(bool currentDelivery) => new
     {
         Id, Saved, Ended, Version, Visit, Ratings,
-        FollowUpOnly, CurrentDelivery = currentDelivery, FollowUpKind = FollowUp?.Kind, ConfirmedMiss = FollowUp?.Miss, Commit = Delivery?.Commit,
+        Good, FollowUpOnly, CurrentDelivery = currentDelivery, FollowUpKind = FollowUp?.Kind, ConfirmedMiss = FollowUp?.Miss, Commit = Delivery?.Commit,
         Ranked = DiscoveryResults?.Count(r => r.Rank.HasValue),
         TopOne = DiscoveryResults?.Count(r => r.Rank == 1),
         TopThree = DiscoveryResults?.Count(r => r.Rank is >= 1 and <= 3),

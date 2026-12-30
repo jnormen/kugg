@@ -144,7 +144,7 @@ const Evaluations = (() => {
       const visits = new Map(checks.filter(c => c.visit != null).map(c => [c.visit,visitName(c)]))
       const options = (values, current) => values.map(([key,label]) => `<option value="${esc(key)}" ${String(key) === current ? 'selected' : ''}>${esc(label)}</option>`).join('')
       content.innerHTML = `<form><fieldset>
-        <label>Evaluation history<select name="history">${options([['','New evaluation'], ...history.map(e => [e.id,when(e.saved)+' · '+scope(e)])],selected)}</select></label>
+        <label>Evaluation history<select name="history">${options([['','New evaluation'], ...history.filter(e => e.good == null).map(e => [e.id,when(e.saved)+' · '+scope(e)])],selected)}</select></label>
         ${saved ? `<h3>${esc(scope(saved))} · v${saved.version}</h3>` :
           `<label>Evaluate<select name="visit">${options([['','Whole job'], ...visits],visit)}</select></label>`}
         ${findings(saved?.checks || checks.filter(c => !visit || c.visit === Number(visit)), entry.job, saved && checks)}
@@ -353,13 +353,13 @@ const Evaluations = (() => {
     if (cache.error) return `<p role="alert">${esc(cache.error)}</p>${refresh}`
     if (!cache.rows) return '<p role="status">Loading evaluations…</p>'
     const finished = entries.filter(eligible)
-    if (!finished.length) return '<p class="lane-empty">No jobs in this selection are ready to evaluate. Evaluate job becomes available here and on the card once the job finishes, fails or stops.</p>'
+    if (!finished.length) return '<p class="lane-empty">No jobs in this selection are ready to evaluate. Evaluate job becomes available here once the job finishes, fails or stops.</p>'
     const key = (repo,job) => JSON.stringify([repo,job])
     const cards = new Map(finished.map(entry => [key(entry.repo.id,entry.job.id),entry]))
     const history = [], latest = new Map()
     for (const {repo,job,evaluation:e} of cache.rows) {
       const entry = cards.get(key(repo,job))
-      if (!entry || (e.visit != null) !== visits) continue
+      if (!entry || e.good != null || (e.visit != null) !== visits) continue
       const row = {e,entry}
       history.push(row)
       const identity = JSON.stringify([repo,job,e.visit])
@@ -393,5 +393,70 @@ const Evaluations = (() => {
   document.addEventListener('click', event => {
     if (event.target.closest('[data-eval-refresh]')) { invalidate(); renderMonitor(visible()) }
   })
-  return {button, visitButton, insights, followUps, invalidate}
+
+  // The one question on a finished card. The answer and its text are what Kugg learns from.
+  let verdict = null
+  const answered = () => verdict.state.history.find(e => e.good != null && e.ended === verdict.state.ended)
+  function showVerdict(entry) {
+    const {job, repo, live} = entry, host = $('d-verdict')
+    const key = !DEMO_MODE && job.ended && !live && !job.assignment ? JSON.stringify([repo.id, job.id, job.ended]) : null
+    if (key === (verdict?.key ?? null)) return
+    host.hidden = true
+    host.innerHTML = ''
+    verdict = key && {key, repo:repo.id, job:job.id}
+    if (!verdict) return
+    const current = verdict
+    // Without an answer from the server there is nothing to ask. The card stays usable.
+    request('/api/evaluation?' + new URLSearchParams({repo:repo.id, job:job.id}))
+      .then(state => { if (verdict === current) { current.state = state; drawVerdict() } }, () => {})
+  }
+  function drawVerdict(editing = false, focus = false) {
+    const host = $('d-verdict'), saved = answered()
+    host.hidden = false
+    if (saved && !editing) host.innerHTML = `<div class="verdict-line"><p>${saved.good ? 'This job turned out well.' : 'This job did not turn out well.'}</p>
+        <button type="button" class="btn" data-verdict-edit>Change</button></div>${saved.improvement ? `<p class="verdict-note">${esc(saved.improvement)}</p>` : ''}`
+    else host.innerHTML = `<form><div class="verdict-line"><p id="verdict-question">Did this job turn out well?</p>
+        <div role="group" aria-labelledby="verdict-question"><button type="button" class="btn" data-verdict="yes" aria-pressed="${saved?.good === true}">Yes</button>
+        <button type="button" class="btn" data-verdict="no" aria-pressed="${saved?.good === false}">No</button></div></div>
+        <div data-verdict-why ${saved?.good === false ? '' : 'hidden'}><label for="verdict-why">What went wrong? <span>Optional</span></label>
+        <textarea id="verdict-why" name="why" maxlength="2000" rows="2">${esc(saved?.improvement || '')}</textarea></div>
+        <div class="verdict-actions" ${saved ? '' : 'hidden'}>${saved ? '<button type="button" class="btn danger" data-verdict-remove>Remove answer</button>' : ''}
+        <button type="button" class="btn" data-verdict-cancel>Cancel</button><button type="submit" class="btn primary" ${saved?.good === false ? '' : 'hidden'}>Save</button></div>
+        <p role="status"></p></form>`
+    if (focus) host.querySelector('[data-verdict-edit],[data-verdict]').focus({preventScroll:true})
+  }
+  async function saveVerdict(change, button) {
+    const current = verdict, host = $('d-verdict'), {repo, job} = current
+    try {
+      await once(button, async () => {
+        // The job can have changed since the card was opened, for example when its pull request was merged.
+        const {revision} = await request('/api/evaluation?' + new URLSearchParams({repo, job}))
+        current.state = await request('/api/evaluation', {repo, job, revision, ...change})
+      }, host.querySelector('form'))
+      invalidate()
+      if (verdict === current) drawVerdict(false, true)
+    } catch (error) {
+      if (verdict === current) host.querySelector('[role=status]').textContent = error.message
+    }
+  }
+  document.addEventListener('click', event => {
+    const button = event.target.closest('#d-verdict button'), host = $('d-verdict')
+    if (!button) return
+    if ('verdictEdit' in button.dataset) drawVerdict(true, true)
+    else if ('verdictCancel' in button.dataset) drawVerdict(false, true)
+    else if ('verdictRemove' in button.dataset) saveVerdict({delete:answered().id}, button)
+    else if (button.dataset.verdict === 'yes') saveVerdict({good:true}, button)
+    else if (button.dataset.verdict === 'no') {
+      host.querySelectorAll('[data-verdict]').forEach(choice => choice.setAttribute('aria-pressed', choice === button))
+      host.querySelectorAll('[data-verdict-why],.verdict-actions,[type=submit]').forEach(part => { part.hidden = false })
+      host.querySelector('textarea').focus({preventScroll:true})
+    }
+  })
+  document.addEventListener('submit', event => {
+    if (!event.target.closest('#d-verdict')) return
+    event.preventDefault()
+    saveVerdict({good:false, improvement:event.target.elements.why.value}, event.target.querySelector('[type=submit]'))
+  })
+
+  return {button, visitButton, insights, followUps, invalidate, showVerdict}
 })()

@@ -17,7 +17,18 @@ public sealed class StepRun
     /// <summary>Board preference, independent of the effort the provider actually reports.</summary>
     public string? RequestedEffort { get; set; }
     public string? ReportedEffort { get; set; }
-    internal string? RejectedReport { get; set; }
+    /// <summary>What the agent is told about a report that did not pass. Lives with this attempt only.</summary>
+    internal string? RejectedReport
+    {
+        get;
+        set
+        {
+            field = value;
+            if (value != null) ReportRejected = true;
+        }
+    }
+    /// <summary>The agent delivered a report and Kugg refused it. Without this it looks as if none was written.</summary>
+    public bool? ReportRejected { get; set; }
     internal string? EffortFallback { get; set; }
     /// <summary>Kept under its name from before the rename: <c>board.json</c> and the page read it.</summary>
     public StepVisit? WorkspaceRun { get; set; }

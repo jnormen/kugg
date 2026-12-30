@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/dashboard.css">
 <link rel="stylesheet" href="/step-agents.css">
 <link rel="stylesheet" href="/agents.css">
+<link rel="stylesheet" href="/improvements.css">
 <link rel="stylesheet" href="/connections.css">
 <link rel="stylesheet" href="/harnesses.css">
 <link rel="stylesheet" href="/health.css">
@@ -221,6 +222,7 @@
     <button class="icon-btn close" data-close aria-label="Close"><i data-action-icon="close"></i></button>
   </div>
   <div id="d-work" hidden></div>
+  <div id="d-verdict" hidden></div>
   <div class="d-tabs" role="tablist">
     <button class="d-tab" role="tab" data-tab="details" aria-selected="true">Details</button>
     <button class="d-tab" role="tab" data-tab="conversation" aria-selected="false"><i data-action-icon="conversation"></i>Conversation<span class="count" id="d-waiting" hidden></span></button>
@@ -262,7 +264,7 @@
       window.HTMLDialogElement && typeof HTMLDialogElement.prototype.showModal === 'function' &&
       typeof Element.prototype.replaceChildren === 'function' && window.CSS && typeof CSS.escape === 'function') {
     document.body.replaceChild(shell.content, statusMessage)
-    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-workspaces.js', '/workspace-guide.js', '/dashboard-diff.js', '/dashboard-board.js', '/dashboard-evaluations.js', '/dashboard-files.js', '/dashboard-attachments.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-health.js', '/dashboard-harnesses.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
+    var scripts = ['/dashboard-icons.js', '/dashboard-monitor.js', '/dashboard-workspaces.js', '/workspace-guide.js', '/dashboard-diff.js', '/dashboard-board.js', '/dashboard-evaluations.js', '/dashboard-improvements.js', '/dashboard-files.js', '/dashboard-attachments.js', '/dashboard-library.js', '/dashboard-connections.js', '/dashboard-triggers.js', '/dashboard-runners.js', '/dashboard-health.js', '/dashboard-harnesses.js', '/dashboard-signals.js', '/guide/prism-yaml.min.js',
       '/route-simulation.js', '/step-agents.js', '/board-editor.js', '/dashboard-agents.js', '/signalr.min.js',
       // One program in order: the shared state first, the start last.
       '/dashboard.js', '/dashboard-cards.js', '/dashboard-drawer.js', '/dashboard-reports.js', '/dashboard-review.js',

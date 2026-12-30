@@ -1,3 +1,4 @@
+using Kugg.Dashboard.Features.Improvements;
 using Kugg.Dashboard.Features.Skills;
 using Kugg.Domain.Cards;
 using Kugg.Features.CardExecution;
@@ -127,9 +128,10 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
             string status, report;
             SkillProposal? proposal = null;
             string? input = null;
+            Improvement[]? improvements = null;
             try
             {
-                (report, proposal, input) = await execution.RunAsync(ws, doc, run.Id,
+                (report, proposal, input, improvements) = await execution.RunAsync(ws, doc, run.Id,
                     running => Update(run with { Status = running ? "running" : "queued" }), cancel.Token, target);
                 status = "completed";
             }
@@ -140,7 +142,7 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
             }
             catch (Exception e) when (e is not OutOfMemoryException) { status = "failed"; report = e.Message; }
             await Update(run with { Status = status, Report = report.Length > 32000 ? report[..32000] + "…" : report,
-                Ended = clock.GetUtcNow(), Owner = null, Proposal = proposal, Input = input });
+                Ended = clock.GetUtcNow(), Owner = null, Proposal = proposal, Input = input }, improvements);
         }
         catch (Exception e) when (e is not OutOfMemoryException) { warn("Could not save agent result: " + e.Message); }
         finally
@@ -149,12 +151,13 @@ internal sealed class AgentScheduler(Func<IReadOnlyList<WorkspaceInfo>> workspac
             cancel.Dispose();
         }
 
-        Task Update(AgentRun current) => Workspaces.ExclusiveAsync(() =>
+        Task Update(AgentRun current, Improvement[]? found = null) => Workspaces.ExclusiveAsync(() =>
         {
             var store = new AgentStore(ws);
             var state = store.State(doc.Definition.Id);
             if (state.Active?.Id != run.Id) return false;
             state.Runs[0] = current;
+            if (found != null) new ImprovementStore(ws).Found(found);
             store.Write(doc.Definition.Id, state);
             return true;
         }, CancellationToken.None);

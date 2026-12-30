@@ -178,4 +178,21 @@ public sealed class OverviewTests(BrowserFixture browser)
         await Expect(sut.Locator("tbody tr").Filter(new() { HasText = "spec-writer" }).Locator("td").Nth(1)).ToHaveTextAsync("Confirm requirements");
         await Expect(sut).Not.ToContainTextAsync("no skills assigned");
     }
+
+    [Fact]
+    public async Task ATabPressedWhileTheBoardsLoadStillOpens()
+    {
+        // Arrange
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        var sut = page.Locator("[data-insights-tab=evaluations]");
+
+        // Act: the page draws the tabs again between press and release
+        await LiveChecks.ClickDuringBoardLoadAsync(page, sut,
+            async () => await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights"), page.Locator("#conn[title^=live]"));
+
+        // Assert
+        await Expect(sut).ToHaveAttributeAsync("aria-selected", "true");
+    }
 }

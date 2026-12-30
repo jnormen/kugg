@@ -137,7 +137,7 @@ function journeyDetail(job, p, files, counts, repo) {
     return {
       title: p.label, timing, sub: p.text, text, outcome, tone: p.tone,
       file, fileLabel: 'Open report', log: s.log || null, logTitle: s.step,
-      note, recent, status: s.status,
+      note, recent, status: s.status, rejected: !!s.reportRejected,
     }
   }
   if (p.steps?.length > 1) {
@@ -305,7 +305,7 @@ function journeyFallbackBody(detail) {
   if (detail.note) parts.push(`<p class="jread-note">${esc(detail.note)}</p>`)
   if (detail.recent?.length) parts.push(`<ul class="jread-recent">${detail.recent.map((line) => `<li>${esc(line)}</li>`).join('')}</ul>`)
   if (!parts.length && detail.status && detail.status !== 'done')
-    parts.push(`<p class="jread-note">${detail.status === 'running' ? 'Still running — no report written yet.' : 'No report written — open the log for details.'}</p>`)
+    parts.push(`<p class="jread-note">${detail.status === 'running' ? 'Still running — no report written yet.' : detail.rejected ? 'Kugg could not accept the report. Open the log for details.' : 'No report written — open the log for details.'}</p>`)
   return parts.length ? `<div class="jread-body">${parts.join('')}</div>` : ''
 }
 function showJourneyDetail(index, pinned = false) {

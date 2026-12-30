@@ -1,3 +1,4 @@
+using Kugg.Features.Agents;
 using Kugg.Domain.Cards;
 using Kugg.Features.Boards.Definitions;
 using Kugg.Features.CardExecution;
@@ -50,6 +51,24 @@ public sealed class StepRunnerTests
 
         // Assert
         Assert.StartsWith("code: it was stopped because it made the same call over and over.", sut);
+    }
+
+    [Theory]
+    [InlineData("Expected a non-empty single line", "Every text value must be one line")]
+    [InlineData("Something nobody has seen before", "The evidence did not pass Kugg's check")]
+    public void WhyFailed_SaysTheReportWasNotAccepted_When_ItWasRefused(string error, string expected)
+    {
+        // Arrange
+        var run = new StepRun { Step = "health", Status = StepStatus.Error, RejectedReport = ReportProcessor.Rejection("Review incomplete: " + error) };
+
+        // Act
+        var sut = StepDiagnostics.WhyFailed(Review, new(run, 1, "", false, "", null));
+
+        // Assert
+        Assert.Contains("Kugg could not accept its report. " + expected, sut);
+        Assert.DoesNotContain("wrote no report", sut);
+        Assert.DoesNotContain("--plan", sut);
+        Assert.True(run.ReportRejected);
     }
 
     [Fact]

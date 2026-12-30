@@ -53,28 +53,24 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
     }
 
     [Fact]
-    public async Task RunOrSchedule_KeepsTheSkillChosenInOptimize()
+    public async Task Optimize_OpensTheFormAndSavesTheChosenSkill()
     {
         // Arrange
         await using var ws = await WorkflowWorkspace.CreateAsync();
         await using var context = await browser.NewContextAsync();
         var page = await context.NewPageAsync();
-        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");
-        await page.Locator("[data-optimize]").ClickAsync();
-        await page.Locator(".ag-dialog [name=skill]").SelectOptionAsync("workflow/spec");
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-agents");
         var sut = page.Locator(".ag-form");
 
         // Act
-        await VisibleAction(page, "schedule").ClickAsync();
+        await VisibleAction(page, "optimize").ClickAsync();
+        await sut.Locator("[name=skill]").SelectOptionAsync("workflow/spec");
 
         // Assert
-        await Expect(sut.Locator("[name=name]")).ToHaveValueAsync("Optimize workflow/spec");
-        await Expect(sut.Locator("[name=skill]")).ToHaveValueAsync("workflow/spec");
-        await Expect(sut.Locator("[name=skill] option")).ToHaveCountAsync(1);
         await sut.Locator("[data-agent-action=save]").ClickAsync();
         await Expect(sut).ToHaveCountAsync(0);
         var saved = JsonNode.Parse(await ws.GetTextAsync("/api/agents", ("workspace", "demo-workspace"), ("setup", "false")))!;
-        var agent = saved["agents"]!.AsArray().Single(a => a!["id"]!.GetValue<string>() == "optimize-workflow-spec")!;
+        var agent = saved["agents"]!.AsArray().Single(a => a!["id"]!.GetValue<string>() == "kugg-optimize")!;
         Assert.Equal("workflow/spec", agent["spec"]!["skill"]!.GetValue<string>());
     }
 
@@ -88,9 +84,8 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         var reduced = width == 390;
         await page.EmulateMediaAsync(new() { ReducedMotion = reduced ? ReducedMotion.Reduce : ReducedMotion.NoPreference });
-        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");
-        await page.Locator("[data-optimize]").ClickAsync();
-        await VisibleAction(page, "schedule").ClickAsync();
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-agents");
+        await VisibleAction(page, "optimize").ClickAsync();
         var form = page.Locator(".ag-form");
         var save = form.Locator("[data-agent-action=save]");
         Assert.Equal(!reduced, await save.EvaluateAsync<bool>("el => getComputedStyle(el).transitionProperty.includes('scale')"));
@@ -150,11 +145,6 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await Expect(row).ToContainTextAsync("Paused");
         await Expect(row).ToContainTextAsync("No runs yet");
         await Expect(row).ToContainTextAsync("Personal runner");
-        await page.Locator("[data-monitor=insights]").ClickAsync();
-        await page.Locator("[data-optimize]").ClickAsync();
-        await page.Locator(".ag-dialog a[href='#view-agents']").ClickAsync();
-        await Expect(row).ToBeVisibleAsync();
-        await Expect(page.Locator("#review")).ToBeHiddenAsync();
         var settings = JsonNode.Parse(await ws.GetTextAsync("/api/agents", ("workspace", "demo-workspace"), ("setup", "false")))!;
         var agent = settings["agents"]!.AsArray().Single(a => a?["id"]?.GetValue<string>() == "optimization-review")!;
         var denied = await ws.PostAsync("/api/agents/run", new { workspace = "demo-workspace", id = "optimization-review",
@@ -251,7 +241,7 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-agents");
         await CreateWeeklyDigestAsync(page);
         await RunAndRemoveDigestAsync(page, width);
-        await CheckOptimizationPromptAsync(page, ws);
+        await CheckOptimizationFormAsync(page, ws);
     }
 
     private static async Task CreateWeeklyDigestAsync(IPage page)
@@ -307,26 +297,12 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await Expect(row).ToHaveCountAsync(0);
     }
 
-    private static async Task CheckOptimizationPromptAsync(IPage page, WorkflowWorkspace ws)
+    private static async Task CheckOptimizationFormAsync(IPage page, WorkflowWorkspace ws)
     {
         var form = page.Locator(".ag-form");
-        await page.Locator("[data-monitor=insights]").ClickAsync();
-        await page.Locator("[data-optimize]").ClickAsync();
-        // Optimizing is asked for from the owner's agent CLI: the dashboard words the request.
-        var prompt = page.Locator(".ag-dialog [name=prompt]");
+        await VisibleAction(page, "optimize").ClickAsync();
         await Expect(page.Locator(".ag-dialog .handbook-help")).ToHaveAttributeAsync("href", "/guide?scope=demo-workspace#optimize-flows");
-        var first = await page.Locator(".ag-dialog [name=skill]").InputValueAsync();
-        await Expect(prompt).ToHaveValueAsync($"/factory optimize the skill {first} in workspace demo-workspace");
-        await page.Locator(".ag-dialog [name=skill]").SelectOptionAsync("workflow/spec");
-        await Expect(prompt).ToHaveValueAsync("/factory optimize the skill workflow/spec in workspace demo-workspace");
-        await Expect(page.Locator(".ag-dialog")).ToContainTextAsync("SkillOpt is not installed");
-        await Expect(page.Locator(".ag-dialog select[name=cli]")).ToHaveCountAsync(0);
-        await BrowserLayout.CheckAsync(page, "optimize prompt");
-        await VisibleAction(page, "copy").ClickAsync();
-        await VisibleAction(page, "close").ClickAsync();
-        await Expect(page.Locator(".ag-dialog")).ToHaveCountAsync(0);
-        await page.Locator("[data-optimize]").ClickAsync();
-        await VisibleAction(page, "schedule").ClickAsync();
+        await BrowserLayout.CheckAsync(page, "optimize a skill");
         await Expect(form.Locator("[name=method]")).ToHaveValueAsync("optimize");
         await Expect(form.Locator("[name=repository]")).ToBeHiddenAsync();
         await form.Locator("[name=method]").SelectOptionAsync("skillopt");

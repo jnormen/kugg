@@ -15,6 +15,60 @@ internal sealed record ReportProcessor(string Perfect, string Below, bool SinceB
     /// owner has edited them. Null when the skill keeps no scorer of its own.</summary>
     private IReadOnlyDictionary<string, byte[]>? Documents { get; init; }
 
+    private const string Rejected = "Evidence rejected. ";
+    private const string Rules = "Run --plan again. Check the plan token, exact source anchors and that checks cover production and tests only. Give a separate exclusion for each other ID";
+
+    // The scorer's own messages, with numbers only. Anything else can hold text from the agent or the repository.
+    private static readonly Regex Known = new(@"\A(?:" + string.Join('|',
+        @"Expected a unique source anchor for file \d{1,9}",
+        @"Source fragment does not match file \d{1,9} at line \d{1,9}",
+        @"Explain the observed result separately for file \d{1,9}",
+        @"Invalid or unresolved check for file \d{1,9}",
+        @"Check outside reviewed source in file \d{1,9}",
+        @"Repeated evidence for different source in file \d{1,9}",
+        @"Expected one check per included file\. Missing IDs \[[\d, ]{0,120}\]",
+        @"Missing exclusion reasons for file IDs \[[\d, ]{0,120}\]",
+        @"Incomplete review\. Missing file IDs: \[[\d, ]{0,120}\]",
+        @"Invalid exclusion: \d{1,9}",
+        @"File \d{1,9} classified twice",
+        @"Line \d{1,9} of file \d{1,9} differs from the base\. Leave out before, so the finding counts as new",
+        "No base revision to compare with\\. Leave out before, so the finding counts as new",
+        "Finding outside reviewed source", "Expected an array of findings", "Expected per-file checks",
+        "Expected repository evidence", "An ambiguous commit requires its assigned repository ID",
+        "Provide evidence once per changed repository", "Missing or stale review plan",
+        "Review plan missing or changed\\. Plan again", "Concurrent review updated the baseline\\. Plan again",
+        "HEAD moved during review", "Source moved during assessment") + @")\z", RegexOptions.CultureInvariant);
+
+    private static readonly string[] Fields = ["commit", "plan", "production", "tests", "other", "summary", "evidence", "complexity",
+        "cohesion", "findings", "checks", "file", "line", "anchor", "challenge", "kind", "severity", "impact", "fix", "verify", "reason", "path"];
+
+    /// <summary>What the agent is told about evidence that did not pass. Only Kugg's own wording and numbers
+    /// get through: the message becomes part of the agent's instructions.</summary>
+    internal static string Rejection(string error) => Rejected + (Cause(error) is { } cause ? cause + ". " : "") + Rules;
+
+    /// <summary>The same reason for the owner, without the instructions to the agent.</summary>
+    internal static string Explain(string rejection)
+    {
+        if (!rejection.StartsWith(Rejected, StringComparison.Ordinal)) return rejection;
+        var cause = rejection[Rejected.Length..].Replace(Rules, "", StringComparison.Ordinal).Trim().TrimEnd('.');
+        return cause.Length == 0 ? "The evidence did not pass Kugg's check" : cause;
+    }
+
+    private static string? Cause(string error)
+    {
+        const string marker = "Review incomplete: ";
+        var at = error.IndexOf(marker, StringComparison.Ordinal);
+        if (at < 0) return error is "Invalid or duplicate JSON in the evidence." or "Expected an array of evidence." ? error.TrimEnd('.') : null;
+        var reason = error[(at + marker.Length)..].TrimEnd('\r', '\n');
+        if (reason == "Expected a non-empty single line")
+            return "Every text value must be one line without line breaks and must not be empty. Check summary, evidence, complexity, cohesion, "
+                + "each check, each finding, each exclusion reason and each resolution";
+        if (Regex.Match(reason, @"\ARecheck prior finding (\d{1,9}) at ") is { Success: true } prior)
+            return $"Recheck prior finding {prior.Groups[1].Value} from the plan and explain the result in resolutions under \"{prior.Groups[1].Value}\"";
+        if (Fields.FirstOrDefault(field => reason == $"'{field}'") is { } missing) return $"The field {missing} is missing";
+        return Known.IsMatch(reason) ? reason : null;
+    }
+
     internal static ReportProcessor Resolve(string id, string assignment, string? skillFile = null)
     {
         if (id != "repository-score") throw new InvalidDataException("Unknown report processor.");

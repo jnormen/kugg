@@ -125,14 +125,15 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync(width, width > 400);
         var page = await context.NewPageAsync();
         await page.GotoAsync("/guide/wiki/intro?scope=demo-workspace");
-        await page.Locator(".choices a[href*='/optimize-flows']").ClickAsync();
-        foreach (var id in new[] { "optimize-flows", "evaluate-jobs" })
+        await page.Locator(".choices a[href*='/improvements']").ClickAsync();
+        foreach (var id in new[] { "improvements", "optimize-flows", "evaluate-jobs" })
         {
             await Expect(page.Locator("h1#" + id)).ToBeVisibleAsync();
             await Expect(page.Locator("#menu a[aria-current=location]")).ToHaveAttributeAsync("href", "/guide/wiki/" + id + "?scope=demo-workspace");
             await CheckTopicSizeAsync(page, id);
             await page.Locator("article details").EvaluateAllAsync("items => items.forEach(item => item.open = true)");
             await BrowserLayout.CheckAsync(page, id);
+            if (id == "improvements") await page.Locator("footer a[href*='/optimize-flows']").ClickAsync();
             if (id == "optimize-flows")
             {
                 await Expect(page.Locator("article")).ToContainTextAsync("Apply to this workspace");
@@ -236,7 +237,7 @@ public sealed class HandbookHelpTests(BrowserFixture browser)
         var page = await context.NewPageAsync();
         var seen = new HashSet<string>();
         foreach (var topic in new[] { "intro", "setup", "columns", "steps", "routes", "triggers", "connections",
-            "templates", "enterprise", "dark-factory", "optimize-flows", "evaluate-jobs", "read-metrics", "yaml",
+            "templates", "enterprise", "dark-factory", "improvements", "optimize-flows", "evaluate-jobs", "read-metrics", "yaml",
             "explore-your-own-flow", "start-a-job", "enterprise-demo",
             "edit-a-board-in-the-dashboard", "manage-workspace-triggers", "set-up-jira-cloud",
             "assign-skills-and-edit-their-source", "ask-an-agent-before-you-answer", "how-the-dark-factory-board-is-configured" })

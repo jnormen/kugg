@@ -47,7 +47,6 @@
 .ag-proposal .ag-status {text-transform:none;margin-left:8px}
 .ag-proposal pre {margin:8px 0 0}
 .ag-proposal details {border:0;padding:0}
-.ag-prompt {font:.8125rem/1.6 var(--mono);resize:none}
 .ag-note {font-size:.8125rem;line-height:1.5;color:var(--muted)}
 #monitor-page:has(.rn-stats) #monitor-title {display:flex;align-items:center;gap:8px}
 .rn-tools {display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0 18px 16px;list-style:none}

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Kugg.Dashboard.Features.Access;
+using Kugg.Dashboard.Features.Improvements;
 using Kugg.Dashboard.Features.Runners;
 using Kugg.Dashboard.Features.Skills;
 using Kugg.Dashboard.Features.WorkspaceFolders;
@@ -170,6 +171,7 @@ internal sealed class AgentsApi(DashboardContext context, AgentScheduler schedul
     private (int, string, byte[]) Run(WorkspaceInfo ws, AgentDocument saved, Request input, string? owner)
     {
         if (saved.Definition.Spec.Task == "optimize" && !input.Confirm) return Text(400, "Confirm sharing card data and evaluation suggestions.");
+        if (saved.Definition.Spec.Task == ImprovementEvidence.Task && !input.Confirm) return Text(400, "Confirm sharing job reports and skill instructions.");
         if (saved.Definition.Spec.Task == "skillopt" && !input.Confirm) return Text(400, "Confirm transcript analysis.");
         if (saved.Definition.Spec.Input != null && !input.Confirm) return Text(400, "Confirm sharing workspace card metrics.");
         if (input.SkillScope != null && saved.Definition.Spec.Task is ("skillopt" or "optimize") &&

@@ -23,6 +23,7 @@ const FactoryAgents = (() => {
   const get = setup=>request('/api/agents?workspace='+encodeURIComponent(activeWorkspace)+'&setup='+setup)
   const metricsNotice = 'The model provider may receive metrics for up to 20 closed jobs from this workspace in the last 30 days, including job numbers, board, step, model and skill IDs. The summary excludes titles, file paths and file contents.'
   const optimizationNotice = 'The runner and model provider may receive the skill instructions, metrics, ratings and suggested improvements for up to 20 matching closed jobs from the last 30 days. Model calls may incur charges. Review suggestions before applying.'
+  const improvementNotice = 'The model provider may receive parts of job reports, your answers about the jobs and the text of the skills they used, from every board in this workspace. These can contain sensitive information. Model calls may incur charges. Suggestions wait under Insights → Improvements.'
   const executionName=s=>s.execution==='local'?'Local server':s.execution==='personal'?'Personal runner':'Team runner'
   const matching = (data,cli,repository)=>(data.personal||[]).filter(m=>m.clis.includes(cli) &&
     (repository==null || (m.skillOpt && m.repositories.includes(repository))))
@@ -35,7 +36,7 @@ const FactoryAgents = (() => {
   }
   const risk = (s,machine)=>`<p>${executionName(s)}${machine?' · '+esc(machine.name):''} · ${esc(s.cli)} · ${esc(s.model)}</p>`+(s.task==='skillopt'
     ? `SkillOpt can send excerpts from up to five recent ${esc(s.source)} sessions for <strong>${esc(s.repository)}</strong>, project context and ${esc(s.skill)} instructions to the provider. Model calls may incur charges. Suggestions only. No automatic edits.`
-    : s.task==='optimize' ? optimizationNotice : `${s.input==='card-metrics'?'<p>'+metricsNotice+'</p>':''}${s.execution!=='local'?'The runner receives the instructions and input.':'The CLI runs on this server.'} The agent uses ${esc(s.cli)} and its configured tools without interactive approvals. Model calls may incur charges.`)
+    : s.task==='optimize' ? optimizationNotice : s.task==='improve' ? improvementNotice : `${s.input==='card-metrics'?'<p>'+metricsNotice+'</p>':''}${s.execution!=='local'?'The runner receives the instructions and input.':'The CLI runs on this server.'} The agent uses ${esc(s.cli)} and its configured tools without interactive approvals. Model calls may incur charges.`)
 
   function modal(title,html,topic = 'agents') {
     const d=document.createElement('dialog')
@@ -137,6 +138,7 @@ const FactoryAgents = (() => {
       <dl class="unit-facts">${unitFact(actionIcon('clock'),'Schedule',s.schedule?esc(scheduleWords(s.schedule))+(when?' · '+when:''):'<span class="mut">Only when you run it</span>')}
         ${unitFact(actionIcon(s.execution==='personal'?'laptop':'server'),'Runs on',executionName(s)+(s.execution==='personal'?' · '+esc(machine?machineLabel(machine):'picked automatically'):''))}
         ${s.input==='card-metrics'?unitFact(icon('observability'),'Reads','Job metrics, last 30 days'):''}
+        ${s.task==='improve'?unitFact(actionIcon('search'),'Looks for','Improvements in finished jobs'):''}
         ${s.skill?unitFact(actionIcon('optimize'),'Optimizes',esc(s.skill)+' · '+(s.task==='skillopt'?'SkillOpt':'Kugg')):''}
         ${unitFact(actionIcon('retry'),'Last run',(last?time(last.started):'<span class="mut">No runs yet</span>')+(a.runs.some(r=>r.proposal==='pending')?' · <span class="warn">Suggestion to review</span>':''))}</dl>
       <div class="unit-foot">${active(a)?button('stop','Stop','danger'):button('run','Run now','primary')+button('edit','Edit')}${last?button('history','History'):''}${active(a)?'':button('delete','Delete','danger quiet')}</div></article>`
@@ -257,41 +259,9 @@ const FactoryAgents = (() => {
     }
     await refresh()
   }
-  // Optimizing runs from the owner's agent CLI over MCP: the CLI is the one their session uses, so the
-  // dashboard only helps to word the request. A schedule is an agent of its own.
   async function optimize() {
-    try {
-      const data=await get(true)
-      if(!data.local) return await edit(null,true,data)
-      const review=data.agents.find(a=>a.spec?.input==='card-metrics')
-      const d=modal('Optimize a skill',`${review?`<p>Looking for patterns across jobs? Open <a href="#view-agents" data-review>Agents → ${esc(review.spec.name)}</a>.</p>`:''}
-        <p>Paste this into your agent CLI. It starts one optimizer run over MCP with that CLI, shows what it suggests and asks before it changes the skill.</p>
-        <div class="skill-row"><label>Target skill<select name="skill">${options(data.skills.map(v=>[v.id,v.id+' · '+v.scope]))}</select></label>
-        </div>
-        <label>Prompt<textarea name="prompt" readonly rows="3" class="ag-prompt"></textarea></label>
-        <p class="ag-note">${optimizationNotice} Choose Run or schedule to use optional SkillOpt sessions instead.</p>
-        ${data.skillOpt.installed?'':'<p class="ag-note">SkillOpt is not installed on this server yet.</p>'}
-        <footer>${button('close','Close')}${data.skillOpt.installed?'':button('install','Install SkillOpt')}${button('schedule','Run or schedule…')}<button type="button" class="btn primary" data-agent-action="copy" data-label="Copy prompt">${buttonLabel('copy','Copy prompt')}</button></footer>`, 'optimize')
-      d.querySelector('[data-review]')?.addEventListener('click',()=>d.close())
-      const q=key=>d.querySelector('[name='+key+']')
-      const write=()=>{q('prompt').value=`/factory optimize the skill ${q('skill').value} in workspace ${activeWorkspace}`}
-      d.onchange=write
-      write()
-      d.onclick=e=>{
-        const b=e.target.closest('button')
-        if(!b) return
-        once(b,async()=>{
-          const cmd=b.dataset.agentAction
-          if(cmd==='copy') return copyToClipboard(q('prompt').value,b)
-          if(cmd==='install') { if(await install()) { d.close(); await optimize() } return }
-          d.close()
-          if(cmd==='schedule') {
-            const chosen=data.skills.find(v=>v.id===q('skill').value)
-            await edit(null,true,{...data,skills:[chosen]},chosen)
-          }
-        }).catch(showError)
-      }
-    } catch(e) { showError(e) }
+    try { await edit(null,true,await get(true)) }
+    catch(e) { showError(e) }
   }
   function goToList() {
     if(monitorView==='agents') refresh()
@@ -308,7 +278,8 @@ const FactoryAgents = (() => {
   }
   async function edit(item=null,optimizer=false,data=null,target=null) {
     data ||= await get(false)
-    const s=item?.definition.spec, skill=s?s.task!=='prompt':optimizer
+    const s=item?.definition.spec, improve=s?.task==='improve', skill=s?s.task!=='prompt'&&!improve:optimizer
+    const sameTask=t=>(t.task==='improve')===improve && (improve || (t.task!=='prompt')===skill)
     if(skill && !data.skills) data=await get(true)
     const used=new Set(data.agents.map(a=>a.id))
     const prefix=target ? ('optimize-'+target.id.toLowerCase().replace(/[^a-z0-9]+/g,'-')).slice(0,55) : 'kugg-optimize'
@@ -327,7 +298,8 @@ const FactoryAgents = (() => {
         <div class="ag-grid">${select('execution','Run on',choices)+select('cli','CLI',[])+input('model','Model',s?.model||'automatic','required')}</div>
         <label data-machine hidden>Machine<select name="runner"></select></label>
         <small data-location></small>
-        ${skill?'':`<label class="check"><input type="checkbox" name="metrics"> Include workspace job metrics in feature.md</label>
+        ${improve?`<div class="ag-notice">${improvementNotice}</div>`:''}
+        ${skill||improve?'':`<label class="check"><input type="checkbox" name="metrics"> Include workspace job metrics in feature.md</label>
           <small data-metrics hidden>${metricsNotice} No model call when there are no eligible jobs.</small>`}
         ${skill?`<div class="skill-row">${select('method','Evidence',[['optimize','Kugg · factory jobs'],['skillopt','SkillOpt · CLI sessions']])+select('skill','Target skill',data.skills.map(v=>[v.id,v.id+' · '+v.scope]))}</div>
           <div class="ag-notice" data-native>${optimizationNotice}</div>
@@ -342,7 +314,7 @@ const FactoryAgents = (() => {
         </div>
       </div>
       <label data-yaml hidden>agent.yaml<textarea name="yaml" rows="13" spellcheck="false"></textarea></label>
-      ${skill?'':`<label>AGENT.md<textarea name="markdown" required rows="6" placeholder="Describe the task, constraints and expected report.">${esc(item?.markdown)}</textarea></label>`}
+      ${skill||improve?'':`<label>AGENT.md<textarea name="markdown" required rows="6" placeholder="Describe the task, constraints and expected report.">${esc(item?.markdown)}</textarea></label>`}
       ${skill&&data.local&&!data.skillOpt.installed?'<div class="ag-actions" data-local-install>'+button('install','Install SkillOpt')+'<span>Requires Python 3.10+ on this server</span></div>':''}
       <footer>${item?button('delete','Delete agent','danger'):''}${button('close','Cancel')+(skill?button('start','Save & run'):'')+button('save','Save agent','primary')}</footer>
     </form>`, skill ? 'optimize' : 'agents')
@@ -386,23 +358,26 @@ const FactoryAgents = (() => {
     }
     function fill(def) {
       const t=def.spec
-      if((t.task!=='prompt')!==skill || (item && def.id!==item.definition.id)) throw Error('Keep the same task type and existing agent ID.')
+      if(!sameTask(t) || (item && def.id!==item.definition.id)) throw Error('Keep the same task type and existing agent ID.')
       for(const [key,val] of Object.entries({id:def.id,name:t.name,execution:t.execution==='remote'?'team':t.execution,model:t.model,skill:t.skill,cron:t.schedule?.cron,zone:t.schedule?.timeZone}))
         if(val!=null && field(key)) field(key).value=val
       if(skill) field('method').value=t.task
       tools(t)
       repositories(t.repository)
       machines(t.runner)
-      if(!skill) field('metrics').checked=t.input==='card-metrics'
+      if(field('metrics')) field('metrics').checked=t.input==='card-metrics'
       field('scheduled').checked=!!t.schedule
       field('enabled').checked=!!t.schedule?.enabled
     }
     function payload() {
-      const spec={name:value('name'),execution:value('execution'),cli:value('cli'),model:value('model'),task:skill?value('method'):'prompt'}
+      const spec={name:value('name'),execution:value('execution'),cli:value('cli'),model:value('model'),task:improve?'improve':skill?value('method'):'prompt'}
       if(spec.execution==='personal' && value('runner')) spec.runner=value('runner')
       if(skill) {
         spec.skill=value('skill')
         if(spec.task==='skillopt') Object.assign(spec,{repository:value('repository'),source:value('source')})
+      }
+      else if(improve) {
+        if(s.input) spec.input=s.input
       }
       else {
         spec.instructions='./AGENT.md'
@@ -423,7 +398,7 @@ const FactoryAgents = (() => {
       if(!value('cli') || field('cli').selectedOptions[0]?.disabled)
         q('location').textContent=place==='local'?'Install a supported CLI on this server or choose a runner.':'Connect a matching runner and reopen this editor. Check Health for available tools.'
       if(sessions && place!=='local') q('location').textContent+=' Connect a Git repository and enable SkillOpt on the runner with KUGG_RUNNER_SKILLOPT=1.'
-      if(!skill) q('metrics').hidden=!field('metrics').checked
+      if(q('metrics')) q('metrics').hidden=!field('metrics').checked
       q('schedule').hidden=!field('scheduled').checked
       clearTimeout(previewTimer)
       const n=++counter
@@ -490,7 +465,7 @@ const FactoryAgents = (() => {
       if(!yaml && !value('cli')) throw Error('Choose a location with an available CLI.')
       const body=payload(), result=await post('preview',body)
       const {id,spec}=result.definition
-      if((spec.task!=='prompt')!==skill || (item && id!==item.definition.id)) throw Error('Keep the same task type and existing agent ID.')
+      if(!sameTask(spec) || (item && id!==item.definition.id)) throw Error('Keep the same task type and existing agent ID.')
       if(target && spec.skill!==target.id) throw Error('Keep the selected skill or open Agents to choose another.')
       if(cmd==='form') {fill(result.definition);generated=result.yaml;mode(false);return}
       if(cmd==='yaml') {field('yaml').value=result.yaml;mode(true);return}
@@ -515,5 +490,5 @@ const FactoryAgents = (() => {
       if(b && !b.disabled) once(b,()=>command(b.dataset.agentAction).catch(showError),f)
     }
   }
-  return {render,leave,optimize,optimizeSkill}
+  return {render,leave,optimizeSkill,get,post}
 })()

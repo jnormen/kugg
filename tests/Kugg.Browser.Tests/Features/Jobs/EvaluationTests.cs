@@ -108,7 +108,11 @@ public sealed class EvaluationTests(BrowserFixture browser)
         await using var context = await browser.NewContextAsync(390);
         var page = await context.NewPageAsync();
         await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-jobs");
-        var evaluateRow = page.Locator(".job-row [data-evaluate]");
+        await Expect(page.Locator(".job-row")).ToHaveCountAsync(1);
+        await Expect(page.Locator(".job-row [data-evaluate]")).ToHaveCountAsync(0);
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");
+        await page.Locator("[data-insights-tab=evaluations]").ClickAsync();
+        var evaluateRow = page.Locator("#monitor-body [data-evaluate='']");
         await evaluateRow.FocusAsync();
         await page.EvaluateAsync("""
             () => renderMonitor(visible().map(entry => ({...entry, job: {...entry.job, title: 'Updated title'}})))
@@ -117,9 +121,7 @@ public sealed class EvaluationTests(BrowserFixture browser)
         await evaluateRow.ClickAsync();
         await Expect(page.Locator("dialog.evaluation")).ToContainTextAsync("Report matched");
         await page.Locator("dialog.evaluation [data-dismiss]").ClickAsync();
-        await page.Locator(".job-row .monitor-open-job").ClickAsync();
-        await page.Locator("#board .card .open-btn").ClickAsync();
-        var evaluate = page.Locator("#drawer [data-evaluate]");
+        var evaluate = evaluateRow;
         await evaluate.ClickAsync();
         var dialog = page.Locator("dialog.evaluation");
         await Expect(dialog).ToContainTextAsync("Report matched");
@@ -151,7 +153,7 @@ public sealed class EvaluationTests(BrowserFixture browser)
         Assert.True(await dialog.EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth"));
         await dialog.Locator("[data-dismiss]").ClickAsync();
         await page.Keyboard.PressAsync("Escape");
-        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");
+        await page.Locator("[data-insights-tab=overview]").ClickAsync();
         // A drawing between press and release takes the click with it, so let the page finish first.
         await Expect(page.Locator(".metric").Filter(new() { HasText = "Change failure rate" })).ToContainTextAsync("No delivery follow-ups yet");
         await page.Locator("[data-insights-tab=evaluations]").ClickAsync();
@@ -186,6 +188,54 @@ public sealed class EvaluationTests(BrowserFixture browser)
         await Expect(page.GetByText("No evaluations for this scope yet.", new() { Exact = false })).ToBeVisibleAsync();
         Assert.Equal(2, JsonNode.Parse(await ws.GetTextAsync("/api/evaluations"))!.AsArray().Count);
         Assert.Equal(job.Updated, Assert.Single((await ws.BoardAsync("dark-factory")).Jobs).Job.Updated);
+    }
+
+    [Fact]
+    public async Task AFinishedCardAsksOneQuestionAndKeepsOneAnswer()
+    {
+        // Arrange
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        var job = await ws.RejectAsync(ws.Source.Id);
+        async Task<JsonArray> Saved() => JsonNode.Parse(await ws.GetTextAsync("/api/evaluation", ("repo", ws.Source.Id), ("job", job.Id)))!["history"]!.AsArray();
+        await using var context = await browser.NewContextAsync(390);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/?board=" + Uri.EscapeDataString(ws.Source.Id) + "#view-boards");
+        await page.Locator("#board .card .open-btn").ClickAsync();
+        var sut = page.Locator("#d-verdict");
+        await Expect(sut).ToContainTextAsync("Did this job turn out well?");
+        await Expect(page.Locator("#drawer .d-actions [data-evaluate]")).ToHaveCountAsync(0);
+
+        // Act: say no, and keep the text while the card refreshes under it
+        await sut.Locator("[data-verdict=no]").ClickAsync();
+        await sut.Locator("textarea").FillAsync("It <never> asked about tests.");
+        await page.EvaluateAsync("() => refreshDrawer()");
+        await Expect(sut.Locator("textarea")).ToHaveValueAsync("It <never> asked about tests.");
+        await BrowserLayout.CheckAsync(page, "job question");
+        await sut.Locator("[type=submit]").ClickAsync();
+
+        // Assert
+        await Expect(sut).ToContainTextAsync("This job did not turn out well.");
+        await Expect(sut).ToContainTextAsync("It <never> asked about tests.");
+        await Expect(sut.Locator("[data-verdict-edit]")).ToBeFocusedAsync();
+        var first = Assert.Single(await Saved())!;
+        Assert.False(first["good"]!.GetValue<bool>());
+        Assert.Equal("It <never> asked about tests.", first["improvement"]!.GetValue<string>());
+
+        // A changed answer replaces the first one and survives a reload.
+        await sut.Locator("[data-verdict-edit]").ClickAsync();
+        await sut.Locator("[data-verdict=yes]").ClickAsync();
+        await Expect(sut).ToContainTextAsync("This job turned out well.");
+        Assert.True(Assert.Single(await Saved())!["good"]!.GetValue<bool>());
+        await page.ReloadAsync();
+        await page.Locator("#board .card .open-btn").ClickAsync();
+        await Expect(sut).ToContainTextAsync("This job turned out well.");
+
+        // The answer is not a detailed evaluation, and it can be taken back.
+        await sut.Locator("[data-verdict-edit]").ClickAsync();
+        await sut.Locator("[data-verdict-remove]").ClickAsync();
+        await Expect(sut.Locator("[data-verdict-remove]")).ToHaveCountAsync(0);
+        await Expect(sut).ToContainTextAsync("Did this job turn out well?");
+        Assert.Empty(await Saved());
     }
 
     [Fact]

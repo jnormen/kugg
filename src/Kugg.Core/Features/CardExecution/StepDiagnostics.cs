@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Kugg.Domain.Cards;
+using Kugg.Features.Agents;
 using Kugg.Features.Boards.Definitions;
 using Kugg.Features.Actions;
 
@@ -54,7 +55,9 @@ internal static class StepDiagnostics
         }
         if (run.ConnectionFailure is { } cause)
             return $"{run.Step} lost its connection to {run.Tool} ({cause}).{work} Check connectivity and sign-in, then Resume this card to retry the step. See {attempt.Log}.log";
-        return $"{run.Step} failed (exit {attempt.Exit}): {Undelivered(step, attempt.HasReport, attempt.Written, attempt.Outcome)}. {activity}.{work} See {attempt.Log}.log";
+        return $"{run.Step} failed (exit {attempt.Exit}): {(run.RejectedReport is { } rejection
+                ? "Kugg could not accept its report. " + ReportProcessor.Explain(rejection)
+                : Undelivered(step, attempt.HasReport, attempt.Written, attempt.Outcome))}. {activity}.{work} See {attempt.Log}.log";
     }
 
     internal static string LastActivity(StepRun run, string? logFile = null)

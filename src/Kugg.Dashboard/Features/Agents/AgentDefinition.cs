@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Cronos;
+using Kugg.Dashboard.Features.Improvements;
 using Kugg.Features.Agents;
 using Kugg.Features.Boards.Definitions;
 using Kugg.Features.CardExecution;
@@ -73,12 +74,17 @@ internal sealed record AgentDefinition(string Kind, string Id, AgentSpec Spec)
             throw new InvalidDataException("Choose a personal runner from the list.");
         if (!BoardDefinition.ModelId(Spec.Model) || Spec.Model.Length > 128)
             throw new InvalidDataException("Enter a valid model ID or automatic.");
-        if (Spec.Input != null && (Spec.Task != "prompt" || Spec.Input != "card-metrics"))
+        if (Spec.Input != null && Spec.Task != ImprovementEvidence.Task && (Spec.Task != "prompt" || Spec.Input != "card-metrics"))
             throw new InvalidDataException("Only prompt agents can use card-metrics input.");
         if (Spec.Task == "prompt")
         {
             if (Spec is not { Instructions: "./AGENT.md", Skill: null, Source: null, Repository: null })
                 throw new InvalidDataException("Prompt agents use instructions from ./AGENT.md.");
+        }
+        else if (Spec.Task == ImprovementEvidence.Task)
+        {
+            if (Spec is not { Skill: null, Repository: null, Instructions: null, Source: null } || Spec.Execution == "remote" || ImprovementEvidence.Days(Spec.Input) == null)
+                throw new InvalidDataException("This agent looks for improvements in the whole workspace. Choose a period of 7, 14 or 30 days, or leave it out.");
         }
         else if (Spec.Task == "optimize")
         {

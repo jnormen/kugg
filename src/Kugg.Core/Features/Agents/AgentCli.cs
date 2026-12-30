@@ -272,9 +272,10 @@ public sealed class AgentCli(string tool, ProcessRunner runner) : IAgentRunner
                 {
                     output.Note("[factory] Report rejected: " + error.Message);
                     // Never put process stderr or agent-supplied content in the retry instructions.
+                    // Rejection returns Kugg's own wording for the faults it knows.
                     run.RejectedReport = options.Processor == null
                         ? "Expected an outcome ID on the first line and a complete report below"
-                        : "Evidence rejected. Run --plan again. Check the plan token, exact source anchors and that checks cover production and tests only. Give a separate exclusion for each other ID";
+                        : ReportProcessor.Rejection(error.Message);
                     exit = 1;
                 }
             }

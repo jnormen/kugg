@@ -19,7 +19,7 @@ internal sealed partial class CardsApi
 {
     private sealed record EvaluationEdit(string Repo, string Job, string? Revision, int? Visit,
         EvaluationRatings? Ratings, string? Reason, string? Improvement, Guid? Delete,
-        string? Expected, string? Excluded, string? Candidates, FollowUp? FollowUp);
+        string? Expected, string? Excluded, string? Candidates, FollowUp? FollowUp, bool? Good);
 
     // Keep assessments outside the job folder sent to workers. The original store follows handoffs.
     private static string EvaluationPath(StoredCard card)
@@ -37,12 +37,17 @@ internal sealed partial class CardsApi
             ?? throw new InvalidDataException("Unreadable evaluation history.")
         : [];
 
+    /// <summary>The owner's answer to whether the job turned out well, and what went wrong.</summary>
+    internal static (bool? Good, string? Wrong) Verdict(StoredCard card) =>
+        History(EvaluationPath(card)).FirstOrDefault(e => e.Good != null && e.Ended == card.Job.Ended) is { } answer
+            ? (answer.Good, answer.Improvement) : (null, null);
+
     internal static object[] OptimizationFeedback(StoredCard card, string skill)
     {
         var visits = card.Job.Steps.Where(r => r.Skills.Contains(skill)).Select(r => r.WorkspaceRun?.Visit).ToHashSet();
         return History(EvaluationPath(card)).Where(e => !e.FollowUpOnly && e.Ended == card.Job.Ended &&
             (e.Visit == null || visits.Contains(e.Visit))).Take(3)
-            .Select(e => (object)new { e.Saved, e.Visit, e.Ratings, e.Improvement }).ToArray();
+            .Select(e => (object)new { e.Saved, e.Visit, e.Good, e.Ratings, e.Improvement }).ToArray();
     }
 
     private static bool EvaluationError(Exception e) =>
@@ -114,6 +119,15 @@ internal sealed partial class CardsApi
                 if (edit.Delete is { } id)
                 {
                     if (history.RemoveAll(e => e.Id == id) != 1) return Text(404, "Evaluation not found.");
+                }
+                else if (edit.Good is { } good)
+                {
+                    if (current.Ended == null || edit.Visit != null || edit.Ratings != null || edit.FollowUp != null)
+                        return Text(400, "Answer for the whole finished job.");
+                    // One answer per completion. Changing it replaces the earlier one.
+                    history.RemoveAll(e => e.Good != null && e.Ended == ended);
+                    history.Insert(0, new(Guid.NewGuid(), now, ended, JobEvaluation.CurrentVersion, null, checks, null, null,
+                        string.IsNullOrWhiteSpace(edit.Improvement) ? null : edit.Improvement.Trim(), Good: good));
                 }
                 else
                 {

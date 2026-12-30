@@ -815,7 +815,22 @@ body.open .drawer { visibility: visible; opacity: 1; transform: none; }
 .d-meta { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 #d-work { padding: 12px 28px; border-bottom: 1px solid var(--line); font-size: .8125rem; }
 #d-work[hidden] { display: none; }
-.drawer:has(> #d-work:not([hidden])) { grid-template-rows: auto auto auto minmax(0, 1fr); }
+.drawer:has(> :is(#d-work, #d-verdict):not([hidden])) { grid-template-rows: auto auto auto minmax(0, 1fr); }
+.drawer:has(> #d-work:not([hidden])):has(> #d-verdict:not([hidden])) { grid-template-rows: auto auto auto auto minmax(0, 1fr); }
+#d-verdict { padding: 12px 28px; border-bottom: 1px solid var(--line); font-size: .875rem; }
+#d-verdict [hidden], #d-verdict[hidden] { display: none; }
+#d-verdict p { margin: 0; overflow-wrap: anywhere; }
+#d-verdict [role=status]:not(:empty) { margin-top: 10px; color: var(--stop); }
+.verdict-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.verdict-line p { font-weight: 600; }
+.verdict-line > div { display: flex; gap: 8px; }
+.verdict-line .btn[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+#d-verdict .verdict-note { margin-top: 6px; color: var(--muted); white-space: pre-wrap; }
+#d-verdict label { display: block; margin: 12px 0 6px; }
+#d-verdict label span { margin-left: 6px; color: var(--muted); }
+#d-verdict textarea { box-sizing: border-box; width: 100%; padding: 9px 12px; border: 1px solid var(--line-card); border-radius: 8px; background: var(--raised); color: var(--text); font: inherit; resize: vertical; }
+.verdict-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.verdict-actions .danger { margin-right: auto; }
 #d-work p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 #d-work small { display: block; margin-top: 3px; color: var(--muted); font-size: .75rem; }
 #d-work [data-old-work] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
@@ -1258,7 +1273,7 @@ body.reviewing { overflow: hidden; }
   #d-size { display: none; }
   .d-head { padding: 14px 16px 10px; }
   .d-head .c-foot, .d-head h3 { margin-right: 54px; }
-  #d-work { padding: 10px 16px; }
+  #d-work, #d-verdict { padding: 10px 16px; }
   .d-tabs { overflow-x: auto; padding-inline: 8px; }
    .gantt { --label: 98px; --dur: 50px; }
   .g-pause span {display:none}

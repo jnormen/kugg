@@ -1,0 +1,8 @@
+[new] Insights → Improvements finds problems that came back in several jobs. Apply a small change to a skill, undo it and see whether it helped.
+[new] A finished card asks whether the job turned out well.
+[improved] Optimize opens a form you can run directly. You no longer copy a prompt.
+[improved] Evaluate job is under Insights → Evaluations.
+[fixed] An agent whose review is refused is told why, so it can correct the review instead of failing again.
+[fixed] A card says when Kugg could not accept a report and why, instead of saying that none was written.
+[fixed] A tab in Insights opens even if you press it while the page is loading.
+[fixed] Starting Kugg no longer locks out the local server when it cannot start with a new key.

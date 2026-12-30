@@ -157,7 +157,7 @@ function reportItem(job, f, run, visit, texts) {
   const who = `<span class="rp-who">${esc(name)}${word ? `<span class="tag ${tone}">${esc(word)}</span>` : ''}</span>`
   const symbolHtml = symbol === 'advice' ? actionIcon('advice') : configuredIcon(symbol)
   if (!f) return `<div class="rp-row">${symbolHtml}${who}<span class="rp-side">${side}</span>
-    <span>${run.status === 'running' ? 'Writing its report.' : 'Left no report.'}${run.log ? ` <button type="button" class="btn" data-log="${esc(run.log)}" data-title="${esc(member)}">Log</button>` : ''}</span></div>`
+    <span>${run.status === 'running' ? 'Writing its report.' : run.reportRejected ? 'Kugg could not accept its report.' : 'Left no report.'}${run.log ? ` <button type="button" class="btn" data-log="${esc(run.log)}" data-title="${esc(member)}">Log</button>` : ''}</span></div>`
   const facts = run ? `<div class="rp-facts">${isToolRun(run) ? `<span>${ownerMark('tool')}A tool, no model</span>`
       : `<span>${ownerMark(ownerOf(run))}<code>${esc((run.models || []).join(' → ') || 'the CLI\'s default model')}</code>${run.tool ? ' · ' + esc(run.tool) : ''}</span>`}${
       took != null ? `<span>took ${span(took)}</span>` : ''}<span>${esc(new Date(run.started).toLocaleString())}</span>${

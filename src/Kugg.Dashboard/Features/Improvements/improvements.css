@@ -1,0 +1,39 @@
+.im-top{display:flex;justify-content:space-between;align-items:center;gap:12px 20px;flex-wrap:wrap;margin:22px 0 14px}
+.im-top p{margin:0;color:var(--muted);font-size:.875rem;max-width:62ch}
+.im-list{border:1px solid var(--line-strong);border-radius:12px;background:var(--panel);overflow:hidden}
+.im-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:4px 14px;padding:16px 18px;align-items:start}
+.im-row+.im-row{border-top:1px solid var(--line)}
+.im-row>input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--solid)}
+.im-row h3{margin:0;font-size:.9375rem;font-weight:650;line-height:1.4;color:var(--text)}
+.im-row p{margin:4px 0 0;font-size:.8125rem;line-height:1.5;color:var(--muted);max-width:70ch}
+.im-where{display:block;margin-top:7px;font-size:.75rem;color:var(--muted)}
+.im-where .monitor-open-job{display:inline;font-size:inherit;color:var(--accent)}
+.im-body{grid-column:2/-1;margin-top:12px}
+.im-body h4{margin:0 0 6px;font-size:.8125rem;color:var(--text)}
+.im-diff{border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:.8125rem;line-height:1.5}
+.im-diff div{padding:7px 12px;display:grid;grid-template-columns:62px 1fr;gap:10px;color:var(--text)}
+.im-diff div b{font-weight:600;color:var(--muted)}
+.im-diff .a{background:var(--good-soft)}
+.im-diff .d{background:var(--stop-soft)}
+.im-act{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--line-strong);background:var(--raised)}
+.im-act span{margin-right:auto;font-size:.875rem;font-weight:600;color:var(--text)}
+.im-h{margin:28px 0 10px;font-size:.9375rem}
+.im-res{font-size:.8125rem;font-weight:600;white-space:nowrap}
+.im-res.g{color:var(--good)}
+.im-res.b{color:var(--stop)}
+.im-end{display:flex;gap:14px;align-items:center}
+.im-end .btn{white-space:nowrap}
+.im-warn{color:var(--stop)!important}
+.im-diff span{white-space:pre-wrap;overflow-wrap:anywhere}
+.im-run{margin:0 0 14px;font-size:.8125rem;color:var(--muted)}
+p.im-run{display:flex;align-items:center;gap:9px}
+.im-run p{margin:6px 0 0;max-width:70ch;white-space:pre-wrap;line-height:1.5}
+.im-run summary{cursor:pointer}
+.im-run a{color:var(--accent)}
+.confirm .im-diff{margin-top:12px}
+@media(max-width:650px){
+.im-row{padding:14px;grid-template-columns:20px minmax(0,1fr)}
+.im-end{grid-column:2;margin-top:8px;flex-wrap:wrap}
+.im-end .im-res{margin-right:auto}
+.im-diff div{grid-template-columns:1fr;gap:0}
+.im-act span{flex-basis:100%}}

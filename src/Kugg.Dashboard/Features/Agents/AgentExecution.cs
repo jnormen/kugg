@@ -1,3 +1,4 @@
+using Kugg.Dashboard.Features.Improvements;
 using Kugg.Dashboard.Features.Runners;
 using Kugg.Dashboard.Features.Skills;
 using Kugg.Domain.Cards;
@@ -12,7 +13,7 @@ using Kugg.Infrastructure.Storage;
 
 namespace Kugg.Dashboard.Features.Agents;
 
-internal sealed record AgentResult(string Report, SkillProposal? Proposal = null, string? Input = null);
+internal sealed record AgentResult(string Report, SkillProposal? Proposal = null, string? Input = null, Improvement[]? Improvements = null);
 
 /// <summary>Compile a Markdown agent into a single repository-free step. Local and queued runs use
 /// identical instructions, delivery checks and model selection. No board is added to the workspace.</summary>
@@ -33,6 +34,15 @@ internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner
             skill = SkillOpt.Target(workspace, spec);
             if (spec.Execution == "local")
                 return await SkillOpt.RunAsync(skill, optimization, spec, token);
+        }
+
+        if (spec.Task == ImprovementEvidence.Task)
+        {
+            var evidence = await ImprovementEvidence.BuildAsync(workspace, spec.Input, DateTimeOffset.UtcNow, token);
+            if (evidence == null) return new(ImprovementEvidence.Nothing);
+            var answer = await ExecuteAsync(workspace, document, runId, new(spec.Name, target, null), evidence.Input, setRunning, token);
+            var (explanation, found) = Improvement.Read(answer, evidence, DateTimeOffset.UtcNow);
+            return new(explanation, Improvements: found);
         }
 
         var native = spec.Task == "optimize";
@@ -159,12 +169,13 @@ internal sealed class AgentExecution(RunnerQueue queue, IAgentRunner? testRunner
         {
             File.WriteAllText(Path.Combine(tmp, "board.yaml"),
                 $"id: {key}\nname: Agent\nstart: run\ncolumns:\n  - name: Run\n    steps: [./run.yaml]\n    triggers: [dashboard]\n  - name: Done\n    states: [done, failed, rejected]\n");
-            var access = document.Definition.Spec is { Input: null, Task: not "optimize" } ? "" : "    access: read-only\n";
+            var access = document.Definition.Spec is { Input: null, Task: not ("optimize" or ImprovementEvidence.Task) } ? "" : "    access: read-only\n";
             File.WriteAllText(Path.Combine(tmp, "run.yaml"),
                 $"id: run\nname: Run\nrepository: none\nagents:\n  - id: worker\n    instructions: ./AGENT.md\n{access}    models: ['{document.Definition.Spec.Model}']\nroutes:\n  - outcome: completed\n    to: done\n");
             File.WriteAllText(Path.Combine(tmp, "AGENT.md"), document.Definition.Spec.Task == "skillopt"
                 ? "Evaluate the supplied skill instructions using the installed SkillOpt tool."
-                : document.Definition.Spec.Task == "optimize" ? FactoryOptimizer.Instructions : document.Markdown);
+                : document.Definition.Spec.Task == "optimize" ? FactoryOptimizer.Instructions
+                : document.Definition.Spec.Task == ImprovementEvidence.Task ? ImprovementEvidence.Instructions : document.Markdown);
             var version = BoardVersions.Hash(tmp);
             var path = Path.Combine(versions, version);
             try { Directory.Move(tmp, path); }

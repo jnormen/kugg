@@ -12,16 +12,22 @@ internal sealed class LocalAccess
     private readonly Dictionary<string, long> _used = [];
     private static string KeyFile(int port) => Path.Combine(KuggHome.Directory, $"serve-{port}.key");
 
-    internal static string Rotate(int port)
+    /// <summary>Start a server with a new key. The key file changes only once the server has started: when the
+    /// start fails, an earlier server may still run and answers to the key that is already saved.</summary>
+    internal static async Task RotateAsync(int port, Func<string, Task> start)
     {
         var path = KeyFile(port);
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var temp = path + "." + Guid.NewGuid().ToString("N");
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
         if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        using (var stream = new FileStream(temp, options)) stream.Write(Encoding.ASCII.GetBytes(key));
-        File.Move(temp, path, true);
-        return key;
+        try
+        {
+            using (var stream = new FileStream(temp, options)) stream.Write(Encoding.ASCII.GetBytes(key));
+            await start(key);
+            File.Move(temp, path, true);
+        }
+        finally { File.Delete(temp); }
     }
 
     internal static string? Read(Uri url)

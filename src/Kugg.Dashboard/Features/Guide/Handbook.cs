@@ -33,6 +33,7 @@ internal static class Handbook
         ("templates", "Templates", "layers"),
         ("enterprise", "Enterprise", "intake"),
         ("dark-factory", "Dark Factory", "build"),
+        ("improvements", "Improvements", "observability"),
         ("optimize-flows", "Optimize flows", "observability"),
         ("evaluate-jobs", "Evaluate jobs", "gate"),
         ("read-metrics", "Read Insights and job metrics", "observability"),
@@ -104,7 +105,7 @@ internal static class Handbook
             {
                 "setup" => "Build a board",
                 "templates" => "Factory templates",
-                "optimize-flows" => "Improve a flow",
+                "improvements" => "Improve a flow",
                 Skills => "Look up",
                 _ => null
             };

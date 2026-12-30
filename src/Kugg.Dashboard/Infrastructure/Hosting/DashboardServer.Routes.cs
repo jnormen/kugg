@@ -1,6 +1,7 @@
 using System.Text;
 using Kugg.Dashboard.Features.Access;
 using Kugg.Dashboard.Features.Agents;
+using Kugg.Dashboard.Features.Improvements;
 using Kugg.Dashboard.Features.Attachments;
 using Kugg.Dashboard.Features.Boards;
 using Kugg.Dashboard.Features.Connections;
@@ -40,6 +41,7 @@ public sealed partial class DashboardServer
         ["/guide/flow.css"] = ("flow.css", "text/css"),
         ["/guide/flow.js"] = ("flow.js", "text/javascript"),
         ["/dashboard.css"] = ("dashboard.css", "text/css"),
+        ["/improvements.css"] = ("improvements.css", "text/css"),
         ["/agents.css"] = ("agents.css", "text/css"),
         ["/attachments.css"] = ("attachments.css", "text/css"),
         ["/dashboard-attachments.js"] = ("dashboard-attachments.js", "text/javascript"),
@@ -75,6 +77,7 @@ public sealed partial class DashboardServer
         ["/dashboard-board.js"] = ("dashboard-board.js", "text/javascript"),
         ["/dashboard-monitor.js"] = ("dashboard-monitor.js", "text/javascript"),
         ["/dashboard-diff.js"] = ("dashboard-diff.js", "text/javascript"),
+        ["/dashboard-improvements.js"] = ("dashboard-improvements.js", "text/javascript"),
         ["/dashboard-evaluations.js"] = ("dashboard-evaluations.js", "text/javascript"),
         ["/dashboard-signals.js"] = ("dashboard-signals.js", "text/javascript"),
         ["/route-simulation.js"] = ("route-simulation.js", "text/javascript"),
@@ -99,6 +102,9 @@ public sealed partial class DashboardServer
             Result(await agents.ListAsync(workspace, setup == true, SharedIdentity.Starter(http), aborted)));
         api.MapPost("/agents/{action}", async (HttpRequest request, string action) =>
             Result(await agents.ActionAsync(request, action, token)));
+        var improvements = new ImprovementsApi(Context, RunnerClock);
+        api.MapGet("/improvements", async (string? workspace, CancellationToken aborted) => Result(await improvements.ListAsync(workspace, aborted)));
+        api.MapPost("/improvements/{action}", async (HttpRequest request, string action) => Result(await improvements.ActionAsync(request, action, token)));
         var harnesses = new HarnessesApi(Context, HarnessSettings.DefaultFile, Queue);
         api.MapGet("/harnesses", () => Result(harnesses.List()));
         api.MapPost("/harnesses/{action}", async (HttpRequest request, string action) =>

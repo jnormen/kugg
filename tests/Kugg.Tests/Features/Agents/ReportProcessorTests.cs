@@ -26,6 +26,10 @@ public sealed class ReportProcessorTests
         public string Tool => "claude";
         public int Runs;
 
+        /// <summary>Breaks the first report over two lines and corrects it only when told what was wrong.</summary>
+        public bool BreaksALine;
+        public bool NeverCorrects;
+
         public async Task<int> RunAsync(AgentRunOptions options, StepRun run, Action<StepRun> flush, CancellationToken token)
         {
             Interlocked.Increment(ref Runs);
@@ -36,6 +40,7 @@ public sealed class ReportProcessorTests
                 return 0;
             }
             var script = Regex.Match(await File.ReadAllTextAsync(options.PromptFile, token), @"(?m)^Scorer: (.+score\.py) ").Groups[1].Value;
+            var broken = NeverCorrects || BreaksALine && !(await File.ReadAllTextAsync(options.PromptFile, token)).Contains("one line without line breaks");
             var processes = new ProcessRunner();
             async Task<JsonElement> Score(string arguments, string? input)
             {
@@ -52,14 +57,20 @@ public sealed class ReportProcessorTests
                 ["plan"] = plan.GetProperty("plan").GetString(),
                 ["summary"] = "Read the whole tree.", ["evidence"] = "One call.",
                 ["complexity"] = "One entry point.", ["cohesion"] = "One operation.", ["findings"] = Array.Empty<object>(),
-                ["checks"] = new[] { new { file = 1, anchor = "run()", challenge = "Can the call be skipped?", evidence = "It is the only statement." } },
+                ["checks"] = new[] { new { file = 1, anchor = "run()", challenge = "Can the call be skipped?", evidence = broken ? "It is the only\nstatement." : "It is the only statement." } },
             };
-            await FinalReport.DeliverAsync(options, "EVIDENCE\n" + JsonSerializer.Serialize(new[] { evidence }), processes, token);
+            try { await FinalReport.DeliverAsync(options, "EVIDENCE\n" + JsonSerializer.Serialize(new[] { evidence }), processes, token); }
+            catch (InvalidDataException error) when (broken)
+            {
+                run.Turns = 1; // It worked before its report was refused.
+                run.RejectedReport = ReportProcessor.Rejection(error.Message);
+                return 1;
+            }
             return 0;
         }
     }
 
-    private static async Task<(Card Card, int Runs)> ReviewAsync(Action<string>? edit, bool withColleague = false)
+    private static async Task<(Card Card, int Runs)> ReviewAsync(Action<string>? edit, bool withColleague = false, bool breaksALine = false, bool neverCorrects = false)
     {
         var token = TestContext.Current.CancellationToken;
         using var sample = await SampleRepository.CreateAsync(("review", "done"));
@@ -98,7 +109,7 @@ public sealed class ReportProcessorTests
         await using var dashboard = await McpDashboard.StartAsync(sample.Repo, runnerLease: TimeSpan.FromMinutes(1));
         using var http = new HttpClient();
         var id = await sample.CreateCardAsync(dashboard, sample.Repo);
-        var agent = new Reviewer();
+        var agent = new Reviewer { BreaksALine = breaksALine, NeverCorrects = neverCorrects };
         var sut = new RemoteRunner(http, dashboard.Server.Url, processes, NullLogger.Instance)
         {
             Agents = _ => agent, Clis = ["claude"], PulseEvery = TimeSpan.FromMilliseconds(100),
@@ -127,6 +138,31 @@ public sealed class ReportProcessorTests
         // Assert
         Assert.True(sut.Stage == "done", sut.Note);
         Assert.Equal(1, runs);
+    }
+
+    [Fact]
+    public async Task ARejectedReviewIsCorrected_When_TheAgentLearnsWhatWasWrong()
+    {
+        // Act
+        var (sut, runs) = await ReviewAsync(edit: null, breaksALine: true);
+
+        // Assert
+        Assert.True(sut.Stage == "done", sut.Note);
+        Assert.Equal(2, runs);
+    }
+
+    [Fact]
+    public async Task ACardSaysWhyTheReviewWasRefused_When_TheAgentNeverCorrectsIt()
+    {
+        // Act
+        var (sut, runs) = await ReviewAsync(edit: null, neverCorrects: true);
+
+        // Assert
+        Assert.Equal(Stage.Failed, sut.Stage);
+        Assert.Equal(2, runs);
+        Assert.Contains("Kugg could not accept its report. Every text value must be one line", sut.Note);
+        Assert.DoesNotContain("wrote no report", sut.Note);
+        Assert.True(sut.Steps[^1].ReportRejected);
     }
 
     [Theory]
