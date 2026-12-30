@@ -1,0 +1,1 @@
+[fixed] Run or schedule in Optimize keeps the skill you chose.

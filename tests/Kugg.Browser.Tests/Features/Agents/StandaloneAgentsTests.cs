@@ -52,6 +52,32 @@ public sealed class StandaloneAgentsTests(BrowserFixture browser)
         await Expect(cli).Not.ToContainTextAsync("studio-tool");
     }
 
+    [Fact]
+    public async Task RunOrSchedule_KeepsTheSkillChosenInOptimize()
+    {
+        // Arrange
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-insights");
+        await page.Locator("[data-optimize]").ClickAsync();
+        await page.Locator(".ag-dialog [name=skill]").SelectOptionAsync("workflow/spec");
+        var sut = page.Locator(".ag-form");
+
+        // Act
+        await VisibleAction(page, "schedule").ClickAsync();
+
+        // Assert
+        await Expect(sut.Locator("[name=name]")).ToHaveValueAsync("Optimize workflow/spec");
+        await Expect(sut.Locator("[name=skill]")).ToHaveValueAsync("workflow/spec");
+        await Expect(sut.Locator("[name=skill] option")).ToHaveCountAsync(1);
+        await sut.Locator("[data-agent-action=save]").ClickAsync();
+        await Expect(sut).ToHaveCountAsync(0);
+        var saved = JsonNode.Parse(await ws.GetTextAsync("/api/agents", ("workspace", "demo-workspace"), ("setup", "false")))!;
+        var agent = saved["agents"]!.AsArray().Single(a => a!["id"]!.GetValue<string>() == "optimize-workflow-spec")!;
+        Assert.Equal("workflow/spec", agent["spec"]!["skill"]!.GetValue<string>());
+    }
+
     [Theory]
     [InlineData(1440)]
     [InlineData(390)]

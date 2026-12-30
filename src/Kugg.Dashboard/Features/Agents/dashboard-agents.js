@@ -285,7 +285,10 @@ const FactoryAgents = (() => {
           if(cmd==='copy') return copyToClipboard(q('prompt').value,b)
           if(cmd==='install') { if(await install()) { d.close(); await optimize() } return }
           d.close()
-          if(cmd==='schedule') await edit(null,true,data,data.skills.find(v=>v.id===q('skill').value))
+          if(cmd==='schedule') {
+            const chosen=data.skills.find(v=>v.id===q('skill').value)
+            await edit(null,true,{...data,skills:[chosen]},chosen)
+          }
         }).catch(showError)
       }
     } catch(e) { showError(e) }
