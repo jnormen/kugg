@@ -466,7 +466,7 @@ details before sharing telemetry. See the [monitoring and alerting plan](spec-de
 | `kugg` | Draws the Kugg banner and version, checks GitHub Releases for updates on interactive global launches, asks on first run which agent CLIs to connect to `/factory` + `kugg mcp`, and opens the interactive `↓` command menu |
 | `kugg run "<task>"` | Starts a card and streams live progress at 0 tokens with inline Q&A |
 | `kugg dashboard [target]` | Opens Workspaces. A URL saves the server for CLI and MCP. Use `local` to resume local startup. |
-| `kugg update` | Checks for and installs a newer `Kugg.Cli` version from [GitHub Releases or the configured source](../README.md#updates) |
+| `kugg update` | Checks for and installs a newer `Kugg.Cli` version from [GitHub Releases or the configured source](getting-started.md#updates) |
 | `kugg server` | Choose a server and manage permission for the personal runner, including offline revocation |
 | `kugg connect <url \| local>` | Checks and saves a shared or local server for the CLI and the standard MCP bridge |
 

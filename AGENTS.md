@@ -114,7 +114,7 @@ a review request or a passing test does not grant approval.
 
 ## Standalone build
 
-**Development.** Work test-first with [unit tests](README.md#run-the-tests) in
+**Development.** Work test-first with [unit tests](docs/development.md#run-the-tests) in
 `tests/Kugg.UnitTests`: no Git, process, server or network, seconds per run. Start with
 a failing test, then verify the fix and a healthy case. Add a regression test in
 `tests/Kugg.Tests` or `tests/Kugg.Browser.Tests` only when the behaviour crosses those
