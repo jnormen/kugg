@@ -22,9 +22,19 @@ internal sealed record CardChanges(string Range, string Patch, bool Truncated, s
         var patch = first.Patch;
         foreach (var (root, view) in views)
             patch += (await ReadAsync(root, view, git, FolderOf(view.Repo), token)).Patch;
+        // Once merged, the base has the same commits and there is nothing left to compare. Keep what the job changed.
+        if (patch.Length == 0 && await SavedAsync(file, token) is { Patch.Length: > 0 } saved && HeadOf(saved.Range) == HeadOf(first.Range)) return;
         var value = first with { Patch = TextPreview.Prefix(patch, MaxChars), Truncated = patch.Length > MaxChars };
         token.ThrowIfCancellationRequested();
         AtomicFile.Write(file, stream => JsonSerializer.Serialize(stream, value, BoardJson.Options));
+    }
+
+    private static string HeadOf(string range) => range[(range.LastIndexOf('.') + 1)..];
+
+    private static async Task<CardChanges?> SavedAsync(string file, CancellationToken token)
+    {
+        try { return File.Exists(file) ? JsonSerializer.Deserialize<CardChanges>(await File.ReadAllTextAsync(file, token), BoardJson.Options) : null; }
+        catch (JsonException) { return null; }
     }
 
     private static string FolderOf(string? repository) => (repository ?? "").Split('/', '\\')[^1];

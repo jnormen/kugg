@@ -401,7 +401,7 @@ function jobState(entry) {
     ['Last contact',contact && ago(contact)+' ago'],
     ['Next',nextAction(entry)]
   ]
-  return '<dl data-job-state>'+lines.filter(([,v])=>v).map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>'
+  return '<dl data-job-state>'+lines.filter(([,v])=>v).map(([k,v])=>'<dt>'+k+'</dt><dd>'+(k==='Result'||k==='Latest'?'<div class="md">'+markdown(v,true)+'</div>':esc(v))+'</dd>').join('')+'</dl>'
 }
 function cardStatus(job, live) {
   if (job.stage === 'failed') return ['failed', 'stop']

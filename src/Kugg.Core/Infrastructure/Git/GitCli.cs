@@ -218,7 +218,7 @@ public sealed class GitCli(ProcessRunner runner)
     }
 
     /// <summary>What a card's branch holds that exists nowhere else, in words, or null when nothing would be lost.</summary>
-    public async Task<string?> OnlyHereAsync(string repo, string? worktree, string branch, string? pushed, CancellationToken token)
+    public async Task<string?> OnlyHereAsync(string repo, string? worktree, string branch, string baseBranch, string? pushed, CancellationToken token)
     {
         var dirty = false;
         if (worktree != null && Directory.Exists(worktree))
@@ -228,7 +228,9 @@ public sealed class GitCli(ProcessRunner runner)
             dirty = status.Output.Length > 0;
         }
         var known = pushed != null && (await RunAsync(repo, $"cat-file -e {pushed}^{{commit}}", token)).Succeeded ? " " + pushed : "";
-        var ahead = await RunAsync(repo, $"rev-list --count refs/heads/{branch} --not --remotes=origin{known}", token);
+        // A local merge is delivered work, also in a repository that is never pushed.
+        var delivered = (await RunAsync(repo, $"show-ref --verify --quiet refs/heads/{baseBranch}", token)).Succeeded ? $" refs/heads/{baseBranch}" : "";
+        var ahead = await RunAsync(repo, $"rev-list --count refs/heads/{branch} --not --remotes=origin{known}{delivered}", token);
         if (!ahead.Succeeded) throw new IOException(ahead.Combined);
         var commits = ahead.Output.Trim() switch { "0" => null, "1" => "1 commit that is not pushed", var many => $"{many} commits that are not pushed" };
         return (commits, dirty) switch

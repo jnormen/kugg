@@ -1977,6 +1977,8 @@ body.settings-open > header > .repo-select {display:none}
 [data-job-state] {display:grid;grid-template-columns:max-content 1fr;gap:8px 20px;margin:0 0 24px;padding-bottom:18px;border-bottom:1px solid var(--line)}
 [data-job-state] dt {color:var(--muted)}
 [data-job-state] dd {margin:0;overflow-wrap:anywhere}
+[data-job-state] .md {line-height:inherit}
+[data-job-state] .md > :last-child {margin-bottom:0}
 .health-dot {display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:10px;vertical-align:middle;background:var(--muted)}
 .health-dot.ok {background:var(--good)}
 .health-dot.warn {background:var(--warn)}

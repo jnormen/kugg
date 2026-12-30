@@ -73,6 +73,37 @@ public sealed class UnpushedWorkTests(BrowserFixture browser)
         Assert.Contains("Chose to throw away the old work on studio", log);
     }
 
+    [Theory]
+    [InlineData(1440)]
+    [InlineData(390)]
+    public async Task Details_FormatsTheResult(int width)
+    {
+        // Arrange
+        await using var workspace = await WorkflowWorkspace.CreateAsync();
+        var card = await workspace.RunAsync(workspace.Source.Id, "Show the delivery date");
+        Change(workspace, card, job =>
+        {
+            job["stage"] = "done";
+            job["ended"] = JsonSerializer.SerializeToNode(DateTimeOffset.UtcNow);
+            job["note"] = "Merged into `main`.\n\n## Checks\n\n- **Approval:** yes\n- <img src=x>";
+        });
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+
+        // Act
+        await OpenAsync(page, workspace, card);
+        await page.Locator(".d-tab[data-tab=details]").ClickAsync();
+        var sut = page.Locator("#drawer [data-job-state]");
+
+        // Assert
+        await Expect(sut.GetByRole(AriaRole.Heading, new() { Name = "Checks" })).ToBeVisibleAsync();
+        await Expect(sut.Locator("li strong, li b").First).ToHaveTextAsync("Approval:");
+        await Expect(sut.Locator("code").First).ToHaveTextAsync("main");
+        await Expect(sut).Not.ToContainTextAsync("##");
+        await Expect(sut.Locator("img")).ToHaveCountAsync(0);
+        await BrowserLayout.CheckAsync(page, "job with a formatted result");
+    }
+
     [Fact]
     public async Task Job_LinksEveryPullRequestItHas()
     {

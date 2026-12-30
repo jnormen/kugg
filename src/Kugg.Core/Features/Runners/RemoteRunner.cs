@@ -353,7 +353,7 @@ internal sealed partial class RemoteRunner(HttpClient http, string server, Proce
         {
             var tree = await git.FindWorktreeForBranchAsync(checkout, name, token);
             if (cleanup.ThrowAway) await git.ThrowAwayAsync(checkout, tree, name, token);
-            else if (await git.OnlyHereAsync(checkout, tree, name, cleanup.PushedHead, token) is { } work)
+            else if (await git.OnlyHereAsync(checkout, tree, name, cleanup.Base, cleanup.PushedHead, token) is { } work)
             {
                 // Everyone on the board can read this. The folder is for this computer's own log.
                 left.Add($"{work} on branch {name}");

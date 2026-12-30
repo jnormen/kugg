@@ -554,6 +554,26 @@ public sealed class ChecksAndGitTests : IDisposable
         await Git(git, "show-ref --verify --quiet refs/heads/work/card");
     }
 
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, "1 commit that is not pushed")]
+    public async Task OnlyHere_CountsCommitsThatLocalMainLacks_When_TheRepositoryHasNoRemote(bool merged, string? expected)
+    {
+        // Arrange
+        var token = TestContext.Current.CancellationToken;
+        var sut = await RepoWithFirstCommit();
+        var tree = Path.Combine(_root, "card-tree");
+        Assert.True((await sut.EnsureWorktreeAsync(_root, tree, "work/card", "main", token)).Succeeded);
+        Assert.True((await sut.RunAsync(tree, "commit -q --allow-empty -m card", token)).Succeeded);
+        if (merged) await Git(sut, "merge -q --ff-only work/card");
+
+        // Act
+        var work = await sut.OnlyHereAsync(_root, tree, "work/card", "main", null, token);
+
+        // Assert
+        Assert.Equal(expected, work);
+    }
+
     /// <summary>Make the test folder a repo on <c>main</c> with one commit of what the test has written.</summary>
     private async Task<GitCli> RepoWithFirstCommit()
     {

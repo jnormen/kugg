@@ -1,0 +1,3 @@
+[fixed] Changes still shows what a job changed after a local merge.
+[fixed] Work merged into your local main is no longer reported as old work that is not pushed.
+[improved] The result of a job is shown with headings and lists.

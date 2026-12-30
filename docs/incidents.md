@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A merged job said it changed no file
+
+After a local merge the branch and its base were the same commit. The changes were read again after the last step and an empty comparison replaced the real one. The same job was reported as unpushed work, because only origin counted as delivered. Test what a job shows after its merge, also in a repository without a remote.
+
 ## A click did nothing when the page refreshed under it
 
 A live refresh between press and release replaced the button, and the browser sends a click only when both land on the same element. Refreshes now wait for the release, at most two seconds. Test a control with separate press and release and a refresh in between.
