@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -43,6 +44,19 @@ internal static class PersonalRunner
             return null;
         }
     }
+
+    /// <summary>Whether a runner holds its lock. A stopped runner leaves the file behind.</summary>
+    internal static bool IsRunning(string home, Guid? session)
+    {
+        var file = LockPath(home, session);
+        if (!File.Exists(file)) return false;
+        using var probe = TryLock(file);
+        return probe == null;
+    }
+
+    internal static string Describe(bool serverAnswers, bool running) =>
+        !serverAnswers ? "Unknown · the server does not answer"
+        : running ? "Running" : "Not running · start it with kugg start";
 
     private static string LockPath(string home, Guid? session) =>
         Path.Combine(home, session.HasValue ? $"runner-{session:N}.lock" : "personal-runner.lock");
@@ -296,10 +310,9 @@ internal static class PersonalRunner
             {
                 if (_unreachable == null) output.WriteLine("Local instance probe unreachable. Retrying.");
                 _unreachable ??= elapsed;
-                // A failed probe is not a revocation. Allow an entire lease for recovery.
-                if (elapsed - _unreachable.Value < RunnerLimits.ClientTimeout) return true;
-                output.WriteLine("Local instance did not recover. Stopping personal runner.");
-                return false;
+                // No answer is not a revocation, however long it lasts. A sleeping computer wakes for seconds
+                // at a time. Only a stopped container, another session or the owner's choice ends the runner.
+                return true;
             }
             if (instance.Session != session)
             {
@@ -349,6 +362,11 @@ internal static class PersonalRunner
             {
                 response.Dispose();
                 throw new HttpRequestException("Runner disconnected during a poll.");
+            }
+            if (session.HasValue && response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                response.Dispose();
+                throw new HttpRequestException("The local server refused the key. Its clock can be behind after the computer has slept.");
             }
             // Earlier servers only echo the session on take.
             if (expected != null && (response.Headers.TryGetValues(RunnerLimits.SessionHeader, out var ids)

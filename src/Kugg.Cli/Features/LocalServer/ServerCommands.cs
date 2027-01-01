@@ -366,7 +366,8 @@ public sealed class StatusCommand : AsyncCommand<StatusSettings>
         if (!KuggTheme.InShell) KuggBanner.WriteCompact(console, display);
 
         using var http = ServerConnection.CreateHttpClient();
-        var version = await KuggLocalHost.ProbeAsync(http, url, ct);
+        var instance = await KuggLocalHost.ReadInstanceAsync(http, url, ct);
+        var version = instance?.Version;
 
         var grid = new Grid().AddColumn().AddColumn();
         grid.AddRow($"[{KuggTheme.MutedHex}]Target[/]", $"[{KuggTheme.CyanHex}]{Markup.Escape(display)}[/] [{KuggTheme.MutedHex}]({mode})[/]");
@@ -375,8 +376,11 @@ public sealed class StatusCommand : AsyncCommand<StatusSettings>
             : $"[{KuggTheme.WarnHex}]○ Stopped / unreachable[/]");
 
         if (settings.Server == null)
-            grid.AddRow("Personal runner", config.AutoStart() ? "Automatic · local container"
-                : config.AllowsRunner(url) ? "Enabled · manage with kugg server" : "Off · manage with kugg server");
+            grid.AddRow("Personal runner", config.AutoStart()
+                ? PersonalRunner.Describe(instance != null, PersonalRunner.IsRunning(KuggHome.Directory, instance?.Session))
+                : !config.AllowsRunner(url) ? "Off · manage with kugg server"
+                : PersonalRunner.IsRunning(PersonalRunner.RemoteHome(url), null) ? "Running · manage with kugg server"
+                : "Not running · start it with kugg dashboard");
         if (version is not null)
             await AppendBoardsRowAsync(grid, http, url, ct);
 

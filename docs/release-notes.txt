@@ -1,0 +1,2 @@
+[fixed] Jobs run again after the computer has slept. The local runner used to stop for good when the server did not answer for a while.
+[improved] kugg status says whether the personal runner is running and how to start it.

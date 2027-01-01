@@ -59,7 +59,9 @@ Run Kugg or start your MCP client in a Git checkout to make it available to the 
 Each remote has its own checkout list, worktrees and card files under the factory home's `remotes`
 directory. The worker advertises repository identities, Git names and installed agent CLIs.
 These are routing data. They do not authenticate a worker or isolate code running on your machine.
-Use `kugg status` to see the setting and the MCP tool `runner_status` to check live polling.
+Use `kugg status` to see whether the personal runner is running on this computer and the MCP tool
+`runner_status` to check live polling. A local runner keeps trying while the server does not answer,
+for example after the computer has slept. It stops when its container stops. `kugg start` brings it back.
 
 A manually started `kugg runner` uses the address selected at startup. Manual and team runners
 keep their original targets when the menu selection changes.
