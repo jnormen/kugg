@@ -391,6 +391,8 @@ All runners default to unlimited steps and agents. To limit a manually started r
 
 **Connect a computer.** Run `kugg start` for a local server. To use a remote server, run `kugg server`, choose **Remote** and enable the personal runner. For a shared worker, see [Install a separate runner](runners.md#install-a-separate-runner) and use `--team`.
 
+**No runner online** on a card means that the job cannot continue until a runner is back. On a local server the card shows the command that starts one. **Waiting for runner** means that one is online and has yet to take the step.
+
 **Offline or waiting?** A runner stays online while polling or for two minutes after its last contact. Check that the computer is awake and run `kugg status` there to verify the server. If work stays queued, open [Health](#diagnose-a-queued-step) to check the required runner type, repository and harness.
 
 ### Read workspace health

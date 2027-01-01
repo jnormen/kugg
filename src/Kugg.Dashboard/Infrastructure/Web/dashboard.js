@@ -556,6 +556,7 @@ function stopwatch(millis) {
 }
 function tick() {
   FactoryRunners.updateCard()
+  FactoryRunners.watchWaits(render)
   if (!released && FactorySignals.contactDue(now())) renderMonitor(visible())
   document.querySelectorAll('[data-since]').forEach((el) => { const value = ago(el.dataset.since); if(el.textContent !== value) el.textContent = value })
   document.querySelectorAll('[data-worked]').forEach((el) => { const value = stopwatch(Number(el.dataset.worked) + Math.max(0, now() - ms(el.dataset.from))); if(el.textContent !== value) el.textContent = value })

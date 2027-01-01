@@ -291,6 +291,7 @@ function runLine(job) {
 
 // A card that waits for something other than the owner says what for. A runner that has not come in ten minutes
 // may need the owner after all, so the row turns amber and the card says which runner the job needs.
+// With no runner online the wait cannot end by itself: the card says so at once and how to start one.
 const LONG_WAIT = 10 * 60000
 function waitState(job, live) {
   if (cardStatus(job, live)[0] !== 'waiting') return null
@@ -300,7 +301,9 @@ function waitState(job, live) {
     const at = new Date(job.workflow.notBefore), today = at.toDateString() === new Date(now()).toDateString()
     return { text: 'Starts at', at: at.toLocaleString(undefined, today ? {timeStyle: 'short'} : {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}), title: delayed }
   }
-  const since = waitStart(job), title = runnerWaitText(job), long = now() - ms(since) >= LONG_WAIT
+  const since = waitStart(job), title = runnerWaitText(job)
+  if (FactoryRunners.noneOnline(job)) return { text: 'No runner online', since, title, long: true, start: FactoryRunners.startsHere(job) }
+  const long = now() - ms(since) >= LONG_WAIT
   const needs = title.match(/waits for a runner: (.+)/i)?.[1] || ''
   return { text: 'Waiting for runner', since, title, long, reason: long && needs ? needs[0].toUpperCase() + needs.slice(1) : '' }
 }
@@ -310,7 +313,7 @@ function waitStart(job) {
   const from = Math.max(ms(entered) || 0, ...(job.steps || []).map(s => ms(s.ended)).filter(Number.isFinite))
   return events.find(e => ms(e.at) >= from && /waits for a runner/i.test(e.text || ''))?.at || entered || job.updated
 }
-const waitRow = wait => `${wait.reason ? `<p class="c-now" title="${esc(wait.title)}">${esc(wait.reason)}</p>` : ''}<div class="wt" title="${esc(wait.title)}">${
+const waitRow = wait => `${wait.start ? '<p class="c-now">Start it with <b>kugg start</b>.</p>' : ''}${wait.reason ? `<p class="c-now" title="${esc(wait.title)}">${esc(wait.reason)}</p>` : ''}<div class="wt" title="${esc(wait.title)}">${
   actionIcon('clock')}${wait.text}<time>${wait.since ? since(wait.since) : esc(wait.at)}</time></div>`
 
 // Each card shows its current work and the owner's action.

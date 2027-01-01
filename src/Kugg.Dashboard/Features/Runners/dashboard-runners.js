@@ -137,6 +137,28 @@ const FactoryRunners = (() => {
     refresh.onclick()
   }
 
+  // The board hears of changes to jobs, never of a runner that went away. Ask only while a job has waited a minute:
+  // a runner that is about to connect must not look like a missing one.
+  const WAIT_BEFORE_ASKING = 60000, ASK_EVERY = 5000
+  let missing = new Set(), asked = 0
+  const noneOnline = job => missing.has(job.id)
+  // kugg start brings back the personal runner of a local server only.
+  const startsHere = job => !job.teamRuns && ['localhost', '127.0.0.1'].includes(location.hostname)
+  async function watchWaits(draw) {
+    if (DEMO_MODE || !activeWorkspace || document.hidden || Date.now() - asked < ASK_EVERY) return
+    const waits = allJobs().map(e => e.job).filter(job => waitingForRunner(job) && now() - ms(waitStart(job)) >= WAIT_BEFORE_ASKING)
+    if (!waits.length && !missing.size) return
+    asked = Date.now()
+    let online = null
+    try { online = waits.length ? (await get('?workspace=' + encodeURIComponent(activeWorkspace))).runners.filter(r => r.online) : [] } catch { /* unknown is not offline */ }
+    const before = [...missing].join()
+    missing = new Set(online ? waits.filter(job => !online.some(r => Boolean(r.team) === Boolean(job.teamRuns))).map(job => job.id) : [])
+    if ([...missing].join() === before) return
+    await released
+    draw()
+    tick()
+  }
+
   let timer, generation = 0
   function leave() { clearTimeout(timer); generation++ }
 
@@ -230,6 +252,6 @@ const FactoryRunners = (() => {
     refresh()
   }
 
-  return {get, capacity, updateCard, contactDeadline, offer, cliButton, showCommand, render, leave}
+  return {get, capacity, updateCard, watchWaits, noneOnline, startsHere, contactDeadline, offer, cliButton, showCommand, render, leave}
 })()
 

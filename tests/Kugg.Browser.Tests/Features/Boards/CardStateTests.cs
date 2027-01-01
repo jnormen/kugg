@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace Kugg.Browser.Tests.Features.Boards;
 
 /// <summary>What a card says about its job: who runs it, what it waits for and when it needs the owner.</summary>
@@ -174,6 +176,75 @@ public sealed class CardStateTests(BrowserFixture browser)
 
         // Assert
         await Assertions.Expect(page.Locator("#d-people")).ToContainTextAsync("Started via Codex");
+    }
+
+    [Theory]
+    [InlineData(false, false, 1440)]
+    [InlineData(true, false, 1440)]
+    [InlineData(false, true, 1440)]
+    [InlineData(false, false, 390)]
+    public async Task CardWaitingWithNoRunnerOnline_SaysSoAndHowToStartOne_UntilOneIsBack(bool online, bool team, int width)
+    {
+        // Arrange: a personal runner is online or away, and a job has waited for three minutes.
+        await using var context = await browser.NewContextAsync(width);
+        var page = await context.NewPageAsync();
+        await page.RouteAsync("**/api/runners?workspace=demo-workspace", route => route.FulfillAsync(new()
+        {
+            Json = new { runners = new[] { new { name = "studio", team = false, online, active = 0, clis = new[] { "codex" } } }, waiting = Array.Empty<object>() },
+        }));
+        await page.RouteAsync("**/api/boards*", async route =>
+        {
+            await using var response = await route.FetchAsync();
+            var json = JsonNode.Parse(await response.TextAsync())!;
+            QueueJob(json, team);
+            await route.FulfillAsync(new() { Response = response, Json = json });
+        });
+
+        // Act
+        await page.GotoAsync("/?workspace=demo-workspace#view-boards");
+        var sut = page.Locator("#board .card.waits");
+
+        // Assert
+        if (online)
+        {
+            await Task.WhenAll(page.WaitForResponseAsync("**/api/runners?workspace=demo-workspace"), Assertions.Expect(sut).ToBeVisibleAsync());
+            await page.WaitForTimeoutAsync(300);
+            await Assertions.Expect(sut.Locator(".wt")).ToHaveTextAsync("Waiting for runner3m");
+            await Assertions.Expect(sut.Locator(".c-now")).ToHaveCountAsync(0);
+            return;
+        }
+        await Assertions.Expect(sut.Locator(".wt")).ToHaveTextAsync("No runner online3m", new() { Timeout = 10000 });
+        await Assertions.Expect(sut).ToHaveClassAsync(new System.Text.RegularExpressions.Regex(@"\blong\b"));
+        if (team) await Assertions.Expect(sut.Locator(".c-now")).ToHaveCountAsync(0);
+        else await Assertions.Expect(sut.Locator(".c-now")).ToHaveTextAsync("Start it with kugg start.");
+        await BrowserLayout.ShotAsync(page, $"no-runner-{width}-{team}");
+
+        // A runner that is back clears the warning without a change to the board.
+        await page.UnrouteAsync("**/api/runners?workspace=demo-workspace");
+        await page.RouteAsync("**/api/runners?workspace=demo-workspace", route => route.FulfillAsync(new()
+        {
+            Json = new { runners = new[] { new { name = "a", team = false, online = true }, new { name = "b", team = true, online = true } }, waiting = Array.Empty<object>() },
+        }));
+        await Assertions.Expect(sut.Locator(".wt")).ToHaveTextAsync("Waiting for runner3m", new() { Timeout = 10000 });
+    }
+
+    /// <summary>Give the workspace's first board one job that has been offered to runners for three minutes.</summary>
+    private static void QueueJob(JsonNode json, bool team)
+    {
+        var board = json["repos"]!.AsArray().First(repo => (string?)repo!["teamId"] == "demo-workspace")!;
+        var step = board["stepDefinitions"]!.AsObject().First().Key;
+        var since = DateTimeOffset.UtcNow.AddMinutes(-3).AddSeconds(-10);
+        json["runners"] = true;
+        board["jobs"] = System.Text.Json.JsonSerializer.SerializeToNode(new[]
+        {
+            new { live = true, actions = Array.Empty<string>(), files = Array.Empty<string>(), job = new
+            {
+                id = "004-orchard", title = "Plant trees", type = "story", stage = step, isWorking = true, teamRuns = team, startedBy = "Test", tool = "codex",
+                created = since, updated = since, workflow = new { visit = 1, stepName = "Plant" }, running = new { }, steps = Array.Empty<string>(),
+                assignment = new { id = "wait", step, visit = 1, attempt = 0 },
+                events = new[] { new { at = since, text = "Step 'Plant' waits for a runner: anyone's, with codex" } },
+            } },
+        });
     }
 
     private static Task<string> Border(ILocator card, string property) => card.EvaluateAsync<string>("(el, p) => getComputedStyle(el)[p]", property);
