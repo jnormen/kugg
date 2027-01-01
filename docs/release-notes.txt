@@ -1,1 +1,0 @@
-[improved] A card says when no runner is online and how to start one.
