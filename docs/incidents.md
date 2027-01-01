@@ -4,6 +4,10 @@ Each entry is a fault that happened while building or running Kugg, its cause an
 
 Add an entry when a fault reaches the owner, or when a test catches a change that would have broken a rule. Keep it short: what happened, the cause, the rule. Newest first.
 
+## A click on the workspace overview was lost during a refresh
+
+The overview waited for a held press before it read the workspaces, but not after the read, and then replaced the link under the pointer. A test failed about once in thirty runs on a busy computer and alone it always passed. Wait for the release right before drawing, after every read. Repeat an unstable test under load before calling it bad luck.
+
 ## Jobs waited forever after the computer had slept
 
 The local runner stopped for good after 11 minutes without a valid answer. A sleeping computer wakes for seconds at a time, and during those seconds the server refused the runner, most likely because the clock of its virtual machine was behind. The seconds added up over hours. The next job looked active while nothing ran it, and `kugg status` still said "Automatic". A missing answer must never end a worker that the owner has not stopped, and a status must describe what runs, not what is configured.

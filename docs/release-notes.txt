@@ -1,0 +1,2 @@
+[fixed] A job that waits for a runner or a pull request check no longer counts as running on the boards and the workspace list.
+[fixed] A click on the workspace overview is no longer lost when the page refreshes at the same moment.

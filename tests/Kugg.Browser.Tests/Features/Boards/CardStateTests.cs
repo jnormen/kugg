@@ -228,6 +228,39 @@ public sealed class CardStateTests(BrowserFixture browser)
         await Assertions.Expect(sut.Locator(".wt")).ToHaveTextAsync("Waiting for runner3m", new() { Timeout = 10000 });
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task RunningCounters_LeaveOutAJobThatWaitsForARunner(bool taken)
+    {
+        // Arrange
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.RouteAsync("**/api/boards*", async route =>
+        {
+            await using var response = await route.FetchAsync();
+            var json = JsonNode.Parse(await response.TextAsync())!;
+            QueueJob(json, team: false);
+            if (taken)
+            {
+                var job = json["repos"]!.AsArray().First(repo => (string?)repo!["teamId"] == "demo-workspace")!["jobs"]![0]!["job"]!;
+                job["assignment"]!["leaseId"] = "active";
+                job["assignment"]!["lastContact"] = DateTimeOffset.UtcNow;
+                job["assignment"]!["expires"] = DateTimeOffset.UtcNow.AddMinutes(10);
+            }
+            await route.FulfillAsync(new() { Response = response, Json = json });
+        });
+        var expected = taken ? "1 running" : "0 running";
+
+        // Act
+        await page.GotoAsync("/?workspace=demo-workspace#view-boards");
+
+        // Assert
+        await Assertions.Expect(page.Locator("#board .card")).ToHaveCountAsync(1);
+        await Assertions.Expect(page.Locator("#kpis .kpi").First).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^\s*" + expected.Replace(" ", @"\s*") + @"\s*$"));
+        await Assertions.Expect(page.Locator("#board .board-row").First.Locator(".board-summary")).ToContainTextAsync(expected);
+        await page.GotoAsync("/");
+        await Assertions.Expect(page.Locator(".ws-summary[data-workspace=demo-workspace] .ws-counts")).ToContainTextAsync(expected);
+    }
+
     /// <summary>Give the workspace's first board one job that has been offered to runners for three minutes.</summary>
     private static void QueueJob(JsonNode json, bool team)
     {

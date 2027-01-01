@@ -1096,7 +1096,7 @@ function workspaceProblem(ws) {
 function workspaceRow(ws,view) {
   const jobs=allJobs(data.repos.filter(r=>r.teamId===ws.id))
   const waiting=jobs.filter(inInbox).length
-  const running=jobs.filter(e=>jobKind(cardStatus(e.job,e.live))==='running').length
+  const running=jobs.filter(e=>isWorking(e.job,e.live)).length
   return `<section class="skill-group ws-summary" data-workspace="${esc(ws.id)}">
     <h2><a class="ws-open" draggable="false" href="${workspaceLink(ws.id,view || (ws.boards.length?'overview':'workspaces'))}">${actionIcon('workspace')} ${esc(ws.name)}</a> ${workspaceOrigin(ws)}
     <small>${ws.repositoryRoot?esc(ws.repositories[0].name)+' · ':''}${ws.boards.length} ${ws.boards.length===1?'board':'boards'} · ${ws.repositories.length} ${ws.repositories.length===1?'repository':'repositories'} · ${esc(workspaceUpdateLabel(ws))}</small></h2>
@@ -1133,7 +1133,11 @@ async function renderWorkspaces(force=false) {
   if(!home && monitorView!=='workspaces') return
   const request=++workspaceRequest
   let list
-  try { list=await workspaceList() }
+  try {
+    list=await workspaceList()
+    // The read takes time: a press that began meanwhile must still find its link.
+    await released
+  }
   catch(error) {
     if(request===workspaceRequest) {
       workspacesShown=''

@@ -74,7 +74,7 @@ function render() {
   // A picked card that this board no longer draws lets go, so the board is never all grey.
   if (boardFocus && !jobs.some(e => e.repo.id === boardFocus.repo && e.job.id === boardFocus.job)) boardFocus = null
   const count = (f) => jobs.filter(f).length
-  const isRunning = e => working(e.job) && e.live && !prIsWaiting(e.job)
+  const isRunning = e => isWorking(e.job, e.live)
   const running = count(isRunning)
   const waiting = jobs.filter(needsYou)
   const lanes = boardLanes()
@@ -254,7 +254,7 @@ function stopLine(job, repo, state) {
 
 // Shown wherever a job is worked on: a turning ring and the time agents have spent, without the waiting.
 // The ring stops and turns amber when the agent has gone silent or its runner is out of contact.
-const isWorking = (job, live) => live && cardStatus(job, live)[0] === 'running'
+const isWorking = (job, live) => live && working(job) && cardStatus(job, live)[0] === 'running'
 const isSilent = (job, repo, live) => contactLost(job) || !!nowState(job, repo, live)?.hung
 function workStrip({job, repo, live}) {
   if (!isWorking(job, live)) return ''

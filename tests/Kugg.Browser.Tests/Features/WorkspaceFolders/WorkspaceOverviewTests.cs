@@ -286,4 +286,39 @@ public sealed class WorkspaceOverviewTests(BrowserFixture browser)
         await Expect(sut).ToBeEditableAsync();
         await Expect(sut).ToHaveValueAsync("local/");
     }
+
+    [Fact]
+    public async Task ALinkPressedWhileTheWorkspacesAreReadAgain_StillOpens()
+    {
+        // Arrange: the list is read again and comes back with another name while the link is held down.
+        await using var workspace = await WorkflowWorkspace.CreateAsync(alreadyLinked: true);
+        await using var context = await browser.NewContextAsync();
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(workspace.Url + "/?workspace=demo-workspace#view-workspaces");
+        var sut = page.Locator("[data-pick^='repo:']");
+        await Expect(page.Locator("[data-pick^='board:']")).ToBeVisibleAsync();
+        var asked = new TaskCompletionSource();
+        var answer = new TaskCompletionSource();
+        await page.RouteAsync("**/api/workspaces", async route =>
+        {
+            await using var response = await route.FetchAsync();
+            var body = (await response.TextAsync()).Replace("Demo Workspace", "Renamed Workspace", StringComparison.Ordinal);
+            asked.TrySetResult();
+            await answer.Task;
+            await route.FulfillAsync(new() { Response = response, Body = body });
+        });
+        await page.EvaluateAsync("() => { renderWorkspaces(true) }");
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+
+        // Act
+        await sut.HoverAsync();
+        await page.Mouse.DownAsync();
+        answer.SetResult();
+        await page.WaitForTimeoutAsync(400);
+        await page.Mouse.UpAsync();
+
+        // Assert
+        await Expect(sut).ToHaveAttributeAsync("aria-current", "page");
+        await Expect(page.Locator("[data-pick=':']")).ToContainTextAsync("Renamed Workspace");
+    }
 }
