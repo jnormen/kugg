@@ -141,7 +141,7 @@ internal sealed class ConnectionsApi(DashboardContext context, bool local)
     private static (int, string, byte[]) EditTrigger(WorkspaceInfo ws, ConnectionStore store, Request input, string action)
     {
         var resource = input.Yaml != null ? TriggerDefinition.Parse(input.Yaml, action == "trigger-format")
-            : input.Resource ?? throw new InvalidDataException("Missing trigger.");
+            : input.Resource?.Current() ?? throw new InvalidDataException("Missing trigger.");
         if (resource.Spec == null) return Text(400, "Missing trigger spec.");
         if (resource.Spec.Repository != null)
             return Text(400, "Choose the repository on the job, outside the trigger.");

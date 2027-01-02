@@ -4,6 +4,7 @@ using Kugg.Dashboard.Features.Connections;
 using Kugg.Domain.Cards;
 using Kugg.Features.Boards.Definitions;
 using Kugg.Features.Connections;
+using Kugg.Features.Incoming;
 using Kugg.Features.WorkspaceFolders;
 using Kugg.Infrastructure.Home;
 using Kugg.Infrastructure.Storage;
@@ -66,50 +67,21 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
         if (input.Send && input.Feedback == null || input.Feedback != null &&
             (input.Accept || input.Request != null || input.Trigger == null && input.GitHub == null))
             throw new InvalidDataException("Use --feedback CARD with --trigger or --github. Only --send posts a status.");
-        var ws = Workspaces.Find(input.Workspace) ?? throw new InvalidDataException("Choose a local workspace ID.");
-        var root = ws.RepositoryRoot ?? ws.Folder;
-        var board = input.Board;
-        var source = input.Trigger == null ? ColumnTrigger.Dashboard : ColumnTrigger.Reference;
-        SavedTrigger? trigger = null;
-        SavedConnection? connection = null;
-        void Recheck()
-        {
-            if (Workspaces.Find(input.Workspace)?.Folder != ws.Folder || !Workspaces.Boards(ws).Contains(board))
-                throw new InvalidDataException("Choose a published board in this workspace.");
-            var live = BoardDefinition.Load(Workspaces.BoardFolder(ws, board));
-            live.EntryStep(source, input.Trigger);
-            if (input.Trigger == null) return;
-            var store = ConnectionStore.Read(ws);
-            trigger ??= store.Triggers.SingleOrDefault(t => t.Definition.Id == input.Trigger)
-                ?? throw new InvalidDataException("Choose a saved trigger.");
-            store.GetTrigger(input.Trigger, trigger.Revision);
-            connection ??= store.Items.SingleOrDefault(c => c.Definition.Id == trigger.Definition.Spec.Connection)
-                ?? throw new InvalidDataException("Choose a saved connection.");
-            store.Get(connection.Definition.Id, connection.Revision);
-            trigger.Definition.Validate([connection.Definition]);
-            var receivers = Workspaces.Boards(ws).SelectMany(key => TriggerDefinition.References(
-                BoardDefinition.Load(Workspaces.BoardFolder(ws, key)).Board.Columns));
-            if (receivers.Count(id => id == input.Trigger) != 1) throw new InvalidDataException("Choose one receiving column.");
-        }
-        Recheck();
-        if (input.Feedback != null)
-        {
-            var runtime = CardStore.Runtime(root, board);
-            return [await FeedbackAsync(input, secret, reader, runtime, connection?.Definition.Spec, Recheck, token)];
-        }
+        var work = IncomingWork.Open(input.Workspace, input.Board, input.Trigger);
+        var spec = input.GitHub != null ? ConnectionPreview.Repository(input.GitHub.ToLowerInvariant()) : work.Connection?.Definition.Spec;
+        if (input.Feedback != null) return [await FeedbackAsync(input, secret, reader, work, spec!, token)];
         ConnectionPreview.Issue[] issues;
         string scope;
-        if (trigger != null)
+        if (work.Trigger != null)
         {
-            var spec = connection!.Definition.Spec;
-            scope = JsonSerializer.Serialize(new[] { spec.Provider, spec.Organization, spec.CloudId, spec.Project });
-            issues = await reader.ReadAsync(connection.Definition, trigger.Definition.Spec.PreviewRule(),
+            scope = Scope(spec!);
+            issues = await reader.ReadAsync(work.Connection!.Definition, work.Trigger.Definition.Spec.PreviewRule(),
                 input.Method, input.ClientId, secret, token);
         }
         else if (input.GitHub != null)
         {
-            scope = "github";
-            issues = await reader.IssuesAsync(input.GitHub.ToLowerInvariant(), secret, token);
+            scope = Scope(spec!);
+            issues = await reader.IssuesAsync(spec!.Project, secret, token);
         }
         else
         {
@@ -127,39 +99,24 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
             if (input.Accept)
             {
                 var request = input.Event != null || input.Schedule != null ? input.Request! : $"Assess {reference} against the project requirements.";
-                var intake = new IntakeReceipt(JsonSerializer.Serialize(new[] { scope, reference }),
-                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(request))));
-                var store = CardStore.Runtime(root, board);
-                Card? Received() => Cards.Received(store.Board.Read().Jobs, store.StateDirectory, intake.Key);
-                var received = Received();
-                if (received == null)
-                {
-                    await Cards.CreateAsync(new(root, board, request)
-                    {
-                        Source = source, Reference = reference, Tags = issue.Tags, TriggerId = input.Trigger, Intake = intake,
-                        AwaitingTakeover = true, RecheckIntake = Recheck
-                    }, token);
-                    received = Received();
-                }
-                if (received?.Intake != intake)
-                    throw new InvalidDataException("This delivery ID already belongs to a different request. Check the original before retrying.");
+                var received = await work.AcceptAsync(scope, reference, issue.Tags, request, token);
                 (id, stage) = (received.Id, received.Stage);
             }
-            receipts.Add(JsonSerializer.Serialize(new { workspace = ws.Id, board, reference, tags = issue.Tags, id, stage }));
+            receipts.Add(JsonSerializer.Serialize(new { workspace = work.WorkspaceId, board = input.Board, reference, tags = issue.Tags, id, stage }));
         }
         return receipts.ToArray();
     }
 
+    private static string Scope(ConnectionSpec spec) => ConnectionPreview.ProviderOf(spec).Scope(spec);
+
     private static async Task<string> FeedbackAsync(ReceiveSettings input, string secret, ConnectionPreview reader,
-        BoardRuntime runtime, ConnectionSpec? spec, Action recheck, CancellationToken token)
+        IncomingWork work, ConnectionSpec spec, CancellationToken token)
     {
-        var repository = input.GitHub?.ToLowerInvariant();
-        if (repository != null) ConnectionPreview.ValidateRepository(repository);
-        var scope = spec == null ? "github" : JsonSerializer.Serialize(new[] { spec.Provider, spec.Organization, spec.CloudId, spec.Project });
+        var runtime = work.Runtime;
         Card? Recorded(string id) => runtime.Board.Find(id) ?? CardArchive.Find(runtime.StateDirectory, job => job.Id == id);
         var card = Recorded(input.Feedback!);
-        if (card?.Reference is not { } reference || card.Intake?.Key != JsonSerializer.Serialize(new[] { scope, reference }) ||
-            repository != null && !reference.StartsWith($"https://github.com/{repository}/issues/", StringComparison.Ordinal))
+        if (card?.Reference is not { } reference || card.Intake?.Key != IncomingWork.Key(Scope(spec), reference) ||
+            input.GitHub != null && !reference.StartsWith($"https://github.com/{spec.Project}/issues/", StringComparison.Ordinal))
             throw new InvalidDataException("Choose a card received from this source in this workspace and board.");
 
         static string Status(Card current) => current.Stage switch
@@ -186,13 +143,13 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
         }
         void Reserve()
         {
-            recheck();
+            work.Recheck();
             if (Recorded(card.Id) is not { } live || live.Intake != card.Intake ||
                 live.Reference != reference || live.Created != card.Created || Status(live) != state)
                 throw new InvalidDataException("Card or source changed. Preview the current status again.");
             AtomicFile.Write(receipt, "pending", overwrite: false);
         }
-        var commentId = await reader.CommentAsync(spec, repository, reference, message, input.Method, input.ClientId, secret, Reserve, token);
+        var commentId = await reader.CommentAsync(spec, reference, message, new(input.Method, input.ClientId, secret), Reserve, token);
         AtomicFile.Write(receipt, "sent:" + commentId);
         return Report("sent", commentId);
     }

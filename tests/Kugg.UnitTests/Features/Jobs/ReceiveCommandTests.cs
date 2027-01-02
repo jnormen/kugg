@@ -3,6 +3,8 @@ using System.Text.Json;
 using Kugg.Cli.Features.Jobs;
 using Kugg.Dashboard.Features.Connections;
 using Kugg.Domain.Cards;
+using Kugg.Features.Boards.Definitions;
+using Kugg.Features.Connections;
 using Kugg.Features.WorkspaceFolders;
 using Kugg.Infrastructure.Home;
 using Kugg.Infrastructure.Storage;
@@ -204,18 +206,54 @@ public sealed class ReceiveCommandTests : IDisposable
         Assert.Equal(1, _issues.Comments);
     }
 
+    private const string Cloud = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+
+    private ReceiveSettings Trigger(ConnectionSpec spec, string method)
+    {
+        ConnectionStore.Read(_workspace).Save(new("Connection", "garden", spec), null);
+        ConnectionStore.Read(_workspace).SaveTrigger(TriggerDefinition.Parse(
+            "kind: Trigger\nid: harvest\nspec:\n  name: Harvest\n  type: polling\n  connection: garden\n  interval: 5m\n  filter:\n    label: ripe\n"), null);
+        var column = Path.Combine(Workspaces.BoardFolder(_workspace, Key), "columns", "work.yaml");
+        File.WriteAllText(column, File.ReadAllText(column).Replace("triggers: [dashboard]", "triggers: [dashboard, {trigger: harvest}]"));
+        return new() { Workspace = _workspace.Id, Board = Key, Trigger = "harvest", Method = method, Accept = true };
+    }
+
+    /// <summary>Cards on existing boards carry these keys. A changed key would import every ticket again.</summary>
+    [Theory]
+    [InlineData("jira", "bearer", "[\"jira\",null,\"" + Cloud + "\",\"SD\"]", "SD-42")]
+    [InlineData("azure-devops", "pat", "[\"azure-devops\",\"retail\",null,\"Store\"]", "#42")]
+    public async Task Accept_KeepsTheKeyThatPreventsDuplicates(string provider, string method, string scope, string reference)
+    {
+        // Arrange
+        var input = Trigger(provider == "jira" ? new("Garden", provider, "SD", Cloud) : new("Garden", provider, "Store", Organization: "retail"), method);
+
+        // Act
+        await ReceiveAsync(input);
+        await ReceiveAsync(input);
+
+        // Assert
+        var sut = Assert.Single(_store.Board.Read().Jobs);
+        Assert.Equal(JsonSerializer.Serialize(new[] { scope, reference }), sut.Intake!.Key);
+        Assert.Equal(reference, sut.Reference);
+        Assert.Equal(["Pears"], sut.Tags);
+    }
+
     private sealed class IssueApi : HttpMessageHandler
     {
         public int Comments { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
-            var list = request.RequestUri!.AbsolutePath.EndsWith("/issues", StringComparison.Ordinal);
+            static Task<HttpResponseMessage> Json(string text) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text) });
+            if (request.RequestUri!.Host == "api.atlassian.com") return Json("""{"issues":[{"key":"SD-42","fields":{"labels":["ripe","Pears"]}}]}""");
+            if (request.RequestUri.Host == "dev.azure.com")
+                return Json(request.Method == HttpMethod.Post ? """{"workItems":[{"id":42}]}""" : """{"value":[{"id":42,"fields":{"System.Tags":"ripe; Pears"}}]}""");
+            var list = request.RequestUri.AbsolutePath.EndsWith("/issues", StringComparison.Ordinal);
             if (request.Method == HttpMethod.Post) Comments++;
             var body = request.Method == HttpMethod.Post
                 ? """{"id":751,"issue_url":"https://api.github.com/repos/org/repo/issues/42"}"""
                 : list ? """[{"number":42,"labels":[{"name":"Security"},{"name":"good first issue"}]}]""" : """{"id":42,"number":42,"html_url":"https://github.com/org/repo/issues/42"}""";
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+            return Json(body);
         }
     }
 }

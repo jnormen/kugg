@@ -82,7 +82,7 @@ public sealed class RepolessBoardTests : IDisposable
         {
             var root = WriteCustomBoard(ws, "farm", "none", ("count", "pack"), ("pack", "done"));
             ConnectionStore.Read(ws).Save(new("Connection", "farm", new("Harvest", "azure-devops", "Work", Organization: "farm")), null);
-            ConnectionStore.Read(ws).SaveTrigger(new("Trigger", "delivery", new("Delivery", "polling", "farm", "5m")), null);
+            ConnectionStore.Read(ws).SaveTrigger(new("Trigger", "delivery", new("Delivery", "issue-matched", "farm", "5m")), null);
             var file = Path.Combine(root, "board.yaml");
             var before = File.ReadAllText(file);
             File.WriteAllText(file, before.Replace("./steps/count.yaml, ./steps/pack.yaml", "./steps/count.yaml")
@@ -146,7 +146,7 @@ public sealed class RepolessBoardTests : IDisposable
                 var spec = provider == "jira" ? new ConnectionSpec("Work", provider, "WORK", Guid.NewGuid().ToString())
                     : new ConnectionSpec("Work", provider, "Work", Organization: "farm");
                 ConnectionStore.Read(ws).Save(new("Connection", "farm", spec), null);
-                ConnectionStore.Read(ws).SaveTrigger(new("Trigger", "delivery", new("Delivery", "polling", "farm", "5m")), null);
+                ConnectionStore.Read(ws).SaveTrigger(new("Trigger", "delivery", new("Delivery", "issue-matched", "farm", "5m")), null);
                 var file = Path.Combine(dir, "board.yaml");
                 File.WriteAllText(file, File.ReadAllText(file).Replace("./steps/count.yaml, ./steps/pack.yaml", "./steps/count.yaml")
                     .Replace("  - name: Done", "  - name: Other\n    steps: [./steps/pack.yaml]\n    triggers: [{trigger: delivery}]\n  - name: Done"));
@@ -259,7 +259,7 @@ public sealed class RepolessBoardTests : IDisposable
             Assert.Contains("Unknown workspace trigger", marketDraft.Problem);
             Assert.Throws<InvalidDataException>(() => market.Publish(marketDraft.Base));
             ConnectionStore.Read(ws).Save(new("Connection", "farm", new("Harvest", "azure-devops", "Work", Organization: "farm")), null);
-            ConnectionStore.Read(ws).SaveTrigger(new("Trigger", "delivery", new("Delivery", "polling", "farm", "5m")), null);
+            ConnectionStore.Read(ws).SaveTrigger(new("Trigger", "delivery", new("Delivery", "issue-matched", "farm", "5m")), null);
             Assert.Null(market.Open().Problem);
             var other = farm.Open();
             other.Model.Columns[0].Triggers.Add(new() { Source = ColumnTrigger.Reference, Settings = "delivery" });

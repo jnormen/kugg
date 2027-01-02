@@ -1152,7 +1152,7 @@ kind: Trigger
 id: pos-bugs
 spec:
   name: POS bugs
-  type: polling
+  event: issue-matched
   connection: jira-store
   interval: 5m
   filter:
@@ -1169,6 +1169,8 @@ triggers:
   - mcp
   - trigger: pos-bugs
 ```
+
+`event` says what must happen for a job to come in. `issue-matched` is the only event today and covers issues and work items. It says nothing about how Kugg hears of it. Triggers that still say `type: polling` keep working and get the event the next time you save them. A Kugg version before that change cannot read a trigger saved after it, so update every computer that shares the workspace.
 
 ### Trigger FAQ
 

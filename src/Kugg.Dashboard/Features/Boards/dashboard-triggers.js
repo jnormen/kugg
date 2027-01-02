@@ -91,7 +91,7 @@ const FactoryTriggers = (() => {
       if (find('[data-fields]').hidden) return {...current,yaml:yaml.value}
       const field = key => find('[data-' + key + ']').value.trim() || null
       const filter = {status:field('state'),label:field('label'),issueType:field('issue-type')}
-      const spec = {type:'polling',name:name.value.trim(),connection:connection.value,interval:find('[data-interval]').value.trim(),
+      const spec = {event:'issue-matched',name:name.value.trim(),connection:connection.value,interval:find('[data-interval]').value.trim(),
         filter:Object.values(filter).some(Boolean) ? filter : null}
       return {...current,resource:{kind:'Trigger',id:id.value.trim(),spec}}
     }

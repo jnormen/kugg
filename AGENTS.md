@@ -35,6 +35,18 @@ other computer. Never force-push.
 - Continue all authorized work that can proceed. Never call the request complete
   while any requirement remains unfinished, unverified or blocked.
 
+## Discuss with the owner before deciding
+
+- The owner often brings ideas that are not settled. Treat them as input to explore.
+  A question or a thought is never approval. Act only on a clear go-ahead.
+- When something is unclear, ask instead of assuming. Ask the few questions that change
+  the solution, with a recommendation for each. Look up what the code can answer.
+- Explain how the parts fit together and whether the idea is sound before going into
+  details. Say plainly when the current design is wrong.
+- Keep answers short but complete, in everyday words. Never bury a question in the text.
+- During longer discussions end with a brief summary: what is decided, what is open and
+  the numbered questions to answer. Do not reopen what is decided without new facts.
+
 ## Try to disprove every proposal before showing it
 
 - Before showing the owner any proposal, try to prove it wrong. What does the person

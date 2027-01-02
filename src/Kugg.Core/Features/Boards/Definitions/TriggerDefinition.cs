@@ -5,18 +5,22 @@ using Kugg.Features.WorkspaceFolders;
 
 namespace Kugg.Features.Boards.Definitions;
 
-// A polling definition describes a source. The receiving column owns the reference.
+// A trigger says what must happen for a job to come in, never how Kugg hears about it. The receiving column owns the reference.
 // No credentials, execution state or polling cursor belong in this document.
 internal sealed record TriggerFilter(string? Status = null, string? Label = null, string? IssueType = null)
 {
     public TriggerFilter() : this(null, null, null) { }
 }
 
-internal sealed record TriggerSpec(string Name, string Type, string Connection, string Interval,
+internal sealed record TriggerSpec(string Name, string Event, string Connection, string Interval,
     TriggerFilter? Filter = null,
     // Preserve the old YAML hint on disk only. It never participates in matching or job routing.
-    [property: System.Text.Json.Serialization.JsonIgnore] string? Repository = null)
+    [property: System.Text.Json.Serialization.JsonIgnore] string? Repository = null,
+    // Triggers from before events said "type: polling". Read, never written.
+    string? Type = null)
 {
+    internal const string IssueMatched = "issue-matched";
+
     public TriggerSpec() : this("", "", "", "") { }
 
     internal ConnectionRule PreviewRule() => new(Connection, Filter?.Status, Filter?.Label, IssueType: Filter?.IssueType);
@@ -26,6 +30,15 @@ internal sealed record TriggerDefinition(string Kind, string Id, TriggerSpec Spe
 {
     public TriggerDefinition() : this("", "", null!) { }
 
+    /// <summary>The same trigger with an event in place of the retired type.</summary>
+    internal TriggerDefinition Current() => Spec?.Type switch
+    {
+        null => this,
+        "polling" when Spec.Event is null or "" or TriggerSpec.IssueMatched =>
+            this with { Spec = Spec with { Event = TriggerSpec.IssueMatched, Type = null } },
+        _ => throw new InvalidDataException($"Use event: {TriggerSpec.IssueMatched} in place of type.")
+    };
+
     internal static bool ValidId(string? id) => Regex.IsMatch(id ?? "", @"\A[a-z][a-z0-9_-]{0,62}\z");
 
     internal static TriggerDefinition Parse(string yaml, bool draft = false)
@@ -34,8 +47,9 @@ internal sealed record TriggerDefinition(string Kind, string Id, TriggerSpec Spe
         {
             if (WorkspaceResources.Split(yaml).Length != 1) throw new InvalidDataException("Enter one Trigger document.");
             var value = (draft ? ConnectionDefinition.DraftReader : ConnectionDefinition.Reader).Deserialize<TriggerDefinition>(yaml);
-            if (value?.Kind != "Trigger" || value.Spec?.Type != "polling")
-                throw new InvalidDataException("Expected kind Trigger with spec.type polling.");
+            value = value?.Current();
+            if (value?.Kind != "Trigger" || value.Spec?.Event != TriggerSpec.IssueMatched)
+                throw new InvalidDataException($"Expected kind Trigger with event: {TriggerSpec.IssueMatched}.");
             if (!draft) return value;
             var spec = value.Spec;
             return value with { Id = value.Id ?? "", Spec = spec with
@@ -46,7 +60,8 @@ internal sealed record TriggerDefinition(string Kind, string Id, TriggerSpec Spe
 
     internal void Validate(IEnumerable<ConnectionDefinition> connections)
     {
-        if (Kind != "Trigger" || Spec?.Type != "polling") throw new InvalidDataException("Use a polling trigger.");
+        if (Kind != "Trigger" || Spec is not { Event: TriggerSpec.IssueMatched, Type: null })
+            throw new InvalidDataException($"Use a trigger with event: {TriggerSpec.IssueMatched}.");
         if (!ValidId(Id)) throw new InvalidDataException("Use a lowercase trigger ID starting with a letter, up to 63 letters, digits, - or _.");
         if (string.IsNullOrWhiteSpace(Spec.Name) || Spec.Name.Length > 90 || Spec.Name.Any(char.IsControl))
             throw new InvalidDataException("Enter a short trigger name.");

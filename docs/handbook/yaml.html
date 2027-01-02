@@ -103,7 +103,7 @@ kind: Trigger
 id: open-bugs
 spec:
   name: Open bugs
-  type: polling
+  event: issue-matched
   connection: tracker
   interval: 5m
   filter:

@@ -39,7 +39,7 @@ public sealed class ConnectionTests
             Assert.Null(saved.Definition.Spec.PreviewRule().Repository);
             Assert.DoesNotContain("old-target", JsonSerializer.Serialize(saved));
             Assert.Throws<InvalidDataException>(() => store.SaveTrigger(saved.Definition with { Id = "clone" }, null));
-            store.SaveTrigger(new("Trigger", "orders", new("New orders", "polling", "store", "10m")), saved.Revision);
+            store.SaveTrigger(new("Trigger", "orders", new("New orders", "issue-matched", "store", "10m")), saved.Revision);
             Assert.Contains("repository: old-target", File.ReadAllText(file));
             var edited = Assert.Single(ConnectionStore.Read(ws).Triggers);
             Assert.Equal("10m", edited.Definition.Spec.Interval);
@@ -57,7 +57,7 @@ public sealed class ConnectionTests
             var ws = new WorkspaceInfo("other", "Other", folder.FullName);
             var file = Path.Combine(ws.Folder, "anything.YML");
             var workspace = "kind: Workspace\nname: Other\nboards: []\n# Keep this line\n---\n" + ConnectionDefinition.Writer.Serialize(Jira);
-            var trigger = new TriggerDefinition("Trigger", "store", new("Store bugs", "polling", "store", "5m", new("New", "pos", "Bug")));
+            var trigger = new TriggerDefinition("Trigger", "store", new("Store bugs", "issue-matched", "store", "5m", new("New", "pos", "Bug")));
             var yaml = ConnectionDefinition.Writer.Serialize(trigger);
             File.WriteAllText(file, workspace + "---\n" + yaml);
             WorkspaceDocuments.LoadLocal(ws);
@@ -93,7 +93,7 @@ public sealed class ConnectionTests
     [InlineData("1h", "Bug' OR")]
     public void InvalidPollingSettingsCannotBeSaved(string interval, string issueType)
     {
-        var rule = new TriggerDefinition("Trigger", "bugs", new("Bugs", "polling", "store", interval, new(IssueType: issueType)));
+        var rule = new TriggerDefinition("Trigger", "bugs", new("Bugs", "issue-matched", "store", interval, new(IssueType: issueType)));
         Assert.Throws<InvalidDataException>(() => rule.Validate([Jira]));
     }
 
@@ -241,6 +241,50 @@ public sealed class ConnectionTests
         // Assert
         Assert.Equal("#123", Assert.Single(matches).Reference);
         Assert.Empty(matches[0].Tags);
+    }
+
+    /// <summary>A webhook only says where to look: the ticket is read again with the whole rule.</summary>
+    [Theory]
+    [InlineData("jira", "SD-42", "project = SD AND issuekey = \"SD-42\" AND labels = \"ripe\" ORDER BY updated DESC")]
+    [InlineData("azure-devops", "#42", "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.Id] = 42 AND [System.Tags] CONTAINS 'ripe' ORDER BY [System.ChangedDate] DESC")]
+    public async Task Read_AsksForOneTicketWithTheWholeRule_When_AReferenceIsGiven(string provider, string reference, string expected)
+    {
+        // Arrange
+        string? query = null;
+        using var http = new HttpClient(new Handler((_, body) =>
+        {
+            using var json = JsonDocument.Parse(body);
+            query = json.RootElement.EnumerateObject().First().Value.GetString();
+            return new(HttpStatusCode.OK) { Content = new StringContent("""{"issues":[],"workItems":[]}""") };
+        }));
+        var (definition, method) = provider == "jira" ? (Jira, "bearer") : (Azure, "pat");
+        var sut = new ConnectionPreview(http);
+
+        // Act
+        var matches = await sut.ReadAsync(definition, new(definition.Id, Label: "ripe"), method, null, "fake", TestContext.Current.CancellationToken, reference);
+
+        // Assert
+        Assert.Empty(matches);
+        Assert.Equal(expected, query);
+    }
+
+    [Theory]
+    [InlineData("jira", "SD-42\" OR project = HR")]
+    [InlineData("jira", "#42")]
+    [InlineData("azure-devops", "#42 OR 1=1")]
+    [InlineData("azure-devops", "SD-42")]
+    public async Task Read_RefusesAReferenceThatIsNoTicket_BeforeAskingForIt(string provider, string reference)
+    {
+        // Arrange
+        using var http = new HttpClient(new Handler((_, _) => throw new InvalidOperationException("Nothing may be sent.")));
+        var (definition, method) = provider == "jira" ? (Jira, "bearer") : (Azure, "pat");
+        var sut = new ConnectionPreview(http);
+
+        // Act
+        var act = () => sut.ReadAsync(definition, new(definition.Id), method, null, "fake", TestContext.Current.CancellationToken, reference);
+
+        // Assert
+        await Assert.ThrowsAsync<InvalidDataException>(act);
     }
 
     [Fact]

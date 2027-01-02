@@ -210,6 +210,17 @@ The sidebar and column use the same [trigger editor](workspace.md#manage-workspa
 
 In **Jobs**, the chosen board’s `dashboard` trigger determines the entry column. The form creates a card that waits for CLI takeover. Its automatic checkpoint preference is scoped to the current submission and cleared on success or a destination board change. Responding from Jobs uses the same conversation and action checks as responding on the board. `take_over_card` continues it in place. Starting from `/factory` or `kugg run` instead calls `create_card` and enters through `mcp`. The workspace is the parent of the board, never an additional trigger.
 
+**Connecting another system.** Each kind of system is one class behind `IConnectionProvider` in
+`Kugg.Core/Features/Connections`. It checks the connection's settings, signs in, finds tickets and
+prepares a comment. `ConnectionProviders` lists those a connection can name. Triggers, boards and
+cards do not know which system it is. A system with settings of its own adds them to
+`ConnectionSpec` and the connection form.
+
+Polling and webhooks are two ways to hear about the same event. Neither is built. A webhook will only
+say where to look: `FindAsync` with a reference reads that ticket again and returns it only while it
+still matches the trigger. Everything ends in `IncomingWork`, where the same source and reference always
+lead to the same card. The source's `Scope` is saved on cards and must never change.
+
 ## A card from start to end
 
 **Built.** The server hands its steps to a worker. A card names its first repository in `repo` and any more in `otherRepositories`. The worker makes one worktree for each, all on the same branch name. Commits stay with that worker as `localWork` until a step whose skill declares `pushes: true`. The server looks for such a skill on the card's board and on every board it can be handed to. When none exists, each step with commits is pushed at once. Before every push the worker checks the outgoing commits for secret files and for files that `.gitignore` names on the default branch or on the job's base branch. The server has no Git sign-in, so **Settings › Overview** reads and saves `.gitignore` through a runner that has the repository. The change goes to a branch of its own. The engine, the schema and the loader know nothing about pull requests.

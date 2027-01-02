@@ -35,10 +35,7 @@ internal sealed record ConnectionDefinition(string Kind, string Id, ConnectionSp
     {
         var value = ReadDocument(yaml, DraftReader);
         var spec = value.Spec;
-        if (spec.Provider is not ("jira" or "azure-devops"))
-            throw new InvalidDataException("Choose Jira Cloud or Azure DevOps.");
-        if (spec.Provider == "jira" ? spec.Organization != null : spec.CloudId != null)
-            throw new InvalidDataException("Use cloudId for Jira or organization for Azure DevOps.");
+        ConnectionProviders.Get(spec.Provider).CheckFields(spec);
         return value with { Id = value.Id ?? "", Spec = spec with { Name = spec.Name ?? "", Project = spec.Project ?? "" } };
     }
 
@@ -69,21 +66,6 @@ internal sealed record ConnectionDefinition(string Kind, string Id, ConnectionSp
             throw new InvalidDataException("Use a lowercase connection ID starting with a letter, up to 63 letters, digits, - or _.");
         if (string.IsNullOrWhiteSpace(Spec.Name) || Spec.Name.Length > 90 || Spec.Name.Any(char.IsControl))
             throw new InvalidDataException("Enter a short connection name.");
-        switch (Spec.Provider)
-        {
-            case "jira":
-                if (!Guid.TryParseExact(Spec.CloudId, "D", out _) || Spec.Organization != null)
-                    throw new InvalidDataException("Enter the Jira Cloud ID as a UUID.");
-                if (!Regex.IsMatch(Spec.Project ?? "", @"\A[A-Za-z][A-Za-z0-9_]{0,63}\z"))
-                    throw new InvalidDataException("Enter a Jira project key, for example SD.");
-                break;
-            case "azure-devops":
-                if (!Regex.IsMatch(Spec.Organization ?? "", @"\A[a-zA-Z0-9][a-zA-Z0-9-]{0,49}\z") || Spec.CloudId != null)
-                    throw new InvalidDataException("Enter the Azure DevOps organization name, without the URL.");
-                if (!Regex.IsMatch(Spec.Project ?? "", @"\A[\p{L}\p{N}_-][\p{L}\p{N} _.-]{0,63}\z") || Spec.Project!.TrimEnd(' ', '.') != Spec.Project)
-                    throw new InvalidDataException("Enter the Azure DevOps project name.");
-                break;
-            default: throw new InvalidDataException("Choose Jira Cloud or Azure DevOps.");
-        }
+        ConnectionProviders.Get(Spec.Provider).Validate(Spec);
     }
 }

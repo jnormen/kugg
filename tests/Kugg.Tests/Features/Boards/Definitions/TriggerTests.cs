@@ -51,7 +51,7 @@ public sealed class TriggerTests : IDisposable
         Assert.Equal(1, Lint());
         Assert.Contains("Unknown workspace trigger 'delivery'", errors.ToString());
         ConnectionStore.Read(ws).Save(new("Connection", "farm", new("Harvest", "azure-devops", "Work", Organization: "farm")), null);
-        ConnectionStore.Read(ws).SaveTrigger(new("Trigger", "delivery", new("Delivery", "polling", "farm", "5m")), null);
+        ConnectionStore.Read(ws).SaveTrigger(new("Trigger", "delivery", new("Delivery", "issue-matched", "farm", "5m")), null);
         Assert.Equal(0, Lint());
         Link("orchard", exportSecond);
         Assert.Equal(1, Lint());
