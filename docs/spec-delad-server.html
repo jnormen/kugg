@@ -168,30 +168,37 @@ li[id] { scroll-margin-top:78px }
 <h4 id="inkommande-jobb">Incoming work from Jira and other systems · decided with the owner on 2 January 2027</h4>
 <p><strong>Goal.</strong> A new system is easy to connect, and where work comes from, where the code is and which agent does it can each change without the others. At work that is Jira, Azure DevOps repositories and GitHub Copilot, later also Teams and Foundry.</p>
 <p><strong>Built on 2 January.</strong> Step 1 below. Jira, Azure DevOps and GitHub share <code>IConnectionProvider</code>, a trigger says <code>event: issue-matched</code>, and <code>IncomingWork</code> is the one way from a ticket to a card. Older triggers still load and nothing changed on screen. Tests use simulated providers. No real Jira site has been read yet.</p>
-<p><strong>Still missing.</strong> A connection is a YAML file that names a provider and a project. A trigger is a YAML file that selects tickets. Each read happens once, by hand, with a credential that is not saved. <code>interval</code> starts nothing. Only the ticket ID and labels are imported.</p>
+<p><strong>Also built on 2 January.</strong> The owner signs in to a connection on its page, for Jira with email and an API token. Kugg keeps the sign-in encrypted in its own folder, asks for matches at the trigger's interval and puts new ones in the receiving column to wait for the owner. It is not done until a real ticket has appeared by itself from the owner's Jira.</p>
+<p><strong>Still missing.</strong> A connection is a YAML file that names a provider and a project. A trigger is a YAML file that selects tickets. Only the ticket ID and labels are imported, so an agent without its own access to Jira does not know what the ticket says.</p>
 <p><strong>Decided</strong></p>
 <ul>
 <li><strong>Three parts.</strong> The connection says which system and project, and owns the sign-in. The trigger says what must happen, such as a matching ticket, with filters that fit that event. Polling or webhook is only how Kugg hears about it, so a trigger stays the same when that changes.</li>
 <li><strong>One contract.</strong> Each built-in provider implements the same contract: check the settings, sign in, find tickets and write back. Everything after that is shared. External plugins wait. A general webhook later lets any system send work in, but it cannot write back.</li>
 <li><strong>Workspace.</strong> A workspace is connected to a Jira project and has all the repositories its tickets can concern. A job gets all of them and changes only those it needs, as <a href="workspace.md#several-repositories-in-one-job">jobs in several repositories</a> already do.</li>
+<li><strong>Saved sign-in.</strong> Saved on the connection's page, encrypted in Kugg's own data volume and never in the workspace. Each provider says which fields it needs.</li>
 <li><strong>The label decides.</strong> <code>kugg-ai-factory</code> means that the factory should do the work, whoever set it, including an AI. There is no limit on jobs per day. The owner chose this knowing that every labelled ticket can cost money.</li>
 <li><strong>Before the server.</strong> Matching tickets become cards in Intake and can be listed from <code>/factory</code> through Kugg's MCP server. The agent never sees the credential. The owner presses Start.</li>
+<li><strong>Two labels.</strong> One label asks Kugg to improve the ticket and ends without code. The other, <code>kugg-ai-factory</code>, asks Kugg to build it. Both names are settings. <code>kugg-refine</code> is only an example.</li>
+<li><strong>A poorly written ticket.</strong> Kugg first adds its proposal as a comment. When the owner has approved the text in Kugg, it replaces the ticket's description with a goal and acceptance criteria and keeps the original text at the end.</li>
+<li><strong>Where to answer.</strong> In Kugg at first. Answers in the ticket's comments come later, and only while the ticket is being improved. Questions during a build are always answered in Kugg.</li>
 </ul>
 <p><strong>Proposed, not yet confirmed by the owner</strong></p>
 <ul>
 <li><strong>Write back.</strong> The owner wants the ticket to show that work is going on. Proposal: a comment and a status at start, a comment for a question or failure, and links to every pull request. Closing the ticket is a setting per connection, off at first, and waits until all pull requests are merged. Warp, Copilot, Devin and Cursor document pull request links. No documentation found says that they close the ticket by themselves. Status names differ between projects and must be mapped.</li>
 <li><strong>Taken tickets.</strong> The status also shows that a ticket is taken. Check that two computers, or two workspaces on the same project, cannot start the same ticket.</li>
-<li><strong>Saved sign-in.</strong> Polling needs a saved credential. Proposal: the computer's keychain, read by the local runner, since a dashboard in a container cannot reach it.</li>
 <li><strong>Card.</strong> Show the ticket's title and a Start button in place of the command to copy. This changes the rule that only the ID and labels are imported. The screens need approval first.</li>
+<li><strong>An epic.</strong> With the improve label, Kugg asks its questions and proposes user stories. The owner changes, removes or approves them in Kugg. Only then are they created under the epic, without the build label, so nothing is built because Kugg wrote a ticket. This needs one card to give several, as planned for the <a href="#discovery">Discovery Factory</a>.</li>
+<li><strong>The step says what happens in the ticket.</strong> A step in the board's YAML names the action, such as comment, update the description, create the approved stories or link the pull request. A step that names nothing changes nothing. The action is the same for every system and the provider knows how to do it. The agent only writes the text. Kugg sends it, so the agent never gets the sign-in and nothing is sent twice. A card without a ticket skips it. The field names are not decided. The alternative, letting the agent write to Jira itself, is less to build but depends on the agent remembering to do it, correctly and once.</li>
 </ul>
 <p><strong>Order</strong></p>
 <ol>
 <li><strong>Done.</strong> The contract and the trigger model, with Jira and Azure DevOps moved to it. Saved triggers still load.</li>
-<li>Jira: cards in Intake, the list in <code>/factory</code> and write back. A read returns the ten most recently updated matches, so polling must page through all of them or older tickets are never seen.</li>
+<li>Jira: cards in Intake, the list in <code>/factory</code> and write back. Sign-in and automatic checks are built.</li>
 <li>Start by itself from the label. This works while the computer is on.</li>
+<li>Improve poorly written tickets, then split an epic into stories. Discuss how to build it with the owner first, in small parts with pictures. The owner has not taken a position on the technical solution.</li>
 <li>After the <a href="#delad-drift">shared server</a>: webhooks, Foundry through Kugg's MCP server, and Teams. Test Foundry's sign-in early, since users report problems with agents published to Teams.</li>
 </ol>
-<p><strong>Test and open questions.</strong> The owner has a free Jira site for the test. It needs made-up tickets, two with the label and one without. Check first whether a service account can sign in on the free plan. If not, decide whether to support personal API tokens, which Kugg does not accept today. Check whether the Azure DevOps filter also matches longer names such as <code>kugg-ai-factory-later</code>.</p>
+<p><strong>Test and open questions.</strong> The owner has a free Jira site for the test. It needs made-up tickets, two with the label and one without. Sign in with an API token with scopes. Kugg checks the exact label itself, since the Azure DevOps filter may match longer names.</p>
 <h4 id="qa-leverans">QA and safe automatic delivery · asked for by the owner on 29 December</h4>
 <p><strong>Goal.</strong> A change can go all the way to deployment without a person, because independent checks have removed the usual doubts about AI-written code. Every check answers its own question and reads no more than it needs.</p>
 <div class="scroll"><table>

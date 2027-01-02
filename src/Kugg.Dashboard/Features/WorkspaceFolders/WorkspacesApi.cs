@@ -214,6 +214,7 @@ internal sealed class WorkspacesApi(DashboardContext context, RunnerQueue? queue
                     return Text(409, "Stop the running cards before deleting this workspace.");
             new AgentStore(workspace).PauseForDisconnect();
             Workspaces.Delete(workspace);
+            new Kugg.Features.Connections.CredentialStore().DeleteAll(workspace.Id);
             WorkspaceLoadErrors.Clear(workspace);
             return Text(200, workspace.RepositoryRoot == null ? "Workspace deleted." : "Workspace disconnected.");
         }

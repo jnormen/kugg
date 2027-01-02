@@ -6,7 +6,11 @@ namespace Kugg.Features.Connections;
 /// <summary>One ticket as its system names it, with its labels as they are written there.</summary>
 internal sealed record Ticket(string Reference, IReadOnlyList<string?> Labels);
 
-/// <summary>What the owner gave for one request. Never saved.</summary>
+/// <summary>One way to sign in, and what the page asks for. <paramref name="Account"/> is null when the secret is enough.</summary>
+internal sealed record SignInMethod(string Id, string Label, string? Account, string Secret, string Help);
+
+/// <summary>What the owner gave. <paramref name="ClientId"/> is the account that the method asks for, such as an email address.
+/// Kept only when the owner signs in to the connection, in <see cref="CredentialStore"/>.</summary>
 internal sealed record SignIn(string Method, string? ClientId, string Secret)
 {
     internal bool IsUsable => !string.IsNullOrWhiteSpace(Secret) && Secret.Length <= 16384 && !Secret.Any(char.IsControl);
@@ -27,6 +31,9 @@ internal interface IConnectionProvider
     /// <summary>The <c>provider</c> value in a connection.</summary>
     string Id { get; }
 
+    /// <summary>The ways to sign in, the recommended one first. The page shows these and knows no provider by itself.</summary>
+    IReadOnlyList<SignInMethod> SignInMethods { get; }
+
     /// <summary>Refuses settings that belong to another system. An unfinished connection passes.</summary>
     void CheckFields(ConnectionSpec spec);
 
@@ -41,9 +48,9 @@ internal interface IConnectionProvider
 
     /// <summary>
     /// The tickets that match now. With a <paramref name="reference"/> only that ticket, and only while it still matches:
-    /// a webhook can be late, repeated or forged, so it only says where to look.
+    /// a webhook can be late, repeated or forged, so it only says where to look. At most <paramref name="limit"/>, newest change first.
     /// </summary>
-    Task<Ticket[]> FindAsync(ProviderHttp http, ConnectionSpec spec, ConnectionRule rule, string? reference,
+    Task<Ticket[]> FindAsync(ProviderHttp http, ConnectionSpec spec, ConnectionRule rule, string? reference, int limit,
         AuthenticationHeaderValue? authorization, CancellationToken token);
 
     /// <summary>Null when the reference is not a ticket in this system.</summary>
@@ -62,6 +69,9 @@ internal static class ConnectionProviders
 /// <summary>Requests to a provider. Answers from it are never quoted in an error.</summary>
 internal sealed class ProviderHttp(HttpClient http)
 {
+    /// <summary>Where a refused request keeps how long the provider asked us to wait.</summary>
+    internal const string RetryAfter = "RetryAfter";
+
     internal Task<HttpResponseMessage> SendRawAsync(HttpRequestMessage message, CancellationToken token)
     {
         message.Headers.UserAgent.ParseAdd("Kugg/1.0");
@@ -73,7 +83,12 @@ internal sealed class ProviderHttp(HttpClient http)
         message.Headers.Accept.Add(new("application/json"));
         using var response = await SendRawAsync(message, token);
         if (!response.IsSuccessStatusCode)
-            throw new InvalidDataException($"Provider returned HTTP {(int)response.StatusCode}. Check project, credential and read access.");
+        {
+            var error = new InvalidDataException($"Provider returned HTTP {(int)response.StatusCode}. Check project, credential and read access.");
+            if (response.Headers.RetryAfter is { } wait)
+                error.Data[RetryAfter] = wait.Delta ?? wait.Date - DateTimeOffset.UtcNow;
+            throw error;
+        }
         return JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token));
     }
 }

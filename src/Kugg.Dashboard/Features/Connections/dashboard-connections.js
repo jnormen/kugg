@@ -1,6 +1,6 @@
 'use strict'
 
-// Workspace definitions and draft rules are portable. Authentication is a separate, one-shot operation.
+// Workspace definitions and draft rules are portable. A sign-in stays with this Kugg and never in the workspace.
 const FactoryConnections = (() => {
   const providers = [['jira','Jira Cloud'],['azure-devops','Azure DevOps']]
   const providerName = key => providers.find(([id]) => id === key)?.[1] || triggerLabel(key)
@@ -41,35 +41,59 @@ const FactoryConnections = (() => {
     return {d, find, run}
   }
 
+  // The provider decides which fields a sign-in needs. The page only shows them.
+  const signInFields = methods => `
+      <label>Authentication<select data-method>${options(methods.map(m => [m.id,m.label]))}</select></label>
+      <label data-client><span data-client-label></span><input autocomplete="off" spellcheck="false"></label>
+      <label><span data-secret-label></span><input data-secret type="password" autocomplete="new-password" required></label>
+      <p class="ag-caption" data-method-help></p>`
+  function bindSignIn(find, methods, changed) {
+    const method = find('[data-method]'), client = find('[data-client] input'), secret = find('[data-secret]')
+    method.onchange = () => {
+      const chosen = methods.find(m => m.id === method.value)
+      find('[data-client]').hidden = !chosen.account
+      client.required = !!chosen.account
+      secret.value = client.value = ''
+      find('[data-client-label]').textContent = chosen.account || ''
+      find('[data-secret-label]').textContent = chosen.secret
+      find('[data-method-help]').textContent = chosen.help
+      changed?.()
+    }
+    method.onchange()
+    return () => {
+      const body = {method:method.value, clientId:client.value.trim() || null, secret:secret.value.trim()}
+      secret.value = ''
+      return body
+    }
+  }
+
+  function signIn(item, refresh) {
+    const {definition:{id,spec}, methods} = item
+    const {d,find} = dialog('Sign in', `
+      <strong>${esc(spec.name)} · ${esc(providerName(spec.provider))} · ${esc(spec.project)}</strong>
+      <p class="ag-notice">Kugg reads the project once to check the sign-in, then keeps it encrypted in its own folder on this computer. It is never saved in the workspace.</p>
+      ${signInFields(methods)}`, 'Sign in', 'connections')
+    const read = bindSignIn(find, methods)
+    d.save = async signal => {
+      await post('sign-in', {...ref(item), ...read()}, signal)
+      d.close()
+      await refresh(id)
+    }
+  }
+
   function test(item, rule, offerDraft = false) {
-    const spec = item.definition.spec, jira = spec.provider === 'jira'
-    const methods = jira ? [['service-account','OAuth 2.0 · Service account'],['bearer','OAuth access token']]
-      : [['pat','Personal access token (PAT)'],['bearer','Microsoft Entra access token']]
+    const spec = item.definition.spec
     const {d,find} = dialog(rule ? 'Preview matching items' : 'Test access', `
       <strong>${esc(item.definition.spec.name)} · ${esc(providerName(spec.provider))} · ${esc(spec.project)}</strong>
       <p class="ag-caption">${esc(destination(spec))}</p>
-      <p class="ag-notice">Read up to 10 IDs${rule ? ' with the selected filters' : ''}. No jobs will be created. Kugg uses your credential for this request only and does not save it.</p>
-      <label>Authentication<select data-method>${options(methods)}</select></label>
-      <label data-client>Client ID<input autocomplete="off"></label>
-      <label><span data-secret-label></span><input data-secret type="password" autocomplete="new-password" required></label>
-      <p class="ag-caption">${jira ? 'Use read:jira-work. Service credentials are exchanged at auth.atlassian.com. Personal Jira API tokens are not supported.' : 'Use a short-lived token scoped to this organization with Work Items (Read).'}</p>
+      <p class="ag-notice">Read up to 10 IDs${rule ? ' with the selected filters' : ''}. No jobs will be created. ${item.signedIn ? 'Kugg uses the saved sign-in.' : 'Kugg uses your credential for this request only and does not save it.'}</p>
+      ${item.signedIn ? '' : signInFields(item.methods)}
       <div role="status" class="cx-result"></div>`, rule ? 'Preview' : 'Test access', 'access')
-    const method = find('[data-method]'), client = find('[data-client] input'), secret = find('[data-secret]')
-    method.onchange = () => {
-      const service = method.value === 'service-account'
-      find('[data-client]').hidden = !service
-      client.required = service
-      secret.value = client.value = ''
-      find('[data-secret-label]').textContent = service ? 'Client secret' : method.value === 'pat' ? 'Personal access token' : 'Access token'
-      find('[role=status]').textContent = ''
-    }
-    method.onchange()
+    const read = item.signedIn ? () => ({}) : bindSignIn(find, item.methods, () => { find('[role=status]').textContent = '' })
     d.save = async signal => {
       const result = find('[role=status]')
       result.textContent = ''
-      const pending = post('test', {...ref(item), rule, method:method.value, clientId:client.value.trim(), secret:secret.value}, signal)
-      secret.value = ''
-      const {matches, tags} = await pending
+      const {matches, tags} = await post('test', {...ref(item), rule, ...read()}, signal)
       result.textContent = matches.length ? 'Read succeeded · ' + matches.join(' · ') : 'Read succeeded. No visible items match.'
       if (offerDraft && !signal.aborted) {
         for (const id of new Set(matches)) {
@@ -150,7 +174,7 @@ const FactoryConnections = (() => {
     const {d,find,run} = dialog(item ? 'Edit connection' : 'Add connection', `
       <div class="seg"><button type="button" data-mode="form" aria-pressed="true">Form</button>
         <button type="button" data-mode="yaml" aria-pressed="false">YAML</button></div>
-      <p class="ag-caption">These settings are saved in the workspace. Keep all credentials out of these fields and YAML. Use Test access after saving.</p>
+      <p class="ag-caption">These settings are saved in the workspace. Keep all credentials out of these fields and YAML. Sign in after saving.</p>
       <section data-fields>
         <label>Provider<select data-provider ${item ? 'disabled' : ''}>${options(providers)}</select></label>
         <label>Site or project link (optional)
@@ -283,7 +307,7 @@ const FactoryConnections = (() => {
       if (!selected) {
         main.innerHTML = `<section class="cx-panel"><h2>No connections yet</h2>
           <p>Choose <strong>Add connection</strong> to connect a Jira Cloud or Azure DevOps project.</p>
-          <p class="ag-caption">One connection can serve several triggers. Keep credentials out of workspace files.</p></section>`
+          <p class="ag-caption">One connection can serve several triggers. You sign in after adding it.</p></section>`
         return
       }
       const {id,spec} = selected.definition
@@ -296,10 +320,14 @@ const FactoryConnections = (() => {
           <small>${esc(providerName(spec.provider))} · Read only</small><h2>${esc(spec.name)}</h2>
           <p>${esc(spec.project)} · ${esc(destination(spec))}</p>
           <div class="ag-actions">
-            ${catalog.canTest ? '<button class="btn primary" data-test>Test access</button>' : '<small>Test access on a local Kugg server.</small>'}
+            ${!catalog.canTest ? '<small>Sign in and test access on a local Kugg server.</small>'
+              : selected.signedIn ? '<button class="btn primary" data-test>Test access</button><button class="btn" data-sign-out>Sign out</button>'
+              : '<button class="btn primary" data-sign-in>Sign in</button><button class="btn" data-test>Test access</button>'}
             <button class="btn" data-edit>Edit</button><button class="btn" data-yaml>YAML</button>
             <button class="btn danger" data-disconnect>${buttonLabel('trash','Disconnect')}</button>
           </div>
+          ${catalog.canTest ? `<p data-sign-in-state>${selected.signedIn ? 'Signed in' + (selected.account ? ' as ' + esc(selected.account) : '') + '. Published triggers are checked while Kugg runs.'
+            : 'Not signed in. Sign in to let Kugg check for matching tickets by itself.'}</p>` : ''}
           <p class="ag-caption">ID · ${esc(id)}</p><code class="lib-path">${esc(selected.path)}</code>
           <h3>Used by</h3>
           ${definitions.map(({definition:t}) => `<div class="cx-entry"><a class="cx-row" href="${esc(triggerLink(t.id))}"><strong>${esc(t.spec.name)}</strong><span class="cx-mode">Trigger ${actionIcon('right')}</span></a></div>`).join('')}
@@ -308,6 +336,13 @@ const FactoryConnections = (() => {
         </section></div>`
       for (const button of root.querySelectorAll('[data-index]')) button.onclick = () => { selected = items[button.dataset.index]; draw() }
       if (catalog.canTest) find('[data-test]').onclick = () => test(selected)
+      if (find('[data-sign-in]')) find('[data-sign-in]').onclick = () => signIn(selected, refresh)
+      if (find('[data-sign-out]')) find('[data-sign-out]').onclick = e => once(e.currentTarget, async () => {
+        if (!await confirmAction({title:'Sign out of ' + spec.name + '?', icon:'trash', action:'Sign out',
+          run:() => post('sign-out',ref(selected)),
+          html:'<p>Kugg forgets the saved sign-in and stops checking for tickets. Existing jobs stay. The token still works until you revoke it with the provider.</p>'})) return
+        try { await refresh(id) } catch (e) { error(e) }
+      })
       find('[data-edit]').onclick = () => edit(selected, refresh)
       find('[data-yaml]').onclick = () => {
         edit(selected, refresh)
@@ -316,7 +351,7 @@ const FactoryConnections = (() => {
       find('[data-disconnect]').onclick = e => once(e.currentTarget, async () => {
         if (!await confirmAction({title:'Disconnect ' + spec.name + '?', icon:'trash', action:'Disconnect',
           run:() => post('disconnect',{...ref(selected),name:spec.name}),
-          html:`<p>Remove the connection definition from ${esc(catalog.workspace)}. The provider, project and credentials stay unchanged. Remove any linked triggers first.</p>`})) return
+          html:`<p>Remove the connection definition from ${esc(catalog.workspace)}. A saved sign-in is removed. The provider and project stay unchanged. Remove any linked triggers first.</p>`})) return
         try { await refresh() } catch (e) { error(e) }
       })
     }

@@ -94,7 +94,8 @@ public sealed partial class DashboardServer
         var api = app.MapGroup("/api");
         MapCoreApi(api, stopping, token);
         MapWorkspaceAndEditorApi(api, token);
-        var connections = new ConnectionsApi(Context, OwnRunner && !AnyAddress);
+        var connections = new ConnectionsApi(Context, OwnRunner && !AnyAddress, Credentials,
+            (TriggerPolling?)app.Services.GetService(typeof(TriggerPolling)), OpenedWithKey, Connections);
         api.MapPost("/connections/{action}", async (HttpRequest request, string action) =>
             Result(await connections.ActionAsync(request, action, request.HttpContext.RequestAborted)));
         var agents = new AgentsApi(Context, _scheduler!, RunnerClock, OwnRunner, Queue);

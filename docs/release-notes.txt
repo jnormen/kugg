@@ -1,0 +1,4 @@
+
+[new] Sign in to a Jira or Azure DevOps connection once. Kugg then checks published triggers by itself while it runs and puts matching tickets on the board, ready for you to start.
+[new] Sign in to Jira with your email and an API token.
+[fixed] Test access and Preview matches now work in the dashboard opened with kugg dashboard.

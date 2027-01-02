@@ -1088,7 +1088,7 @@ A **trigger** describes what can start a job. Open **Triggers** to see the avail
 | Someone creates a card in Jobs | Check **Dashboard** on the column. | Built-in |
 | Someone uses `/factory` or MCP | Name any board and optionally a step. Mark one board **CLI / MCP** to make it the default. | Built-in |
 | Someone uses `kugg run` | Check **CLI / MCP** on the board for the standalone CLI picker. | Built-in |
-| An issue matches a filter | Save a connection and define a trigger. | Manual preview and card draft |
+| An issue matches a filter | Save a connection, sign in to it, define a trigger and publish its column. | Checked while Kugg runs |
 | A webhook arrives | An incoming endpoint will be needed. | Planned |
 | A schedule fires | A job schedule will be needed. | Planned |
 
@@ -1126,7 +1126,7 @@ kugg receive retail support --event notification-752 --request "Check the verifi
 
 - **Jira and Azure DevOps** use a published trigger link and its receiving column. Use bearer tokens, an Azure PAT or Jira `--method service-account --client-id ID` with its secret on standard input. The command checks the connection and trigger revisions again when accepting new work.
 - **GitHub** reads up to ten recently updated open items, skipping PRs. Supply a bearer token on standard input for a private repository. Jira and Azure also return at most ten IDs. This is a bounded selection. An active project may need a narrower filter or a dedicated intake service to cover its backlog.
-- **Schedule and event** take the trusted request supplied by the operator. Run from an existing scheduler or authenticated webhook receiver. Verify incoming events there. Keep the workspace, board and request fixed and pass a stable delivery ID. The daily key changes at midnight UTC. For issue polling, schedule the same trigger command at your chosen interval. A verified webhook may invoke it early. The interval field alone starts no process.
+- **Schedule and event** take the trusted request supplied by the operator. Run from an existing scheduler or authenticated webhook receiver. Verify incoming events there. Keep the workspace, board and request fixed and pass a stable delivery ID. The daily key changes at midnight UTC. For issue polling, schedule the same trigger command at your chosen interval. A verified webhook may invoke it early. Kugg's own [checks](#let-kugg-check-for-matches) need none of this.
 - GitHub, schedule and event imports require the board's Dashboard entry. Append `--accept` to queue cards for manual CLI takeover. No agent starts on import. The issue request contains only the reference and a prompt to assess it. A person still needs to confirm scope and access.
 - Standard output reports one JSON receipt per distinct reference with workspace, board, reference, card ID and current stage. Preview has null ID and stage. Repeating an accepted import returns the existing card within its original board while the record is retained, even after a handoff or after you archive the job. To work on an archived request again, create a new job. If an archived job cannot be read and no other record matches, the import stops and names the file instead of risking a duplicate. Reusing an event ID with a changed request fails. Retry partial batches with the same IDs. A manual draft has no such key. Import itself sends no updates to the provider.
 
@@ -1207,7 +1207,7 @@ Open **Connections → Add connection** in the workspace that will use the proje
 3. Check the Cloud ID and project key. If you pasted only the site address, type the key yourself. For manual setup, [find the Cloud ID](https://support.atlassian.com/jira/kb/retrieve-my-atlassian-sites-cloud-id/) by opening `/_edge/tenant_info` on your Jira site and copying the value of `cloudId`.
 4. Check the name and ID, then choose **Save connection**. Continue to [Test access](#test-access-to-a-project).
 
-In this example, the issue key `SD-42` gives you the project key `SD`. Use the Cloud ID returned for your own site. Enter credentials only when you test access.
+In this example, the issue key `SD-42` gives you the project key `SD`. Use the Cloud ID returned for your own site. Enter credentials only when you sign in or test access.
 
 [![Add connection for Jira Cloud showing an example issue link, connection ID store-dev and project key SD](screenshots/jira-cloud.png)](screenshots/jira-cloud.png)
 
@@ -1217,16 +1217,31 @@ In this example, the issue key `SD-42` gives you the project key `SD`. Use the C
 2. Choose **Use link**. The browser fills in **Organization** with `Example` and **Project name** with `Store Development`. You can also type those values directly.
 3. Check the name and ID, then choose **Save connection**. Continue to [Test access](#test-access-to-a-project).
 
+### Sign in to a connection
+
+Select the saved connection and choose **Sign in**. Kugg reads the project once to check the sign-in and saves it only if that works. Published triggers on the connection are then [checked by themselves](#let-kugg-check-for-matches).
+
+For Jira Cloud the simplest way is an API token. In your Atlassian account open **Security**, choose **Create API token with scopes**, select Jira and `read:jira-work`. Enter your email and the token in Kugg. Tokens expire after at most a year. Kugg then shows the error on the trigger and you sign in again.
+
+The sign-in is encrypted and kept in Kugg's own folder, in the data volume when Kugg runs in a container. It is never saved in the workspace, exported or shown again. The encryption key lies in the same folder, so a person who can read all of Kugg's data on your computer can also use the sign-in. It belongs to one connection and site. Point the connection at another site and you sign in again. **Sign out** and **Disconnect** remove it. Revoke the token with the provider if it may have leaked. A shared server cannot save sign-ins yet.
+
 ### Test access to a project
 
-Select the saved connection and choose **Test access**. Verify the destination before entering a secret. Signing into a provider in another browser tab does not give Kugg access.
+Select the saved connection and choose **Test access**. It uses the saved sign-in, or asks for a credential when there is none. Verify the destination before entering a secret. Signing into a provider in another browser tab does not give Kugg access.
 
-- **Jira Cloud** accepts an OAuth access token or a [service account client ID and secret](https://support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts/). Ask your administrator for project read access with `read:jira-work`. A personal Jira API token will not work in the OAuth field.
-- **Azure DevOps** accepts a Microsoft Entra access token for Azure DevOps or a [short-lived personal access token](https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate?view=azure-devops) scoped to the organization with **Work Items (Read)**.
+- **Jira Cloud** accepts your email with an [API token with scopes](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/), an OAuth access token or a [service account client ID and secret](https://support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts/). Ask your administrator for project read access with `read:jira-work`.- **Azure DevOps** accepts a Microsoft Entra access token for Azure DevOps or a [short-lived personal access token](https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate?view=azure-devops) scoped to the organization with **Work Items (Read)**.
 
-Enter the secret only in the password field and confirm **Test access**. Kugg reads up to ten recent IDs. It uses the credential for that operation only. Keep secrets out of the connection fields, YAML and agent instructions.
+Enter the secret only in the password field and confirm **Test access**. Kugg reads up to ten recent IDs. A credential entered here is used for that operation only. Keep secrets out of the connection fields, YAML and agent instructions.
 
 [Preview a filter](#preview-external-triggers) · [Troubleshoot access](#connection-faq)
+
+### Let Kugg check for matches
+
+A trigger is checked when its connection is [signed in](#sign-in-to-a-connection) and it is linked to a published column. Kugg checks at once and then at the trigger's interval, for as long as Kugg runs on the computer. Every match becomes a job in that column and waits for you to start it. The same ticket never becomes a second job, also after you archive the first.
+
+**Triggers** shows the time and result of the last check. After an error Kugg waits longer between tries, at most an hour or what the provider asks for. Changing the trigger or signing in again makes it try at once. One check reads up to 1,000 matches. The label must match exactly, unlike in the Azure preview.
+
+The job names the ticket and carries its labels. The title and description are not copied. An agent reads the ticket only if it has its own access to the system.
 
 ### Preview external triggers
 

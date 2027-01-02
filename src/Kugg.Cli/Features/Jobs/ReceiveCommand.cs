@@ -18,9 +18,9 @@ public sealed class ReceiveSettings : CommandSettings
     [CommandArgument(1, "<BOARD>")] public string Board { get; set; } = "";
     [CommandOption("--trigger <ID>"), Description("Published polling trigger. Pipe its credential on standard input.")]
     public string? Trigger { get; set; }
-    [CommandOption("--method <METHOD>"), Description("bearer, pat or service-account.")]
+    [CommandOption("--method <METHOD>"), Description("api-token, service-account or bearer for Jira. pat or bearer for Azure DevOps.")]
     public string Method { get; set; } = "bearer";
-    [CommandOption("--client-id <ID>")] public string? ClientId { get; set; }
+    [CommandOption("--client-id <ID>"), Description("Email for a Jira API token, or the client ID of a service account.")] public string? ClientId { get; set; }
     [CommandOption("--github <REPOSITORY>"), Description("Read open GitHub issues. Pipe a token for private repositories.")]
     public string? GitHub { get; set; }
     [CommandOption("--schedule <ID>"), Description("One request per UTC date. Invoke from your scheduler.")]
@@ -98,7 +98,7 @@ public sealed class ReceiveCommand : AsyncCommand<ReceiveSettings>
             string? id = null, stage = null;
             if (input.Accept)
             {
-                var request = input.Event != null || input.Schedule != null ? input.Request! : $"Assess {reference} against the project requirements.";
+                var request = input.Event != null || input.Schedule != null ? input.Request! : IncomingWork.TicketRequest(reference);
                 var received = await work.AcceptAsync(scope, reference, issue.Tags, request, token);
                 (id, stage) = (received.Id, received.Stage);
             }

@@ -196,9 +196,9 @@ The browser filters the board snapshot by `teamId` for navigation. On a protecte
 
 | Responsibility | Definition | Lifetime |
 | --- | --- | --- |
-| Project access | A workspace `kind: Connection` identifies a provider and project. | Independent of board publication. Credentials are supplied per read. |
+| Project access | A workspace `kind: Connection` identifies a provider and project. | Independent of board publication. A sign-in is kept outside the workspace. |
 | Manual start | `dashboard` and `mcp` are fixed sources. Each board can receive each one in one column. | Always listed, including in a workspace with no connections. |
-| Issue selection | A workspace `kind: Trigger` references a connection ID, interval and optional filters. | Saved independently. Currently preview only. |
+| Issue selection | A workspace `kind: Trigger` references a connection ID, interval and optional filters. | Saved independently. Checked while its column is published and its connection signed in. |
 | Entry point | A Column lists built-in source names and links such as `- trigger: pos-bugs`. | A draft changes links. Publication applies them. |
 | Git checkout | The job supplies a repository when the receiving step requires Git. | No repository is selected by a trigger. |
 
@@ -206,7 +206,7 @@ The sidebar and column use the same [trigger editor](workspace.md#manage-workspa
 
 `ConnectionStore` checks resource revisions before editing shared files. Deletion checks both published and draft links. `BoardDraft.Publish` rechecks the receiving column across boards under the workspace lock. Workspace import also checks uniqueness before installing staged boards. A snapshot carries the trigger reference. Connections, authentication and matching stay outside the step runner. Older inline rules remain readable. Obsolete repository hints survive edits on disk and do not enter new trigger definitions or determine routing.
 
-`ConnectionsApi` exposes same-origin workspace operations. Test access and preview are loopback-only reads with an in-process runner. Authenticated requests use fixed provider hosts over HTTPS without redirects and return matching IDs. The optional Jira lookup requests the tenant information endpoint without credentials. A preview never starts a card. Automatic polling, inbound webhooks and scheduled board starts remain planned. Standalone agent schedules are separate.
+`ConnectionsApi` exposes same-origin workspace operations. Sign-in, test access and preview work only on the owner's computer: over loopback with an in-process runner, or in the container of `kugg dashboard`, whose pages are opened with its key. Authenticated requests use fixed provider hosts over HTTPS without redirects and return matching IDs. The optional Jira lookup requests the tenant information endpoint without credentials. A preview never starts a card. Inbound webhooks and scheduled board starts remain planned. Standalone agent schedules are separate.
 
 In **Jobs**, the chosen board’s `dashboard` trigger determines the entry column. The form creates a card that waits for CLI takeover. Its automatic checkpoint preference is scoped to the current submission and cleared on success or a destination board change. Responding from Jobs uses the same conversation and action checks as responding on the board. `take_over_card` continues it in place. Starting from `/factory` or `kugg run` instead calls `create_card` and enters through `mcp`. The workspace is the parent of the board, never an additional trigger.
 
@@ -216,7 +216,13 @@ prepares a comment. `ConnectionProviders` lists those a connection can name. Tri
 cards do not know which system it is. A system with settings of its own adds them to
 `ConnectionSpec` and the connection form.
 
-Polling and webhooks are two ways to hear about the same event. Neither is built. A webhook will only
+The provider also names the ways to sign in and the fields each needs, and the page shows them.
+`CredentialStore` keeps a sign-in encrypted under `credentials` in Kugg's home, tied to its connection and
+site. The key lies beside it, as in n8n and Jenkins. That prevents accidental reading and does not protect
+against a person who can read the whole folder. A shared server needs a secret store and has no sign-in yet.
+
+Polling and webhooks are two ways to hear about the same event. `TriggerPolling` asks at each trigger's
+interval. Webhooks are not built. One will only
 say where to look: `FindAsync` with a reference reads that ticket again and returns it only while it
 still matches the trigger. Everything ends in `IncomingWork`, where the same source and reference always
 lead to the same card. The source's `Scope` is saved on cards and must never change.

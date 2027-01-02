@@ -39,6 +39,14 @@ internal sealed class IncomingWork
         return work;
     }
 
+    /// <summary>What a card from a ticket asks for. The ticket's own text stays out: anyone who can write a ticket could otherwise instruct an agent.
+    /// Saved on cards to recognise a repeated delivery, so it must not change.</summary>
+    internal static string TicketRequest(string reference) => $"Assess {reference} against the project requirements.";
+
+    /// <summary>The published board that receives this trigger, or null while none does.</summary>
+    internal static string? Receiver(WorkspaceInfo workspace, string triggerId) => Workspaces.Boards(workspace).FirstOrDefault(key =>
+        TriggerDefinition.References(BoardDefinition.Load(Workspaces.BoardFolder(workspace, key)).Board.Columns).Contains(triggerId));
+
     internal static string Key(string scope, string reference) => JsonSerializer.Serialize(new[] { scope, reference });
 
     /// <summary>Refuses when the board, trigger or connection is no longer the one this work was opened with.</summary>

@@ -14,7 +14,7 @@ const FactoryTriggers = (() => {
       <p class="ag-caption">What should start a job?</p>
       <div class="cx-types">
         <button type="button" data-issue-trigger><strong>When an issue matches</strong>
-          <small>Jira Cloud or Azure DevOps · Preview only</small></button>
+          <small>Jira Cloud or Azure DevOps</small></button>
         <button type="button" disabled><strong>When a webhook is received</strong><small>Planned</small></button>
         <button type="button" disabled><strong>On a schedule</strong><small>Planned</small></button>
       </div>`, null, 'triggerOverview')
@@ -43,7 +43,7 @@ const FactoryTriggers = (() => {
     const {d,find,run} = dialog(item ? 'Edit trigger' : 'When an issue matches', `
       <div class="seg"><button type="button" data-mode="form" aria-pressed="true">Form</button>
         <button type="button" data-mode="yaml" aria-pressed="false">YAML</button></div>
-      <p class="ag-caption">Preview only. Kugg saves the interval for future polling.</p>
+      <p class="ag-caption">While Kugg runs, it checks for matches at this interval. Each match becomes a job that waits for you to start it. This needs a signed-in connection and a published column.</p>
       <section data-fields>
         <div class="skill-row">
           <label>Trigger name<input data-name placeholder="POS bugs"></label>
@@ -116,7 +116,7 @@ const FactoryTriggers = (() => {
     const {d,find,run} = dialog('Link ' + trigger.spec.name, `
       <label>Board<select data-board-choice>${options(boards.map(b => [b.id,b.workspaceName]))}</select></label>
       <label>Receiving column<select data-column-choice></select></label>
-      <p class="ag-caption">Check the highlighted trigger in the draft, then publish the board. This trigger is for preview only.</p>`,
+      <p class="ag-caption">Check the highlighted trigger in the draft, then publish the board. Kugg starts checking for matches when it is published.</p>`,
       'Show in draft', 'triggerOverview')
     const board = find('[data-board-choice]'), column = find('[data-column-choice]'), submit = find('[type=submit]')
     board.onchange = () => run(board, async () => {
@@ -141,12 +141,19 @@ const FactoryTriggers = (() => {
     board.onchange()
   }
 
+  const lastCheck = check => !check ? 'Not yet'
+    : new Date(check.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) + ' · ' + (check.error || (check.matches === 1 ? '1 match' : check.matches + ' matches'))
+
   function draw({main, controls, catalog, selected, rows, refresh, error, select}) {
     const items = [...builtIns,...catalog.triggers]
     selected ||= builtIns[0]
     const usedBy = id => catalog.usages.filter(row => row.triggerId === id)
     const project = t => catalog.connections.find(i => i.definition.id === t.spec.connection)
-    const state = id => usedBy(id).some(row => !row.draft) ? 'Preview only' : usedBy(id).length ? 'Draft link' : 'Unlinked'
+    const state = id => {
+      if (!usedBy(id).some(row => !row.draft)) return usedBy(id).length ? 'Draft link' : 'Unlinked'
+      const t = catalog.triggers.find(i => i.definition.id === id).definition
+      return project(t).signedIn ? 'Checks every ' + t.spec.interval : 'Sign-in needed'
+    }
     controls.innerHTML = handbookHelp('triggerOverview') +
       `<button type="button" class="btn primary" data-add-trigger>${buttonLabel('plus','Add trigger')}</button>`
     controls.querySelector('[data-add-trigger]').onclick = () => create(catalog,refresh)
@@ -174,12 +181,14 @@ const FactoryTriggers = (() => {
     const linked = usedBy(id)
     const published = linked.find(row=>!row.draft)
     const method = connection.definition.spec.provider==='azure-devops' ? 'pat' : 'bearer'
-    const fields = [['Connection',connectionName(connection.definition)],['Polling interval',spec.interval + ' · Not running'],
+    const fields = [['Connection',connectionName(connection.definition)],['Check every',spec.interval],['Last check',lastCheck(catalog.checks?.[id])],
       ['Issue or work item type',spec.filter?.issueType || 'Any'],['Status or state',spec.filter?.status || 'Any'],
       ['Label or tag',spec.filter?.label || 'Any']]
     panel.innerHTML = `<small>${esc(providerName(connection.definition.spec.provider))} · ${state(id)}</small>
         <h2>${esc(spec.name)}</h2>
-        <p class="ag-caption">Preview matches manually. Kugg does not poll or create jobs automatically.</p>
+        <p class="ag-caption">${!published ? 'Link the trigger to a column and publish the board to start checking.'
+          : connection.signedIn ? 'Kugg checks for matches while it runs. Each match becomes a job that waits for you to start it.'
+          : 'Kugg cannot check for matches yet. <a class="cx-link" href="#view-connections">Sign in to the connection ' + actionIcon('right') + '</a>'}</p>
         ${published && catalog.canTest ? `<details><summary>Receive from a local terminal</summary>
           <p>Pipe a ${method==='pat'?'personal access token':'bearer token'} on standard input. This command only previews matching IDs.</p>
           <code class="lib-path" data-receive>kugg receive ${esc(activeWorkspace)} ${esc(published.board)} --trigger ${esc(id)} --method ${method}</code>
@@ -231,12 +240,12 @@ const FactoryTriggers = (() => {
     let catalog
     const entries = () => {
       const known = (catalog?.triggers || []).map(({definition:t}) => ({
-        source:'trigger',id:t.id,name:t.spec.name,managed:true,hint:t.spec.connection + ' · Preview only'
+        source:'trigger',id:t.id,name:t.spec.name,managed:true,hint:t.spec.connection + ' · Every ' + t.spec.interval
       }))
       // A broken link must still be removable when the definition is missing.
       for (const t of column.triggers)
         if (t.source === 'trigger' && !known.some(entry => entry.id === t.settings))
-          known.push({source:'trigger',id:t.settings,name:t.settings,hint:catalog ? 'Missing trigger' : 'Preview only'})
+          known.push({source:'trigger',id:t.settings,name:t.settings,hint:catalog ? 'Missing trigger' : 'Workspace trigger'})
       return [...builtIns,...known]
     }
     const matches = (entry,t) => entry.source === t.source && (entry.source !== 'trigger' || entry.id === t.settings)

@@ -11,6 +11,12 @@ internal sealed class AzureDevOpsProvider : IConnectionProvider
 {
     public string Id => "azure-devops";
 
+    public IReadOnlyList<SignInMethod> SignInMethods { get; } =
+    [
+        new("pat", "Personal access token (PAT)", null, "Personal access token", "Scope the token to this organization with Work Items (Read)."),
+        new("bearer", "Microsoft Entra access token", null, "Access token", "Use Work Items (Read). An access token often expires within an hour.")
+    ];
+
     public void CheckFields(ConnectionSpec spec)
     {
         if (spec.CloudId != null) throw new InvalidDataException("Use cloudId for Jira or organization for Azure DevOps.");
@@ -32,7 +38,7 @@ internal sealed class AzureDevOpsProvider : IConnectionProvider
             _ => throw new InvalidDataException("Choose a PAT or Microsoft Entra access token.")
         });
 
-    public async Task<Ticket[]> FindAsync(ProviderHttp http, ConnectionSpec spec, ConnectionRule rule, string? reference,
+    public async Task<Ticket[]> FindAsync(ProviderHttp http, ConnectionSpec spec, ConnectionRule rule, string? reference, int limit,
         AuthenticationHeaderValue? authorization, CancellationToken token)
     {
         var query = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project";
@@ -41,15 +47,17 @@ internal sealed class AzureDevOpsProvider : IConnectionProvider
         if (rule.Status != null) query += $" AND [System.State] = '{rule.Status}'";
         if (rule.IssueType != null) query += $" AND [System.WorkItemType] = '{rule.IssueType}'";
         if (rule.Label != null) query += $" AND [System.Tags] CONTAINS '{rule.Label}'";
-        using var search = new HttpRequestMessage(HttpMethod.Post, $"{Api(spec)}/wiql?$top=10&api-version=7.1")
+        using var search = new HttpRequestMessage(HttpMethod.Post, $"{Api(spec)}/wiql?$top={limit}&api-version=7.1")
         {
             Content = JsonContent.Create(new { query = query + " ORDER BY [System.ChangedDate] DESC" })
         };
         search.Headers.Authorization = authorization;
         using var result = await http.SendAsync(search, token);
-        var ids = result.RootElement.GetProperty("workItems").EnumerateArray().Take(10).Select(item => item.GetProperty("id").GetInt32()).ToArray();
-        if (ids.Length == 0) return [];
-        var tags = await TagsAsync(http, spec, ids, authorization, token);
+        var ids = result.RootElement.GetProperty("workItems").EnumerateArray().Take(limit).Select(item => item.GetProperty("id").GetInt32()).ToArray();
+        var tags = new Dictionary<int, string[]>();
+        // One read takes at most 200 work items.
+        foreach (var chunk in ids.Chunk(200))
+            foreach (var (id, values) in await TagsAsync(http, spec, chunk, authorization, token)) tags[id] = values;
         return [.. ids.Select(id => new Ticket("#" + id, tags.GetValueOrDefault(id) ?? []))];
     }
 

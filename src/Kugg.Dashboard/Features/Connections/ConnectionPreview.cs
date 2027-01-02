@@ -6,7 +6,7 @@ using Kugg.Features.Connections;
 
 namespace Kugg.Dashboard.Features.Connections;
 
-/// <summary>Provider access for interactive previews and explicit local receipts. Fixed hosts, no redirects, no saved credentials or provider response bodies.
+/// <summary>Provider access for interactive previews and explicit local receipts. Fixed hosts, no redirects, no provider response bodies.
 /// What a request looks like belongs to each <see cref="IConnectionProvider"/>.</summary>
 internal sealed class ConnectionPreview(HttpClient client)
 {
@@ -37,12 +37,32 @@ internal sealed class ConnectionPreview(HttpClient client)
     internal async Task<Issue[]> ReadAsync(ConnectionDefinition definition, ConnectionRule rule, string method,
         string? clientId, string secret, CancellationToken token, string? reference = null)
     {
-        definition.Validate();
-        rule.Validate(definition);
+        var provider = Check(definition, rule);
         var signIn = new SignIn(method, clientId, secret);
         if (!signIn.IsUsable) throw new InvalidDataException("Enter a credential for this request.");
-        return await FindAsync(ConnectionProviders.Get(definition.Spec.Provider), definition.Spec, rule, signIn, reference, token);
+        return await FindAsync(provider, definition.Spec, rule, signIn, reference, token);
     }
+
+    /// <summary>Every match, for jobs that Kugg creates by itself. The label must be exact: Azure DevOps also finds longer ones.</summary>
+    internal async Task<Issue[]> AllAsync(ConnectionDefinition definition, ConnectionRule rule, SignIn signIn, CancellationToken token)
+    {
+        var provider = Check(definition, rule);
+        var authorization = await provider.SignInAsync(_http, signIn, token);
+        var tickets = await provider.FindAsync(_http, definition.Spec, rule, null, Most, authorization, token);
+        return [.. tickets.Where(t => rule.Label == null || t.Labels.Any(l => string.Equals(l?.Trim(), rule.Label, StringComparison.OrdinalIgnoreCase)))
+            .Select(t => ToIssue(t, rule))];
+    }
+
+    internal const int Most = 1000;
+
+    private static IConnectionProvider Check(ConnectionDefinition definition, ConnectionRule rule)
+    {
+        definition.Validate();
+        rule.Validate(definition);
+        return ConnectionProviders.Get(definition.Spec.Provider);
+    }
+
+    private static Issue ToIssue(Ticket ticket, ConnectionRule rule) => new(ticket.Reference, CardTags.Imported(ticket.Labels, rule.Label));
 
     internal static IConnectionProvider ProviderOf(ConnectionSpec spec) => spec.Provider == GitHub.Id ? GitHub : ConnectionProviders.Get(spec.Provider);
 
@@ -60,8 +80,8 @@ internal sealed class ConnectionPreview(HttpClient client)
         string? reference, CancellationToken token)
     {
         var authorization = await provider.SignInAsync(_http, signIn, token);
-        var tickets = await provider.FindAsync(_http, spec, rule, reference, authorization, token);
-        return [.. tickets.Select(ticket => new Issue(ticket.Reference, CardTags.Imported(ticket.Labels, rule.Label)))];
+        var tickets = await provider.FindAsync(_http, spec, rule, reference, 10, authorization, token);
+        return [.. tickets.Select(ticket => ToIssue(ticket, rule))];
     }
 
     internal async Task<string> CommentAsync(ConnectionSpec spec, string reference, string message, SignIn signIn, Action reserve, CancellationToken token)

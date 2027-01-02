@@ -10,6 +10,9 @@ internal sealed class GitHubProvider : IConnectionProvider
 {
     public string Id => "github";
 
+    public IReadOnlyList<SignInMethod> SignInMethods { get; } =
+        [new("bearer", "Access token", null, "Access token", "Only a private repository needs one.")];
+
     public void CheckFields(ConnectionSpec spec)
     {
         if (spec.CloudId != null || spec.Organization != null) throw new InvalidDataException("Choose a GitHub owner/repository.");
@@ -29,16 +32,16 @@ internal sealed class GitHubProvider : IConnectionProvider
     public Task<AuthenticationHeaderValue?> SignInAsync(ProviderHttp http, SignIn signIn, CancellationToken token) =>
         Task.FromResult<AuthenticationHeaderValue?>(signIn.Secret.Length > 0 ? new("Bearer", signIn.Secret) : null);
 
-    public async Task<Ticket[]> FindAsync(ProviderHttp http, ConnectionSpec spec, ConnectionRule rule, string? reference,
+    public async Task<Ticket[]> FindAsync(ProviderHttp http, ConnectionSpec spec, ConnectionRule rule, string? reference, int limit,
         AuthenticationHeaderValue? authorization, CancellationToken token)
     {
         if (reference != null || rule.Status != null || rule.IssueType != null || rule.Label != null)
             throw new InvalidDataException("GitHub issues cannot be filtered yet.");
         using var request = new HttpRequestMessage(HttpMethod.Get,
-            $"https://api.github.com/repos/{spec.Project}/issues?state=open&sort=updated&per_page=10");
+            $"https://api.github.com/repos/{spec.Project}/issues?state=open&sort=updated&per_page={Math.Min(limit, 100)}");
         request.Headers.Authorization = authorization;
         using var result = await http.SendAsync(request, token);
-        return [.. result.RootElement.EnumerateArray().Take(10).Where(issue => !issue.TryGetProperty("pull_request", out _))
+        return [.. result.RootElement.EnumerateArray().Take(limit).Where(issue => !issue.TryGetProperty("pull_request", out _))
             .Where(issue => issue.GetProperty("number").GetInt64() > 0)
             .Select(issue => new Ticket(Address(spec) + issue.GetProperty("number").GetInt64(), Labels(issue)))];
     }

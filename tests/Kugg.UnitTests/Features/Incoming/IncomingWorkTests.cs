@@ -77,13 +77,14 @@ public sealed class IncomingWorkTests : IDisposable
     {
         public Dictionary<string, string[]> Messages { get; } = [];
         public string Id => "garden-chat";
+        public IReadOnlyList<SignInMethod> SignInMethods => [];
         public void CheckFields(ConnectionSpec spec) { }
         public void Validate(ConnectionSpec spec) { }
 
         public Task<AuthenticationHeaderValue?> SignInAsync(ProviderHttp http, SignIn signIn, CancellationToken token) =>
             Task.FromResult<AuthenticationHeaderValue?>(null);
 
-        public Task<Ticket[]> FindAsync(ProviderHttp http, ConnectionSpec spec, ConnectionRule rule, string? reference,
+        public Task<Ticket[]> FindAsync(ProviderHttp http, ConnectionSpec spec, ConnectionRule rule, string? reference, int limit,
             AuthenticationHeaderValue? authorization, CancellationToken token) =>
             Task.FromResult(Messages.Where(m => (reference ?? m.Key) == m.Key && m.Value.Contains(rule.Label))
                 .Select(m => new Ticket(m.Key, m.Value)).ToArray());

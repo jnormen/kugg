@@ -23,6 +23,9 @@ internal sealed record TriggerSpec(string Name, string Event, string Connection,
 
     public TriggerSpec() : this("", "", "", "") { }
 
+    /// <summary>The interval as time. Valid only after <see cref="TriggerDefinition.Validate"/>.</summary>
+    internal TimeSpan Every => TimeSpan.FromMinutes(Math.Min(long.Parse(Interval[..^1]) * (Interval[^1] == 'h' ? 60 : 1), 30 * 24 * 60));
+
     internal ConnectionRule PreviewRule() => new(Connection, Filter?.Status, Filter?.Label, IssueType: Filter?.IssueType);
 }
 

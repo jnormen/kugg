@@ -156,6 +156,74 @@ public sealed class ConnectionTests(BrowserFixture browser)
         await Expect(page.Locator("[data-cx-add]")).ToBeVisibleAsync();
     }
 
+    /// <summary>The page shows the fields the provider asks for, and says what Kugg does by itself.</summary>
+    [Theory]
+    [InlineData(1440, "jira")]
+    [InlineData(390, "azure-devops")]
+    public async Task SignInAndSeeTheTriggerBeingChecked(int width, string provider)
+    {
+        await using var ws = await WorkflowWorkspace.CreateAsync();
+        await using var context = await browser.NewContextAsync(width, width > 400);
+        var page = await context.NewPageAsync();
+        var dialog = page.Locator(".cx-dialog[open]").Last;
+        var root = page.Locator("#cx-view");
+        var spec = provider == "jira" ? "project: SD\n  cloudId: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\n" : "project: Store\n  organization: garden\n";
+        async Task SaveAsync(string action, string yaml)
+        {
+            var reply = await ws.PostAsync("/api/connections/" + action, new { workspace = "demo-workspace", yaml });
+            Assert.True(reply.Status == System.Net.HttpStatusCode.OK, reply.Text);
+        }
+        await SaveAsync("save", $"kind: Connection\nid: garden\nspec:\n  name: Garden\n  provider: {provider}\n  {spec}");
+        await SaveAsync("trigger-save", "kind: Trigger\nid: harvest\nspec:\n  name: Harvest\n  event: issue-matched\n  connection: garden\n  interval: 5m\n");
+
+        // The provider is outside this test: answer the sign-in here and show the page a signed-in connection.
+        var signedIn = false;
+        string? sent = null;
+        await page.RouteAsync("**/api/connections/sign-in", route => { sent = route.Request.PostData; signedIn = true; return route.FulfillAsync(new() { Json = new { signedIn } }); });
+        await page.RouteAsync("**/api/connections/sign-out", route => { signedIn = false; return route.FulfillAsync(new() { Json = new { signedIn } }); });
+        await page.RouteAsync("**/api/connections/list", async route =>
+        {
+            var response = await route.FetchAsync();
+            var body = System.Text.Json.Nodes.JsonNode.Parse(await response.TextAsync())!;
+            body["connections"]![0]!["signedIn"] = signedIn;
+            body["connections"]![0]!["account"] = signedIn && provider == "jira" ? "pear@example.com" : null;
+            body["usages"]!.AsArray().Add(System.Text.Json.Nodes.JsonNode.Parse("""{"board":"dark-factory","name":"Dark Factory","column":"Intake","source":"trigger","triggerId":"harvest","draft":false,"removed":false}"""));
+            if (signedIn) body["checks"]!["harvest"] = System.Text.Json.Nodes.JsonNode.Parse("""{"at":"2027-01-02T12:00:00+00:00","matches":2,"error":null}""");
+            await route.FulfillAsync(new() { Response = response, Body = body.ToJsonString() });
+        });
+        await page.GotoAsync(ws.Url + "/?workspace=demo-workspace#view-connections");
+        await Expect(root.Locator("[data-sign-in-state]")).ToContainTextAsync("Not signed in");
+        await root.Locator("[data-sign-in]").ClickAsync();
+        await dialog.Locator("[data-cancel]").ClickAsync();
+        await root.Locator("[data-sign-in]").ClickAsync();
+        var account = dialog.Locator("[data-client]");
+        if (provider == "jira")
+        {
+            await Expect(account).ToContainTextAsync("Email");
+            await account.Locator("input").FillAsync("pear@example.com");
+        }
+        else await Expect(account).ToBeHiddenAsync();
+        await dialog.Locator("[data-secret]").FillAsync("fake-token");
+        await BrowserLayout.CheckAsync(page, "sign in");
+        await dialog.Locator("[type=submit]").ClickAsync();
+        await Expect(root.Locator("[data-sign-in-state]")).ToContainTextAsync(provider == "jira" ? "Signed in as pear@example.com" : "Signed in.");
+        Assert.Contains(provider == "jira" ? "\"method\":\"api-token\"" : "\"method\":\"pat\"", sent);
+        Assert.Contains("fake-token", sent);
+        await BrowserLayout.CheckAsync(page, "signed in");
+        await page.Locator("[data-monitor=triggers]").ClickAsync();
+        await root.Locator(".cx-list button").Filter(new() { HasText = "Harvest" }).ClickAsync();
+        await Expect(root.Locator(".cx-panel > small").First).ToContainTextAsync("Checks every 5m");
+        await Expect(root.Locator(".cx-facts")).ToContainTextAsync("2 matches");
+        await BrowserLayout.CheckAsync(page, "checked trigger");
+        await page.Locator("[data-monitor=connections]").ClickAsync();
+        await root.Locator("[data-sign-out]").ClickAsync();
+        await LiveChecks.ConfirmDialogAsync(page);
+        await Expect(root.Locator("[data-sign-in]")).ToBeVisibleAsync();
+        await page.Locator("[data-monitor=triggers]").ClickAsync();
+        await root.Locator(".cx-list button").Filter(new() { HasText = "Harvest" }).ClickAsync();
+        await Expect(root.Locator(".cx-panel > small").First).ToContainTextAsync("Sign-in needed");
+    }
+
     [Theory]
     [InlineData(1440, "jira")]
     [InlineData(390, "azure-devops")]

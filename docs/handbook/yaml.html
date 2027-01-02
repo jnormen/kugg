@@ -108,7 +108,7 @@ spec:
   interval: 5m
   filter:
     issueType: Bug</code></pre>
-<p>To link the preview, replace the Incoming column’s trigger line with <code>triggers: [dashboard, mcp, {trigger: open-bugs}]</code>. Use <strong>Preview matches</strong> to inspect results. This does not start automatic polling. <a href="/guide/wiki/connection-yaml">Jira and Azure examples</a> · <a href="/guide/wiki/trigger-yaml">Trigger fields</a></p>
+<p>To link the preview, replace the Incoming column’s trigger line with <code>triggers: [dashboard, mcp, {trigger: open-bugs}]</code>. Use <strong>Preview matches</strong> to inspect results. Kugg checks for matches by itself once you have signed in to the connection and published the column. <a href="/guide/wiki/connection-yaml">Jira and Azure examples</a> · <a href="/guide/wiki/trigger-yaml">Trigger fields</a></p>
 <h2>Agent</h2>
 <p>A standalone Agent has its own directory shown under Agents. Keep it outside workspace YAML. Save the following as <code>agent.yaml</code> with a sibling <code>AGENT.md</code> containing the task. Run <code>kugg lint ./agent.yaml</code> there. A member under <code>Step.spec.agents</code> needs no standalone Agent.</p>
 <pre><code class="language-yaml">kind: Agent

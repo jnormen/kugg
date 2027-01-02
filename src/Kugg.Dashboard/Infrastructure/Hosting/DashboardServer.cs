@@ -9,6 +9,7 @@ using System.Text.Json;
 using Kugg.Dashboard.Features.Access;
 using Kugg.Dashboard.Features.Agents;
 using Kugg.Dashboard.Features.Boards;
+using Kugg.Dashboard.Features.Connections;
 using Kugg.Dashboard.Features.Decisions;
 using Kugg.Dashboard.Features.Guide;
 using Kugg.Dashboard.Features.Insights;
@@ -27,6 +28,7 @@ using Kugg.Features.Decisions;
 using Kugg.Features.Harnesses;
 using Kugg.Features.Repositories;
 using Kugg.Features.Runners;
+using Kugg.Features.Connections;
 using Kugg.Features.WorkspaceFolders;
 using Kugg.Infrastructure.Home;
 using Kugg.Infrastructure.Processes;
@@ -106,6 +108,11 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
     internal static Guid? ConfiguredSession =>
         Guid.TryParseExact(Environment.GetEnvironmentVariable("KUGG_LOCAL_SESSION"), "N", out var id) ? id : null;
     internal string Version { get; init; } = CurrentVersion;
+
+    /// <summary>A server on the owner's computer that answers only pages opened with its key.</summary>
+    private bool OpenedWithKey => IngressHost == null && LocalSession.HasValue && LocalKey != null;
+    internal CredentialStore Credentials { get; init; } = new();
+    internal ConnectionPreview Connections { get; init; } = ConnectionPreview.Local;
 
     /// <summary>What a host adds to the dashboard's own services before it starts: Kugg.Server
     /// adds Aspire's service defaults (OpenTelemetry, health checks). The CLI adds nothing.</summary>
@@ -411,6 +418,12 @@ public sealed partial class DashboardServer(int port, string workspaceRepo)
         builder.Services.AddSignalR();
         builder.Services.AddSingleton<BoardChanges>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<BoardChanges>());
+        // A shared server has no place for personal sign-ins yet, so only a server on the owner's computer asks by itself.
+        if (OpenedWithKey || OwnRunner && !AnyAddress)
+        {
+            builder.Services.AddSingleton(sp => new TriggerPolling(Connections, Credentials, AllWorkspaces, TimeProvider.System, sp.GetService<ILogger<TriggerPolling>>()));
+            builder.Services.AddHostedService(sp => sp.GetRequiredService<TriggerPolling>());
+        }
         // Signals belong to the process that hosts the dashboard. The default lifetime would take
         // SIGTERM and Ctrl+C for itself, and a terminated dashboard would never exit.
         builder.Services.AddSingleton<IHostLifetime, HostOwnsSignals>();
